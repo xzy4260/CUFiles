@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.1.79：字体文件（.ttf/.otf/.woff/.woff2 等）矢量图标：字母 A。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M9.6,3h4.8L20,21h-3.2l-1.2,-4.6H8.4L7.2,21H4L9.6,3zM12,6.6L9.4,13.4h5.2L12,6.6z" />
+</vector>

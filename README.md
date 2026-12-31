@@ -1,0 +1,70 @@
+<p align="center">
+  <img src="app/src/main/res/drawable-xxhdpi/ic_about_logo.png" width="96" alt="CUFiles 图标">
+</p>
+
+# CUFiles
+
+CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记住当前位置，可以一边浏览手机存储，一边打开另一份目录、压缩包或网络存储。
+
+**Android 7.0 及以上** · Kotlin · Jetpack Compose · [Miuix](https://github.com/compose-miuix-ui/miuix) · [AGPL-3.0](LICENSE)
+
+[项目源码](https://github.com/xzy4260/CUFiles) · [构建记录](https://github.com/xzy4260/CUFiles/actions/workflows/android.yml) · [问题反馈](https://github.com/xzy4260/CUFiles/issues)
+
+<p align="center">
+  <img src="docs/images/browser.png" alt="双栏文件管理" width="30%">
+  <img src="docs/images/font.png" alt="可变字体预览" width="30%">
+  <img src="docs/images/details.png" alt="外部文件详情" width="30%">
+</p>
+
+## 上手
+
+1. 在一栏打开源目录，在另一栏打开目标目录。
+2. 长按文件，点“复制到右栏”或“移动到左栏”。也可以把文件拖到另一栏。
+3. 要一次处理多个文件，在文件行向右滑动，再点选其他文件。
+
+第一次使用时，授予一项可用的文件访问权限即可继续。日常整理共享存储可以使用系统原生权限。访问受限目录时，CUFiles 会依次尝试已授权的 Shizuku 和 Root。可以同时授予多项权限，也可以随时在设置中查看状态。
+
+## 功能
+
+| 场景 | 可以做什么 |
+| --- | --- |
+| 文件管理 | 搜索、排序、重命名、跨栏传输、多选分享，或把文件夹打包为 ZIP 分享 |
+| 网络存储 | 连接 FTP、FTPS、SFTP、SMB、WebDAV 和 S3 兼容存储，支持只读配置 |
+| 压缩包 | 浏览、解压 ZIP、7Z、RAR、TAR 等格式，创建压缩包 |
+| 文本与代码 | 查看行号和语法着色，搜索替换、撤销重做、转换编码与换行符，恢复草稿 |
+| 字体 | 预览多语言文字，调整可变轴，查找 Unicode 字符，编辑字体信息并另存副本 |
+| 打开和分享 | 在其他应用中选择 CUFiles 查看文件详情、定位目录或保存副本。可使用内置工具预览媒体、查看 APK 信息，或交给其他应用打开 |
+
+本地文件在设备上处理。连接网络存储时，数据会发送到你配置的服务器。通过系统文件选择器提供给其他应用的文件和目录仅授予读取权限。可在 **设置 → 使用声明与隐私** 中查看说明。
+
+## 构建
+
+使用 JDK 21、Android SDK Platform 37.2 和仓库中的 Gradle Wrapper。设置 `ANDROID_HOME` 或在 `local.properties` 中填写 `sdk.dir`。Linux 和 macOS 可执行以下命令，Windows 使用 `gradlew.bat`。
+
+```sh
+git clone https://github.com/xzy4260/CUFiles.git
+cd CUFiles
+sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "build-tools;36.0.0"
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+调试包在 `app/build/outputs/apk/debug/`。首次构建需要联网下载 Gradle、AndroidX 等依赖。部分网络集成测试需要独立的测试服务器，未配置时会跳过。
+
+项目在 `gradle/local-repo/` 和 `app/libs/` 中保留固定版本的组件，并包含四种 ABI 的原生库。如果要修改原生代码，请在 Linux x86-64 上将 `ANDROID_NDK_HOME` 指向 NDK r28c。音频库的重建步骤见 [FFmpeg 构建说明](third_party/ffmpeg/README.md)。字体库可用 Python 3.12 或更高版本和仓库中的源码包重建。
+
+```sh
+python3 tools/build-font.py third_party/font/freetype-2.15.0.tar.xz third_party/font/brotli-1.2.1.tar.gz
+```
+
+## 构建与源码对应关系
+
+[Android 工作流](.github/workflows/android.yml) 在推送到 `main`、推送 `v` 开头的标签或手动触发时运行。GitHub Actions 构建的应用在 **设置 → 关于** 显示运行序号和提交短 SHA。点击构建代号可打开该次提交，点击“GitHub 仓库”可浏览完整项目。工作流产出未签名 APK，正式分发前需使用发布证书签名。
+
+本地包标记为“本地构建”。从 GitHub 克隆时，仓库链接会跟随 `origin`。从源码压缩包构建时，链接默认指向 [xzy4260/CUFiles](https://github.com/xzy4260/CUFiles)。如需指定其他仓库，可添加 Gradle 参数 `-Pcufiles.repository=OWNER/REPOSITORY`。
+
+## 反馈与许可
+
+请在仓库的 **Issues** 中附上应用版本、构建代号、Android 版本和复现步骤。截图或日志中请遮盖私人文件名、服务器地址和凭据。
+
+CUFiles 依据 [GNU Affero General Public License v3.0](LICENSE) 发布。第三方组件按各自的许可证分发，详见 [组件许可](app/src/main/assets/licenses/)、[本地依赖说明](app/libs/README.md) 和各组件的元数据。

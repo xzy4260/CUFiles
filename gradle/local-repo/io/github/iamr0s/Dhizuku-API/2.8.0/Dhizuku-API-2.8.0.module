@@ -1,0 +1,98 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.iamr0s",
+    "module": "Dhizuku-API",
+    "version": "2.8.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "Dhizuku-API-2.8.0.aar",
+          "url": "Dhizuku-API-2.8.0.aar",
+          "size": 51154,
+          "sha512": "d013e46400fb4956021265d5cb52744a05773bac7ec1305d215e11cafe0f3b1b573fe54a0e7e71ca42a0a73780ac56f2bb03e9702aa7a1cc0a82963508eb9a59",
+          "sha256": "f8948ff228b1964838e1284c9f162c279793e2eb65558f7629d1bd1ceb167fab",
+          "sha1": "440203440054fe22cbdfe9db4ca693d1dbf7badc",
+          "md5": "cd7a3ad678302336254a4fb510eeccba"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "Dhizuku-API-2.8.0.aar",
+          "url": "Dhizuku-API-2.8.0.aar",
+          "size": 51154,
+          "sha512": "d013e46400fb4956021265d5cb52744a05773bac7ec1305d215e11cafe0f3b1b573fe54a0e7e71ca42a0a73780ac56f2bb03e9702aa7a1cc0a82963508eb9a59",
+          "sha256": "f8948ff228b1964838e1284c9f162c279793e2eb65558f7629d1bd1ceb167fab",
+          "sha1": "440203440054fe22cbdfe9db4ca693d1dbf7badc",
+          "md5": "cd7a3ad678302336254a4fb510eeccba"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "Dhizuku-API-2.8.0-sources.jar",
+          "url": "Dhizuku-API-2.8.0-sources.jar",
+          "size": 26099,
+          "sha512": "4e58087b91c2c7091baf8aa1098ecf2b5ad661108603c840d0ea319783629e46467ae06e67b65fcabcc8ea43429cb277995ea27f1cd9ebe235719b6801806869",
+          "sha256": "43346a4e7a984cf94cf979c214d1b42b7855a8813b832d6232fbd8219daddb58",
+          "sha1": "11dec572088a0dc2fe156cf2b94f9b595e6d0325",
+          "md5": "afafe21e7be5369a3147baccf6712998"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "Dhizuku-API-2.8.0-javadoc.jar",
+          "url": "Dhizuku-API-2.8.0-javadoc.jar",
+          "size": 557969,
+          "sha512": "9709e91b5657548d46919c1d08fd02283025153ac45ac4759d149deacffe091ded6ea05803e32b197d38eaa6fde9135da96e72dd5e7f0f0aa07b30879b602d72",
+          "sha256": "7eac317e250a9b614b81527756d755b4e067997ee0f32a37662010aa087d6fa0",
+          "sha1": "ca39b8cb7afbaacb6ec7b44df6f3e01dc365d630",
+          "md5": "c3864e0a7fa8c3e4ab6855bc6ccf8cbf"
+        }
+      ]
+    }
+  ]
+}

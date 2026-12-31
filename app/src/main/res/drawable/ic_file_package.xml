@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.1.79：非 Android 安装包（.ipa/.deb/.rpm/.exe 等）通用包装盒矢量图标。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2L3,6.5v11L12,22l9,-4.5v-11L12,2zM12,4.3l6.2,3.1L12,10.5L5.8,7.4L12,4.3zM5,9.2l6,3v7.6l-6,-3V9.2zM13,19.8v-7.6l6,-3v7.6L13,19.8z" />
+</vector>

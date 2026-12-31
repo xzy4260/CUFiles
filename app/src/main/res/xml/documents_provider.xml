@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  CUFiles 的 SAF 根目录描述（`provider/CuFilesDocumentsProvider` 的数据源）
+  ============================================================================
+
+  ## 这个文件**不是**装饰
+
+  Android 的 `<provider>` 声明**没有**一个"根目录 XML"的官方属性（那是
+  `DeviceAdmin` / `AppWidget` 的形态）。但 DocumentsProvider 的根目录集合是
+  运行时数据（`queryRoots()`），把它写死在 Kotlin 代码里意味着"改一个根目录要
+  改代码、还要重新审一遍权限边界"。
+
+  所以这里把它做成**资源**：`DocumentRoots.parse(...)` 解析本文件，
+  `CuFilesDocumentsProvider.queryRoots()` 直接用它。于是：
+
+  - 根的**权限边界**（`path`）与**展示文案**（`title` / `summary`）在一处可读；
+  - 单测 `DocumentRootsTest` 覆盖解析与"路径必须落在根内"的校验，不需要
+    起一个 provider；
+  - 将来加"可移动存储卷"只需要在这里多写一条 `<root>`（`path` 由运行时探测到的
+    卷路径填充的机制见 `CuFilesDocumentsProvider.dynamicRoots()`）。
+
+  ## 字段
+
+  | 属性 | 含义 | 缺失时 |
+  |———|———|———|
+  | `id` | 稳定根 id，进 documentId 前缀；**发布后不能改**（改了老 URI 全废） | 该条被**丢弃**并记一条告警 |
+  | `path` | 该根的绝对路径（权限边界） | 丢弃 |
+  | `title` | 系统文件选择器里显示的名字 | 回退到 `path` 的最后一段 |
+  | `summary` | 根下面那行小字（可空） | 空 |
+  | `icon` | 根图标资源名（`@drawable/...` 由代码映射，这里只写**名字**） | 不画图标 |
+
+  ⚠️ `path` 只接受**绝对路径**；解析时会 `Paths.normalize`，并丢弃含 `..`
+  逃逸成分的条目（防止一个写错的名字把整个 `/` 暴露出去）。
+-->
+<roots>
+    <!--
+      内部存储：唯一一个"默认就在"的根。
+
+      `path` 取 `/storage/emulated/0`（= `Paths.PRIMARY_STORAGE`）。
+      ⚠️ 不要在这里写 `/sdcard` 或 `/storage/self/primary` —— 它们是别名，
+      虽然 `Paths.normalize` 会展开，但写规范路径能让读这个文件的人一眼看出
+      权限边界到底在哪。
+    -->
+    <!--
+      0.1.23（用户第 ⑩ 条）：`title` 从「内部存储」改为「选择」。
+
+      用户原话：
+        「名称显示选择就行」
+
+      ⚠️ **这个 title 只影响系统 DocumentsUI 的抽屉 / 侧栏里那一行**（`Root.COLUMN_TITLE`）。
+      它**不**影响：
+        · 系统那个抽屉的标题栏（那里显示的是 DocumentsUI 自己给的「打开文档」）；
+        · 我们自己的 `CuFilePickerActivity` 顶栏（那里的标题来自 `PickerRequest.title`）；
+        · 面包屑 / 目录名（那些来自 `COLUMN_DISPLAY_NAME`）。
+
+      为什么不是「CUFiles」：抽屉里那一行**上面**已经有一行小字（`summary`）写着
+      「CUFiles · 共享存储」，而 DocumentsUI 会把 `icon` 画成应用图标（见
+      `CuFilesDocumentsProvider.iconOf`）—— 图标 + 名称两处都叫 CUFiles 是重复的。
+      用户要的是「名称显示选择就行」= 这一行**动作**的含义，不是"哪个应用"。
+
+      `id` / `path` **一个字符都没动**：它们进 `documentId` 前缀，改了就作废所有已发布的 URI
+      （见 `provider/DocumentRoots` 类文档「两个身份，必须分清」）。
+    -->
+    <root
+        id="primary"
+        path="/storage/emulated/0"
+        title="选择"
+        summary="CUFiles · 共享存储"
+        icon="app" />
+</roots>

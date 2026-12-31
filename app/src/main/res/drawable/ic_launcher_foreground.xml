@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    自适应图标的前景层：居中的双栏文件管理器剪影（左右两栏 + 中间分隔）。
+
+    配色与品牌色对齐（M-03）：浅色主题下 Miuix 的主色是 #3482FF，欢迎页徽标用的是
+    同一支主题色；早先这里用的是橙色 #FF8C00 / #FFB347，导致 splash 与系统「所有文件
+    访问权限」页显示橙色图标、进 App 后是蓝色徽标，品牌色断裂。
+
+    形状说明：两栏并排的方框 + 中间一条竖线，直接表达"双栏文件管理器"，
+    比文件夹剪影更贴合产品本身。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 左栏：实心圆角方块 -->
+    <path
+        android:fillColor="#3482FF"
+        android:pathData="M27,32h22a4,4 0 0 1 4,4v36a4,4 0 0 1 -4,4h-22a4,4 0 0 1 -4,-4v-36a4,4 0 0 1 4,-4z" />
+    <!-- 右栏：浅色描边方块（呼应"非激活栏"的视觉语言） -->
+    <path
+        android:fillColor="#8FB8FF"
+        android:pathData="M59,32h22a4,4 0 0 1 4,4v36a4,4 0 0 1 -4,4h-22a4,4 0 0 1 -4,-4v-36a4,4 0 0 1 4,-4z" />
+    <!-- 左栏里的两条"文件行"，用白色留白表达列表 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,42h16v3h-16z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,50h16v3h-16z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,58h10v3h-10z" />
+</vector>

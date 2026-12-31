@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        自适应图标的背景色：与 Miuix 浅色主题的 surface（#F7F7F7）同色系，
+        前景用主色 #3482FF 的蓝，整体与欢迎页徽标（主题主色 + onPrimary 图标）一致。
+        早先这里是暖橙 #FFF3E4，与前景橙一起造成 M-03 的品牌色断裂。
+    -->
+    <color name="ic_launcher_background">#F2F6FF</color>
+</resources>

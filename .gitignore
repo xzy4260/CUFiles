@@ -1,0 +1,60 @@
+# Gradle / Android
+.gradle/
+build/
+*/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Kotlin
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Keystores / secrets
+*.jks
+*.keystore
+
+# Agent team state (not part of the deliverable)
+.agent-teams/
+.gradle-home/
+
+# Local releases, diagnostics and private configuration
+/.agents/
+/artifacts/
+/dist/
+/build-zip/
+/perf/
+/.gradle-build.lock
+/*.zip
+/*.apk
+/*.mp4
+/*.html
+/*.txt
+/*.md
+!/README.md
+/docs/*
+!/docs/images/
+*.bak-*
+*.after-*
+*.bak
+*.log
+*.p12
+*.pfx
+*.pem
+*.key
+*.properties.local
+.env
+.env.*
+__pycache__/
+*.pyc
+/tools/*
+!/tools/build-audio.sh
+!/tools/build-font.py
+!/tools/picker-test/
+!/tools/check-test-results.sh
+!/tools/test-baseline.txt

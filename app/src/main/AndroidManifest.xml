@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      minSdk 24 ←→ miuix-blur 的 minSdk 33 冲突：**显式、受限地**放过。
+
+      事实（`unzip -l miuix-blur-android-0.9.5-rc03.aar` 与它的 AndroidManifest.xml）：
+        · 上游 `miuix-blur` 声明 `<uses-sdk android:minSdkVersion="33" />`；
+        · 但 AAR 里**没有 jni/ 目录、没有任何 .so**（只有 R.txt / AndroidManifest.xml /
+          classes.jar / baseline-prof.txt / aar-metadata.properties）。也就是说它不是
+          因为 native 库才要求 33，而是因为它的渲染路径用 `android.graphics.RuntimeShader`
+          （API 33 起才有）—— `isRuntimeShaderSupported()` 的实现就是
+          `Build.VERSION.SDK_INT >= TIRAMISU`。
+
+      本工程全部 glass 效果都**先过 `isRuntimeShaderSupported()` 闸门**
+      （见 ui/glass/GlassSupport.kt）：API < 33 时 backdrop 为 null，glass 组件退化成
+      普通 surface 渲染，**不会执行任何 RuntimeShader 代码路径**。
+      因此 `tools:overrideLibrary` 在 API 24–32 上是安全的降级，而不是把 API 33 的
+      调用硬塞给老系统。
+
+      **只放行这一个库**，不用通配（写成 `tools:overrideLibrary="top.yukonga.miuix.kmp.blur"`
+      而非 `*`）：将来若有别的库拉高 minSdk，这里仍会重新报错，不会被顺手掩盖。
+
+      这是与上游参考实现（Melox，minSdk 28）相同的做法；差别是 Melox 把 minSdk 提到 28，
+      而 CUFiles 要保住 24（见 docs/GLASS-MIGRATION.md「已知限制」）。
+    -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+
+    <!-- 原生通道权限：
+         - API 30+ 主通道：MANAGE_EXTERNAL_STORAGE（所有文件访问权限），由
+           Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION 授予；
+         - API 23–29 降级通道：READ/WRITE_EXTERNAL_STORAGE 运行时授权。
+         判定口径统一在 core/NativePermissionPolicy 与 data/StoragePaths 中，
+         Manifest 只负责声明。 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+
+    <!-- Shizuku 的 API 权限（provider 构件自带同名声明，这里显式写出便于审阅）。
+         Shizuku 服务向本应用「回投 binder」时会检查这条权限：它由用户在
+         Shizuku App 里逐应用授权，不是安装即得。 -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+
+    <!-- Dhizuku 的 API 权限（同上，授权在 Dhizuku App 内完成）。 -->
+    <uses-permission android:name="com.rosan.dhizuku.permission.API" />
+
+    <!--
+      ============================================================================
+      INTERNET —— 1.5.0 新增（用户第 10 条：网络存储）
+      ============================================================================
+
+      ## 为什么现在需要它
+
+      用户要求新增**网络存储**分组：FTP / FTPS / SFTP / SMB / WebDAV / S3 六种协议。
+      这六种客户端全部是**真实的 TCP 连接**（21 / 22 / 445 / 80 / 443），
+      没有 `INTERNET` 权限时 Android 会让每一次 `connect()` 立刻抛
+      `SocketException: Permission denied`。
+
+      ## 它**不**用来做什么（与本文件上方 QUERY_ALL_PACKAGES 的边界一致）
+
+      - 不上传任何文件、包名、图标、使用统计；
+      - 没有后台遥测 / 崩溃上报 / 广告 SDK；
+      - 不主动连接任何"我们自己的"服务器 —— 目标地址**只**来自用户在
+        网络存储凭证界面里手填的 host / port。
+
+      换句话说：这条权限的唯一消费者是用户自己配置的那台 NAS / 服务器。
+      应用在用户没配置任何网络存储时**不会**发起任何网络请求。
+
+      ## 为什么还需要 ACCESS_NETWORK_STATE
+
+      网络存储的连接失败里有一类最常见、也最难自查的情况：设备当前没有网络，
+      或者连的是不允许访问局域网的访客 Wi-Fi。没有 `ACCESS_NETWORK_STATE` 时，
+      我们只能报「连接超时」，用户会去怀疑地址 / 端口 / 密码。
+      有了它就能在**发起连接之前**给出准确结论（「当前没有网络连接」），
+      省掉一次 10 秒的超时等待。它只读连接状态，不读取任何流量内容。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!--
+      ============================================================================
+      QUERY_ALL_PACKAGES —— **用途受限**，用户已明确批准（2026-12，0.7.0）
+      ============================================================================
+
+      ## 它到底用来做什么（唯一用途）
+
+      给 `Android/data/` 与 `Android/obb/` 下的**目录**显示对应应用的图标。
+
+      这两层的子目录名**就是包名**（`Android/data/com.android.chrome`），系统文件管理器
+      在这里显示的是 Chrome 的图标而不是通用文件夹图标。要做到这一点，本应用必须能
+      对**任意**已安装包名调用 `PackageManager.getApplicationIcon(pkg)`。
+
+      从 Android 11（API 30）起，包可见性默认是「过滤视图」：没有声明过的包，
+      `getPackageInfo` / `getApplicationIcon` 一律抛 `NameNotFoundException`。
+      `Android/data` 里可能出现设备上**任意**应用，无法在 `<queries>` 里逐个列举
+      （而且应用装了又卸、卸了又装，静态清单永远追不上），所以只能申请
+      `QUERY_ALL_PACKAGES`。
+
+      ## 它**不**用来做什么（明确排除）
+
+      - 不枚举已安装应用列表（没有「应用管理」「应用列表」这类界面）；
+      - 不做包名搜索、不读应用签名、不查权限、不统计使用情况；
+      - 不把包名 / 图标上传或在网络上传出。
+        （1.5.0 起本应用**有** `INTERNET` 权限，但那是给**用户自己配置的网络存储**
+        用的 —— FTP / FTPS / SFTP / SMB / WebDAV / S3 的客户端需要它。它与本段
+        描述的包名 / 图标用途**完全无关**：那条链路里没有任何网络调用，
+        `AppIconResolver` 只读 `PackageManager`。见下方 INTERNET 权限处的说明。）
+      - 不据此判断某应用「是否安装」来做功能开关 —— Shizuku / Dhizuku 的可用性
+        判定走各自官方 binder，与包可见性无关（见 core/GrantStrategies.kt）。
+
+      ## 关于 lint 的 tools:ignore
+
+      lint 的 `PackageVisibilityPolicy` 规则会提示「QUERY_ALL_PACKAGES 属于敏感权限，
+      Google Play 需要申报」。这是**政策**提示，不是代码缺陷 —— 用户的批准与本条的
+      受限用途就是对应答复。因此只忽略这一条规则，不用通配 ignore。
+
+      写法与 MP-Manager（`app/src/main/AndroidManifest.xml:29`）保持一致。
+    -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="PackageVisibilityPolicy" />
+
+    <!--
+      包可见性（Android 11 / API 30 起强制）。
+
+      为什么必须写这一块：从 API 30 开始，`PackageManager.getPackageInfo()` 对
+      **没有在 <queries> 里声明过**的包一律抛 `NameNotFoundException` ——
+      哪怕那个包就装在同一台设备上。这是"过滤后的视图"，不是"没装"。
+
+      CUFiles 的 Shizuku 探测链里有一档是 `getPackageInfo("moe.shizuku.privileged.api")`，
+      用来区分「未安装」与「装了但服务没运行」。缺了 <queries> 之后这一步永远失败，
+      于是**装了 Shizuku 也会显示「未安装 Shizuku」** —— 用户反馈的正是这条。
+
+      Dhizuku 的 SDK 其 AAR 自带 <queries>（已由 manifest 合并带进来），
+      但这里仍然显式写出：一是不能依赖第三方构件的内联声明（它随时可能改），
+      二是读这份 manifest 的人应当能直接看到"本应用需要看见这两个包"。
+
+      下面这两条**精确的** <package> 声明只覆盖 Shizuku / Dhizuku。
+      另有一条 `QUERY_ALL_PACKAGES`（见文件上方），用途受限、写在注释里。
+    -->
+    <queries>
+        <!-- Shizuku（adb / root 起的特权服务）：探测需要 getPackageInfo。 -->
+        <package android:name="moe.shizuku.privileged.api" />
+
+        <!--
+          Dhizuku（Device Owner 委托方）：与其 provider / 授权 Activity 通信。
+
+          ## 0.8.0：授权页**不再展示** Dhizuku，但这条声明**保留**
+
+          用户原话（0.8.0 第 ④ 条）：
+            「授权方式去除 Dhizuku，我查了一下它获取不到任何对文件访问有用的特权，
+              但是 Dhizuku 授权代码可以留着，我试了能用，可以看后续接入安装器时用一下
+              （后续开发，不是本次也不是下次，我到时会说明）」
+
+          因此：
+
+          1. **UI 移除**（`ui/grant/GrantScreen.kt` 的 `GRANT_METHODS_IN_UI`）：Dhizuku 拿不到
+             任何**对文件访问有用**的特权 —— 它的价值在 Device Owner 的系统级调用
+             （`installPackage` 之类），列目录这件事与 Shizuku / Root 完全一样，
+             多摆一个选项只会让用户以为「选了它能多读到什么」。
+          2. **代码与这条 <queries> 全部保留**：`GrantMethod.DHIZUKU`、`DhizukuGrantStrategy`、
+             `<uses-permission android:name="com.rosan.dhizuku.permission.API" />`、以及这里的
+             包可见性声明都**不要删**。将来接「安装器」功能时 Dhizuku 就是主力通道，
+             那时只需在 `GRANT_METHODS_IN_UI` 里加回一行，其余链路已经就绪。
+          3. 用户说过「我到时会说明」—— 所以删除这些代码**不是清理，是删掉一个已批准的
+             后续能力**。若确实要删，先确认用户已经明确不需要安装器方案。
+        -->
+        <package android:name="com.rosan.dhizuku" />
+    </queries>
+
+    <application
+        android:name=".App"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.CUFiles"
+        android:requestLegacyExternalStorage="true"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- requestLegacyExternalStorage 对 targetSdk >= 30 已无效，此处只是兜底声明；
+             API 29 的降级通道行为由 core.NativePermissionPolicy 判定。 -->
+
+        <!--
+          Shizuku 官方要求的 provider（Shizuku 服务靠它把 binder 回投给本应用）。
+
+          · exported="true" 是**必需**的：Shizuku 服务运行在独立 uid 下，
+            必须能跨应用访问这个 provider 来投递 binder。
+          · android:permission="INTERACT_ACROSS_USERS_FULL" 是**签名级**权限，
+            它的作用**不是**授予本应用任何能力，而是**限制谁能访问**这个 provider：
+            只有持有该签名权限的系统组件（即以 root / shell 身份运行的 Shizuku 服务）
+            才能调用它。普通第三方应用无法借此 provider 读取或写入任何数据 ——
+            它们连 call() 都进不来。
+          · 因此 lint 的 ExportedContentProvider 告警在此处属于**误报**，
+            见下方 tools:ignore 的说明。这里只忽略这一条，不用通配。
+
+          authorities 用 ${applicationId} 占位：多 flavor / 改包名时不会撞车。
+        -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
+            tools:ignore="ExportedContentProvider" />
+
+        <!--
+          ==========================================================================
+          Storage Access Framework 提供方（0.1.21 新增：文件选择器支持）
+          ==========================================================================
+
+          ## 它是干什么的
+
+          保留已授权文档及目录树的读取服务。系统侧栏仅通过选择器 Activity 进入 CUFiles，
+          queryRoots 为空，避免 DocumentsUI 将共享存储与应用合并成左右两块按钮。
+
+          ## `android:permission="android.permission.MANAGE_DOCUMENTS"` 的三重作用
+
+          这条是**系统签名权限**，第三方应用永远拿不到。它的作用**不是**授予本应用
+          任何能力，而是：
+
+          1. **限制谁能访问这个 provider**：只有持有该权限的组件（= 系统 DocumentsUI，
+             跑在 system uid）能 `query()` 进来。普通应用即使知道 authority 也进不来
+             （`SecurityException`）。它们只能拿到**用户亲手选中**的那个文档 URI，
+             而那个 URI 由系统带上一次性 / 持久化的 grant 发放 —— 这就是 SAF 的机制。
+          2. **入场券**：`DocumentsUI` 只枚举声明了这条权限的 provider，没有它就
+             根本不会出现在系统文件选择器里。
+          3. `android:exported="true"` 因此是**必须**的（跨进程访问），而安全性由上面
+             那条 permission 保证。lint 的 `ExportedContentProvider` 在本处属于误报，
+             与上面 Shizuku provider 同理 —— 只忽略这一条，不用通配。
+
+          ## `android:grantUriPermissions="true"`
+
+          没有它，系统发放的 URI grant **无法转授**给调用方应用，结果是"能选、打不开"。
+          这条与 `ui/picker/PickerResult` 里那句
+          `addFlags(FLAG_GRANT_READ_URI_PERMISSION)` 是**同一个机制的两端**，缺一不可。
+
+          ## `intent-filter` 的 action 必须是 `DOCUMENTS_PROVIDER`
+
+          值取自 `android.content.action.DOCUMENTS_PROVIDER`（`DocumentsContract.PROVIDER_INTERFACE`）。
+          拼错时系统不会报错，只是 provider **静默地不出现在选择器里** —— 这是 SAF
+          接入最常见、也最难自查的一处。
+
+          ## authorities 为什么是 `${applicationId}.documents`
+
+          任务书写的是裸 `com.cufiles.documents`。改用占位符的原因：debug 与 release
+          若将来用不同 applicationId 后缀，裸 authority 会**撞车**（第二个装上的直接
+          注册失败，且失败信息极难懂）。这与上面 Shizuku provider 的做法一致。
+
+          ⚠️ 改这里必须同步 `ui/picker/PickerContract.AUTHORITY_SUFFIX`（那边按
+          `packageName + ".documents"` 兜底）。
+        -->
+        <!--
+          ==========================================================================
+          FileProvider：「使用其他应用打开」用（0.1.27 t19）
+          ==========================================================================
+
+          ## 为什么必须新建，而**不能**复用上面两个 provider
+
+          一、`rikka.shizuku.ShizukuProvider`
+              它是 Shizuku 的 binder 桥，不是文件容器。
+
+          二、`.provider.CuFilesDocumentsProvider`
+              它是 `DocumentsProvider`，暴露的是**整棵文档树**
+              （让用户在系统文件选择器里浏览），而 `ACTION_VIEW` 需要的是
+              "这一次授权的这一个文件"的 URI。
+
+          `DocumentsProvider` 的 `openDocument` 需要调用方持有 `MANAGE_DOCUMENTS` 或用户经 SAF 显式选择，
+          **第三方应用拿到一个 `documents://` URI 后无法直接读** —— 所以它不能用于"交给播放器打开"。
+
+          ## 授权面（见 `res/xml/file_provider_paths.xml`）
+          只暴露 `cache/open_staging/`（应用私有缓存下的暂存区），
+          **不暴露存储根** —— 用户明确要求「不为省事暴露存储根目录」。
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_provider_paths" />
+        </provider>
+
+        <provider
+            android:name=".provider.CuFilesDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS"
+            tools:ignore="ExportedContentProvider">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <!--
+          ==========================================================================
+          CUFiles 自己的文件选择器（0.1.21 新增）
+          ==========================================================================
+
+          ## 它解决的是"**应用 A 想让用户从 CUFiles 里挑一个文件**"
+
+          调用方（任何应用）这样做就会叫出我们：
+
+          ```kotlin
+          // 选文件（单选）
+          Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+              type = "image/*"
+              addCategory(Intent.CATEGORY_OPENABLE)
+              setPackage("com.cufiles")                  // 指名 CUFiles
+          }
+          // 选文件（多选）：再加 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+          // 选文件夹：Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).setPackage("com.cufiles")
+          // 自定义标题：putExtra(Intent.EXTRA_TITLE, "选择一张头像")  ← 优先于默认标题
+          ```
+
+          ## `intent-filter` 里为什么是这三个 action
+
+          | action | 语义 | 我们显示 |
+          |———|———|———|
+          | `ACTION_OPEN_DOCUMENT` | SAF 选文件（可多选） | 单栏列表 + 多选复选框 |
+          | `ACTION_GET_CONTENT` | 老式"取内容"（`CATEGORY_OPENABLE`） | 同上（单选 / 多选按 extras） |
+          | `ACTION_OPEN_DOCUMENT_TREE` | 选一棵目录树 | 只显示目录 + 对勾选当前目录 |
+
+          三个都给 `exported="true"`：只有声明导出的 Activity 才能被**别的应用**的
+          Intent 命中。这是本功能的存在前提。
+          （`android:exported` 是 API 31+ 的强制项，不写会安装失败。）
+
+          ## 为什么需要 `CATEGORY_DEFAULT`
+
+          系统在解析"谁能处理这个 Intent"时，对**隐式** Intent 要求目标同时匹配
+          `CATEGORY_DEFAULT`。`DocumentsUI` 与常见调用方发的都是隐式 Intent，
+          因此必须带上它 —— 漏了就会出现"装好了却选不到 CUFiles"，
+          而且没有任何报错。这一条是 SAF 接入里第二常见的坑（第一条是 authority 拼错）。
+
+          ## 为什么 `android:theme` 指向同一套 `Theme.CUFiles`
+
+          选择器是独立 Activity，冷启动那一帧在 Compose 接管之前由**窗口主题**绘制。
+          用另一套主题会在深色模式冷启动时闪一下白底 —— 与主界面同源即可避免。
+
+          ## 为什么 `configChanges` 与 `MainActivity` 逐项相同
+
+          转屏 / 深色切换时不重建 Activity，Compose 自己处理尺寸与配色变化。
+          重建会丢掉**勾选集合**（那是 `remember` 的状态），用户在转屏后发现自己
+          勾的 5 个文件全没了 —— 而选择器转屏是很常见的（选图时横过来看图）。
+        -->
+        <activity
+            android:name=".ui.picker.CuFilePickerActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:theme="@style/Theme.CUFiles"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.OPEN_DOCUMENT" />
+                <action android:name="android.intent.action.GET_CONTENT" />
+                <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- 标准 OPEN_DOCUMENT_TREE 不带 MIME 类型，另保留上面的带类型兼容入口。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+            </intent-filter>
+        </activity>
+
+        <!-- External file views are a separate task entry, independent of the picker and the launcher. -->
+        <activity
+            android:name=".ui.open.FileDetailsActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:theme="@style/Theme.CUFiles"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

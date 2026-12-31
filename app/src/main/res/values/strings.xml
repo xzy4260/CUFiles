@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CUFiles</string>
+
+    <!-- 通用动作 -->
+    <string name="action_back">返回</string>
+
+    <!-- 授权操作 -->
+    <string name="grant_requesting">正在请求授权…</string>
+    <string name="grant_granted">%1$s 已授权</string>
+    <string name="grant_denied">%1$s 授权失败：%2$s</string>
+    <string name="grant_settings_unavailable">无法打开系统设置，请在应用信息中检查存储权限</string>
+
+    <!-- 设置页（1.2.0 → 1.3.0：分组按 Melox 重排为「个性化 / 文件列表 / 其他」） -->
+    <string name="settings_title">设置</string>
+    <string name="settings_group_personalization">个性化</string>
+    <string name="settings_group_file_list">文件列表</string>
+    <string name="settings_group_about">其他</string>
+
+    <!-- 语言：本轮只保存不切换，summary 必须如实说明，否则用户会以为是 Bug -->
+    <string name="settings_language">语言</string>
+    <string name="settings_language_summary">已保存你的选择；界面语言的实时切换将在后续版本生效</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_zh_cn">简体中文</string>
+
+    <!-- 风格 -->
+    <string name="settings_style">风格</string>
+    <string name="settings_style_miuix">Miuix</string>
+    <string name="settings_style_md3e">MD3E</string>
+    <string name="settings_style_md2">MD2</string>
+    <string name="settings_style_summary_miuix">当前使用的界面风格</string>
+    <string name="settings_style_not_implemented">暂未开发</string>
+    <string name="settings_style_not_implemented_toast">%1$s 风格暂未开发</string>
+
+    <!-- 主题（真实生效） -->
+    <string name="settings_style_md3e_option">MD3E（暂未开发）</string>
+    <string name="settings_style_md2_option">MD2（暂未开发）</string>
+    <string name="settings_theme">主题</string>
+    <string name="settings_light_rendering">轻量渲染</string>
+    <string name="settings_light_rendering_summary">减少实时模糊和列表动效，降低图形负载</string>
+    <string name="settings_theme_summary">深色 / 浅色会立即应用，并覆盖系统的夜间模式</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_dark">深色</string>
+    <string name="settings_theme_light">浅色</string>
+
+    <!--
+        ⚠️ 0.1.21 用户第 ③ 条「取消使用纯黑背景配置，深色直接用纯黑就行」：
+        `settings_pure_black` / `settings_pure_black_summary` 两条字符串**已删除**
+        —— 设置页那一行整块没了，留着只有 lint 的 UnusedResources 告警。
+    -->
+
+    <!-- 文件名最大行数（真实生效） -->
+    <string name="settings_file_name_lines">文件名最大行数</string>
+    <string name="settings_file_name_lines_summary">主界面里文件夹 / 文件名最多显示几行，超出部分以省略号结尾</string>
+    <string name="settings_file_name_lines_value">%1$d 行</string>
+    <string name="settings_file_name_lines_1">1 行</string>
+    <string name="settings_file_name_lines_2">2 行</string>
+    <string name="settings_file_name_lines_3">3 行</string>
+    <string name="settings_file_name_lines_4">4 行</string>
+    <string name="settings_file_name_lines_5">5 行</string>
+
+    <!-- 关于（1.3.0：独立子页，入口是设置页「其他」里的 ArrowPreference） -->
+    <string name="settings_about_entry">关于</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_build">构建 #%1$s · %2$s</string>
+    <string name="about_local_build">本地构建</string>
+    <string name="about_commit_link">在 GitHub 查看本次构建对应的提交</string>
+    <string name="source_github">GitHub 仓库</string>
+    <string name="source_unpublished">GitHub 仓库待配置</string>
+    <string name="source_open_error">无法打开链接，已复制地址</string>
+    <string name="source_unavailable">无法打开 GitHub 链接</string>
+    <string name="settings_about_tagline">双栏 · 无广告 · 完全开源</string>
+    <string name="settings_about_license">本应用以 GNU Affero 通用公共许可证第 3 版（AGPL-3.0）发布，是自由软件：你可以为任何目的运行、研究、修改它，也可以再分发，但必须保持同一许可证并向使用者提供完整可构建的对应源代码。</string>
+    <string name="settings_about_privacy">本地文件在设备上处理。连接网络存储时，CUFiles 会与所选服务器交换目录信息和文件。分享或使用其他应用打开时，所选应用可以读取相应内容。</string>
+
+    <!-- ============================================================
+         授权分组（1.5.0 用户第 ⑦ 条）
+         「设置里新增授权分组在其他分组上面，里面第一个是仅使用Root权限胶囊开关
+          （当Root权限授予时可操作，没有时此项置灰并且是关状态），然后是系统原生，
+          Shizuku，Root的授权卡片，每次进入设置时刷新检测一遍授权状态」
+         ============================================================ -->
+    <string name="settings_group_grant">授权</string>
+
+    <!-- 「仅使用 Root 权限」开关 -->
+    <string name="settings_root_only">仅使用 Root 权限</string>
+    <string name="settings_root_only_summary_on">混合读取已关闭：所有目录都只经 Root 通道读取</string>
+    <string name="settings_root_only_summary_off">原生 → Shizuku → Root 逐级降级读取，某一级不可用时自动换下一级</string>
+    <!-- 无 Root 时的说明：必须同时解释「为什么是灰的」与「为什么显示关」 -->
+    <string name="settings_root_only_summary_unavailable">当前设备未获得 Root 权限，此项不可操作并保持关闭</string>
+
+    <!-- 三张授权卡片：状态文案（与 GrantAvailability.describe() 的四档一一对应） -->
+    <string name="settings_grant_status_available">已授权</string>
+    <string name="settings_grant_status_needs_request">未授权</string>
+    <string name="settings_grant_status_connecting">正在连接服务</string>
+    <string name="settings_grant_status_probing">正在检测…</string>
+    <!-- 未安装 / 不可用：后面拼具体原因（Unavailable.reason 本身就是用户可读的一句话） -->
+    <string name="settings_grant_status_unavailable">不可用 · %1$s</string>
+    <!-- 0.1.65：曾授权但当前探测失效 -->
+    <string name="settings_grant_status_expired">授权失效</string>
+    <string name="grant_startup_expired">授权失效：%1$s，请到设置 → 授权重新授权</string>
+
+    <!-- 卡片上的操作按钮 -->
+    <string name="settings_grant_action_request">授权</string>
+    <string name="settings_grant_action_renew">重新授权</string>
+    <string name="settings_grant_action_waiting">正在连接…</string>
+    <string name="settings_grant_action_open_settings">去授权</string>
+
+    <!-- 卡片副标题：每张卡一行能力边界（不是营销文案） -->
+    <string name="settings_grant_native_name">系统原生</string>
+    <string name="settings_grant_shizuku_name">Shizuku</string>
+    <string name="settings_grant_root_name">Root</string>
+    <string name="settings_grant_native_summary">系统「所有文件访问权限」，无需额外安装</string>
+    <string name="settings_grant_shizuku_summary">通过 Shizuku 服务获得 adb 级权限</string>
+    <string name="settings_grant_root_summary">通过 su 获得 root 级权限</string>
+
+    <!-- 授权分组底部的一句说明：混合读取链路 + 不重复授权的口径 -->
+    <string name="settings_grant_footer">读取顺序：原生 → Shizuku → Root。每一级在降级前都会先确认是否已授权，已授权就直接使用，不会再次弹出授权窗。三级都失败时显示「读取失败，请检查授权器设置」。</string>
+
+    <!-- 点卡片后的提示（与授权页共用 grant_granted / grant_denied 的文案） -->
+    <string name="settings_grant_no_repeat">%1$s 已授权，无需再次授权</string>
+    <string name="settings_grant_settings_unavailable">无法打开系统设置，请手动在「设置 → 应用 → 特殊权限」中授予所有文件访问权限</string>
+</resources>

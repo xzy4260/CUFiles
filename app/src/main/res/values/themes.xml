@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        windowBackground 用系统语义色而不是固定白 / 黑：在 Compose 首帧接管之前的那一帧
+        也能跟随深色模式，避免夜间冷启动白闪。真正的配色由 MiuixTheme 决定，
+        这里只负责「还没进入 Compose」的那一瞬间。
+
+        注意父主题必须是 **浅色** 的 `Theme.Material.Light.NoActionBar`：
+        `android:Theme.Material` 是深色系，它的 `?android:attr/colorBackground`
+        恒为深灰，浅色模式下会在冷启动那一帧闪出黑底（values-night 才是深色场景）。
+    -->
+    <style name="Theme.CUFiles" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

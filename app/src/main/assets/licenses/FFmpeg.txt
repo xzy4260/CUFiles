@@ -1,0 +1,6 @@
+CUFiles audio preview uses FFmpeg 7.1.6, copyright the FFmpeg developers.
+The audio library is distributed under the GNU LGPL version 2.1 or later.
+See FFmpeg-LGPL-2.1.txt. The distribution ZIP contains the corresponding
+source code, JNI adapter and build instructions in third_party/ffmpeg,
+app/src/main/cpp and tools/build-audio.sh. The FFmpeg release is unmodified.
+Upstream source https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz

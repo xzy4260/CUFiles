@@ -1,0 +1,42 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" "build-tools;36.0.0"
+      - name: Test and build the checked-out commit
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ./gradlew --no-daemon --no-parallel :app:testDebugUnitTest :app:assembleRelease
+      - name: Verify build metadata
+        run: |
+          file=app/build/generated/source/buildConfig/release/com/cufiles/BuildConfig.java
+          grep -F "ACTION_NUMBER = \"$GITHUB_RUN_NUMBER\";" "$file"
+          grep -F "ACTION_SHA = \"$GITHUB_SHA\";" "$file"
+          grep -F "SOURCE_REPOSITORY = \"$GITHUB_REPOSITORY\";" "$file"
+          sha256sum app/build/outputs/apk/release/*-unsigned.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CUFiles-${{ github.run_number }}-${{ github.sha }}-unsigned
+          path: app/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".design.ToastDesignLabActivity"
+            android:exported="true"
+            android:theme="@style/Theme.CUFiles" />
+        <activity
+            android:name=".design.ToastDesignV2Activity"
+            android:exported="true"
+            android:theme="@style/Theme.CUFiles" />
+        <activity
+            android:name=".design.ToastProductionPreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.CUFiles" />
+    </application>
+</manifest>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    自适应图标（API 26+）：蓝底渐变 + 白色文件夹前景。
+
+    前景是**位图**（`@drawable/ic_launcher_fg`）而不是 vector：
+    原始图标（工作区 `cufiles_app_icon.png`，1024×1024）里的文件夹带
+    柔和投影与渐变白，用 vector 复刻不出那个质感，而位图在 mdpi~xxxhdpi
+    五档里都已经有足够分辨率支撑（foreground 用 xxhdpi 那份 1024px 源）。
+
+    前景已按 adaptive icon 的**安全区**缩到 66% 居中（`ic_launcher_fg.png` 的
+    不透明边界是 x∈[174,849]、y∈[180,843]，都在 66% 安全区内）—— 因此圆角、
+    圆形、方形、水滴等任何系统裁形都不会切到文件夹本体。
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_bg_full" />
+    <foreground android:drawable="@drawable/ic_launcher_fg" />
+    <monochrome android:drawable="@drawable/ic_launcher_fg" />
+</adaptive-icon>

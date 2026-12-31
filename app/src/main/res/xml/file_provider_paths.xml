@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  给「使用其他应用打开」用的路径白名单（0.1.27 t19）。
+
+  ## ⚠️ 只暴露**暂存目录**，不暴露存储根
+
+  用户原话：
+  > *「必要时用范围受限的 `FileProvider`。**不传 `file://`，不为省事暴露存储根目录**」*
+
+  ## 为什么不能写 `<external-path name="x" path="." />`
+
+  那样任何应用拿到**一个** URI 之后，可以沿着它**向上遍历**到整个外部存储 ——
+  `content://…/x/../../DCIM/…` 之类的路径会被 FileProvider 当成合法路径解析。
+  **⇒ 一个"打开我的笔记.txt"的授权，变成"读取整张 SD 卡"。**
+
+  ## 本文件的可授权面
+  只有 `<cache-path name="staging" path="open_staging/" />`：
+  - `cache-path` = 应用私有缓存目录（`Context.getCacheDir()`），**外部应用无法直接浏览**；
+  - 子路径 `open_staging/` = 我们专门用于"给第三方看"的暂存区；
+  - 该目录里的文件由 `RemoteStagingCache` 管理（限额、清理、单文件授权）。
+
+  **⇒ 即使被遍历，最远也只能到 `cache/open_staging/` 内的其它暂存文件 ——
+  而那已经由"单文件授权"（每次只 grant 一个 URI）限制住了。**
+-->
+<paths>
+    <!--
+      ⚠️ 只有这一条。
+
+      新增任何 <external-path> / <root-path> 之前，请先读上面的推导 ——
+      那会让"打开一个文件"变成"暴露整块存储"。
+    -->
+    <cache-path
+        name="open_staging"
+        path="open_staging/" />
+</paths>

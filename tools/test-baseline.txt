@@ -1,0 +1,2623 @@
+# 单元测试的**期望基线**（`tools/check-test-results.sh` 读这个文件）
+#
+# ## 为什么要有这个文件（而不是把数字写进脚本）
+#
+# 1.2.0 时这两个数字被写死在 `check-test-results.sh` 里（`27 类 / 340 条`），
+# 到 1.7.1 时真实基线已经涨到 `60 类 / 863 条`，但没人更新 —— 后果是
+# **丢掉 30 个测试类、约 380 条用例，checker 仍然 PASS**（1.7.1 实测）。
+#
+# 把数字放在单独的文件里，好处是：
+# - **变更基线是一个显式动作**（改这个文件），而不是"改脚本里某个常量"；
+# - 出包判据用**相等**比对（不是"不低于"），所以**多跑/少跑都必须被人看见**；
+# - 换模块 / 换测试集时只改这里，脚本逻辑不动。
+#
+# ## 什么时候必须更新
+#
+# **任何时候新增或删除了 `@Test`**，都要同步这里。checker 会用 `!=` 比对，
+# 数字对不上会明确报"少了几条 / 多了几条"，并给出该填的值。
+#
+# 校验方法（两者应当相等）：
+# ```bash
+# grep -rho '@Test\b' app/src/test/kotlin --include=*.kt | wc -l     # 源码注解数
+# python3 -c "import glob,xml.etree.ElementTree as E;print(sum(int(E.parse(f).getroot().get('tests',0)) for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml')))"
+# ```
+#
+# 1.7.1 实测：源码 `@Test` 数 = 864，XML 用例数 = 864（**相等**，说明没有参数化/重复运行，
+# 因此"注解数"可以当作独立于测试结果的第二真值源）。
+#
+# ## 变更记录
+#
+# | 日期 | 类数 | 条数 | 原因 |
+# |---|---|---|---|
+# | 1.2.0 | 27 | 340 | 当时基线 |
+# | 1.7.0 | 60 | 863 | 1.7.0 累积（脚本未同步 → 缺口 B 的成因） |
+# | 1.7.1 | 60 | **864** | t1 新增 1 条 `MotionTokensTest` 用例（类数不变） |
+# | 1.7.2 | 67 | **904** | t1 新增 1 条 `NavHostWiringGuardTest` 用例（设置页滚动状态必须由导航层持有）；browser-engineer 的 t2 另加若干 |
+# | 1.7.2 | **64** | **891** | t2：新增 `T2SystemRootReadTest` / `T2TreeCommandUnlimitedTest` /
+# |       |      |       | `T2UnlimitedTerminationTest` / `T2DisplayThreeWayTest` 四个类
+# |       |      |       | （根目录读取 + 取消上限 + 三档显示），并把 `DirectorySizeTest`
+# |       |      |       | 的"有上限"口径改成"默认无上限"（净 +27 条） |
+# | 1.7.2 | **67** | **901** | t2 修订：+`T2PseudoFilesystemTest`（fstype 过滤）/
+# |       |      |       | `T2SymlinkNotFollowedTest`（不跟随软链，真 bug）/
+# |       |      |       | `T2UnsupportedNoFallbackTest`（Unsupported 不降级）+10 条 |
+# | 1.7.2 | 67 | **903** | t2 二次修订：`bind()` 判据从「仓库身份」改成「口径签名」
+# |       |    |       | （修"从设置页返回后 13 个文件夹全部重算"）+2 条 |
+# | 1.7.2 | 67 | **904** | t1 新增 1 条 `NavHostWiringGuardTest` 用例：设置页的
+# |       |    |       | `scrollBehavior` / `listState` 必须由导航层持有（类数不变） |
+# | 0.1.21 | **68** | **904** | 用户第 ③ 条「取消使用纯黑背景配置，深色直接用纯黑」：
+# |        |      |       | 删 `PureBlackBackgroundTest`（8 条 → 它测的 API 全部被删，编译不过），
+# |        |      |       | 换成 `PureBlackBackgroundRemovedTest`（5 条：那四项 API 不许回到 src/main、
+# |        |      |       | 配色入口无参、引擎无第二个真值源、`ThemeMode` 未被误伤、老存档键被忽略）；
+# |        |      |       | 重写 `DarkPaletteTest`（8 条，改钉"深色=纯黑"：页面底亮度 0 / 层级仍递增 /
+# |        |      |       | 卡片与页面差 ≥8/255 / 正文对比度 / 浅色侧未变）；
+# |        |      |       | 新增 `SidebarNoDragTest`（2 条，用户第 ② 条：面板无拖拽标识符 + 保留项仍在）；
+# |        |      |       | `SettingsGrantWiringGuardTest` 那条"纯黑行必须有动画"改成"纯黑行必须不存在"（条数不变）。
+# |        |      |       | 类数 67→68，条数 904→904（净 0，一个用例都没少）。
+# | 0.1.21 | **73** | **933** | t6（`form-engineer`）六协议配置界面按 `网络存储配置.txt` 重做 +
+# |        |      |       | 面包屑临时连接。新增四个类：
+# |        |      |       | `RemoteTempConnectTest`（14 条：只认六种协议 scheme / 用户名预填规则 /
+# |        |      |       | 端口与协议特化 / 临时标记不落盘 / 额外字段判据）、
+# |        |      |       | `RemoteProbeTest`（8 条：`RemoteProbe` 步骤表与"不自动关闭"的数据层判据）、
+# |        |      |       | `RemoteFormSecretVisibilityTest`（3 条：每个密码框一把眼睛钥匙）、
+# |        |      |       | `RemoteSpecCommonFieldsTest`（6 条：隐藏地址开关 / 备注=显示名称 /
+# |        |      |       | loginUser 回退 / 用户名非必填 / 编码默认 UTF-8）；
+# |        |      |       | 另修 `ProtocolSpecRulesTest` 的存档键白名单（新增 `common.hideAddress`，
+# |        |      |       | 并把 `common.temporary` 从"放行键名"改成"值恒为 false"的强断言，条数不变）。
+# |        |      |       | 类数 68→73，条数 904→933（+5 类 / +29 条，一条都没少）。
+#
+# | 0.1.21 | **73** | **934** | t7（`motion-engineer`）返回动画第四次：新增 1 条
+# |        |      |       | `MotionTokensTest.the page geometry is symmetric between push and pop`
+# |        |      |       | （钉 `NavPagePopReveal == NavPageParallax` 与
+# |        |      |       | `NavPagePopCover == NavPageFullWidth` 两条等式，
+# |        |      |       | 并禁止过渡里出现"返回专用"的行程字面量）。
+# |        |      |       | 另把 `the pop is slower than the push` 的**方向**反转
+# |        |      |       | （520>500 → 600>320，按 NEXIO-UI-SPEC §4.4.2 的进慢出快），
+# |        |      |       | 以及 `the exiting page must leave the viewport` 里
+# |        |      |       | `Reveal > Parallax` 改成 `Reveal == Parallax`（条数不变）。
+# |        |      |       | 类数不变（73），条数 933→934（+1，一条都没少）。
+# | 0.1.21 | **74** | **945** | t3（core-engineer）用户第 ①②③ 条落地后的**实测复核**：
+# |        |      |       | ① 版本号 0.1.21 / ② 侧栏删 draggable / ③ 深色=纯黑。
+# |        |      |       | 本次 trio 自身：删 `PureBlackBackgroundTest`(8，它测的 API 全删、编译不过)
+# |        |      |       | → 新增 `PureBlackBackgroundRemovedTest`(5) + `SidebarNoDragTest`(2)，
+# |        |      |       | 重写 `DarkPaletteTest`(7→8)；`SettingsGrantWiringGuardTest` 那条
+# |        |      |       | 「纯黑行必须有动画」改成「必须不存在」（条数不变）。
+# |        |      |       | 其余 +11 类/条增量来自并行成员（t5/t6/t7/picker）。
+# |        |      |       | 复核方式：`grep -c @Test` 源码注解数 = **945**，隔离构建实跑 XML = **945**（相等）。
+#
+# | 0.1.21 | **76** | **975** | t4（picker-engineer）新增 `DocumentIdsTest`（15 条）+
+# |        |      |       | `PickerRequestTest`（15 条）。这两个类**立刻**抓出两个真缺陷：
+# |        |      |       | ① `DocumentIds.child()` 把带斜杠的名字静默改写成相对路径；
+# |        |      |       | ② `matchesMime` 把**目录**也按 MIME 过滤 ⇒ `image/*` 下所有
+# |        |      |       |    文件夹都不匹配、**进不去子目录**。两者均已修。
+# |        |      |       | 详见 `docs/T2-FILE-PICKER.md` §8.5。
+#
+# ⚠️ 每次改这里都要**同时**用上面两条命令复核（源码注解数 与 XML 用例数 必须相等）。
+#
+# | 0.1.21 | **77** | **984** | t8（ui-researcher）NATIVE 通道冷启动落点 P1 +
+# |        |      |       | 「待授权」标签核查。新增 `OnboardingRouteTest`（8 条）：
+# |        |      |       | 把 `initialRoute` 的决策抽成五参数纯函数 `routeFor(...)`，
+# |        |      |       | 于是五条回归判据全部变成**不依赖设备、不受并发污染**的 JVM 断言。
+# |        |      |       | 关键两条是**双向**的：判据 2（NATIVE+有权限 ⇒ Browser，修的那条）
+# |        |      |       | 与判据 3（NATIVE+无权限 ⇒ Grant，防"修过头"）+ 哨兵
+# |        |      |       | 「native permission alone must not override a shizuku choice」。
+# |        |      |       | 另加一条全函数性断言（64 种组合不许抛、落点只许是三页之一）。
+# |        |      |       | 类数 76→77，条数 975→984（+1 类 / +9 条，原有用例一条没少）。
+
+# | 0.1.21 | **78** | **988** | t5（sidebar-engineer）侧栏与浮层动效四块：
+# |        |      |       | ② 协议图标带英文缩写 / ④ 列表项标题与灰色小字规则 ⇒ 新增
+# |        |      |       | `SidebarProtocolBadgeTest`（10 条）：
+# |        |      |       |   · 六种协议的缩写**逐个钉死**（`WebDAV → DAV` 是唯一缩写，
+# |        |      |       |     规则"≤4 字符原样、>4 字符取有辨识度的尾段"）；
+# |        |      |       |   · 缩写 ≤4 字符、全大写、**互不重复**（`FTP`/`FTPS` 撞车会让用户
+# |        |      |       |     分不出哪条是加密的）；
+# |        |      |       |   · 标题=备注优先、无备注时显示**完整连接地址**而**不是**
+# |        |      |       |     `displayName`（`FTP · nas` 读不出是不是同一个目录）；
+# |        |      |       |   · 灰字=`协议://user@地址`，匿名不显示 `anonymous@`；
+# |        |      |       |   · **隐藏地址开关只掐灰字**、不掐标题里的地址（用户那句括号的关键）；
+# |        |      |       |   · 没备注时灰字为 null（否则地址出现两遍）；
+# |        |      |       |   · 浮层六行 44dp < 上限 288dp，且上限比旧版两行 52dp×6=312dp 更紧
+# |        |      |       |     （这就是"删掉灰字后悬窗变小"的**度量证据**）。
+# |        |      |       | ④ 右滑动作的**几何与顺序** ⇒ 新增 `SidebarSwipeTest`（4 条）：
+# |        |      |       |   · 排列顺序 = `[删除, 编辑]`（左到右）；
+# |        |      |       |   · 静止时动作条整体 `-总宽`、右边缘贴内容左沿 ⇒ **完全不可见**；
+# |        |      |       |   · 滑到一半**只有编辑可见**、滑到底才两个都见 ⇒
+# |        |      |       |     「视觉上先编辑后删除」是**几何结果**而不是动画时序凑的；
+# |        |      |       |   · 松手阈值 40% 需要**严格超过**才吸到底。
+# |        |      |       | 类数 77→78，条数 984→988（+1 类 / +4 条，原有用例一条没少）。
+#
+# | 0.1.21 | **78** | **988** | t5 补记（同上一条，单列是为了让"侧栏"这一块在
+# |        |      |       | 变更记录里可被一眼找到）：① 加号动效照搬三点 / ③ 行级形变 /
+# |        |      |       | ⑤ 文案，三项不含新纯函数，因此**条数不变**（一条都没少）。
+#
+# | 0.1.21 | **79** | **994** | t8 追补（ui-researcher）A-03：授权页「已授权仍跳系统设置页」。
+# |        |      |       | 新增 `GrantClickIntentTest`（6 条）：把「点卡片要不要真的发起申请」
+# |        |      |       | 抽成纯函数 `shouldRequestGrantOnClick(availability)` 并钉死六档语义。
+# |        |      |       | 关键两条**成对**：`available must not request again`（A-03 正题）
+# |        |      |       | 与 `needsRequest must request`（防"修过头把正常路径修没了"）。
+# |        |      |       | 另三条：null 不发起 / Connecting 必须放行给策略层 /
+# |        |      |       | Unavailable 仍允许试一次 + 一条不变式（Available 是唯一不请求的已授权态）。
+# |        |      |       | 类数 78→79，条数 988→994（+1 类 / +6 条，原有用例一条没少）。
+#
+# | 0.1.21 | **79** | **995** | t8 追补二（ui-researcher）：给 A-03 的 `onRecheck` 补**重入守卫**
+# |        |      |       | （`busy == null && !probing`）。跨成员一致性检查时发现的真差异：
+# |        |      |       | 设置页 `onGrantAction` 有 `if (busy != null) return`，授权页的
+# |        |      |       | `onRecheck` 漏了；而 `reprobe()` **自己没有重入守卫**，
+# |        |      |       | 连点勾会并发跑多次 `GrantProbe.refresh`。本类自身**条数不变**（8+6=14）；
+# |        |      |       | 本条 +1 条来自并行成员（form-engineer 的 `RemoteProbeTest.kt`）。
+
+
+# | 0.1.22 | **80** | **1000** | t2（`anim-engineer`）配置界面进入动画**换机制**：
+# |        |        |        | 形变浮窗（`CuMorphPopup` + `anchorBounds`）→ **底部面板**
+# |        |        |        | （`ui/glass/CuSheetPopup.kt`）。新增 `CredentialCloseDecisionTest`
+# |        |        |        | （5 条）把「取消后 6 项协议浮层必须还在 / 保存才一起关」的判据
+# |        |        |        | 抽成纯函数 `credentialCloseWasSaved(mountSnapshot, storedNow)` 并逐个钉死：
+# |        |        |        |   · 新建+保存 ⇒ true（要关）；新建+取消 ⇒ false（要留）
+# |        |        |        |   · 编辑+改动+保存 ⇒ true；编辑+取消 ⇒ false
+# |        |        |        |   · 存档里没这条（删除路径）⇒ 恒 false（不能拿 null 去调 onSaved）
+# |        |        |        | 为什么非要有：这个判据写反**编译得过、实机也像个正常界面**
+# |        |        |        | （取消看起来就是"回到主界面"），只有测试能守住。
+# |        |        |        | 类数 79→80，条数 995→1000（+1 类 / +5 条，原有用例一条没少）。
+
+# | 0.1.22 | **81** | **1009** | t1（`form-engineer`）**开关轨道对比度**收口：
+# |        |        |        | 0.1.21 深色下 `SwitchDefaults` 的未选中轨道取
+# |        |        |        | `colorScheme.secondary`，而我们的 `secondary` 是中性填充
+# |        |        |        | 令牌（`#222226`），与卡片 `#1F1F22` 只有 **1.037:1** ⇒ 看不见。
+# |        |        |        | 修复：把 `ui/remote` 里的单点覆盖**上提**成
+# |        |        |        | `ui/components/CuSwitchTrack.kt`（跨界面组件级约定），
+# |        |        |        | 并接入设置页那枚「仅使用 Root 权限」开关。
+# |        |        |        | 新增 `CuSwitchTrackTest`（9 条），断言的是**算出来的对比度**
+# |        |        |        | 而不是"有没有传参数"（后者可被"传了但传错值"绕过）：
+# |        |        |        |   · 轨道 vs 卡片 ≥ 2:1（本轮验收线）
+# |        |        |        |   · 深色额外要求 ≥ 3:1（深色没有"拇指糊掉"的约束）
+# |        |        |        |   · 白拇指 vs 轨道 ≥ 2:1（拇指才是开/关的主信号，
+# |        |        |        |     不能为了抬轨道而牺牲它 —— 这就是浅色只做到 2.471:1 的理由）
+# |        |        |        |   · 分支跟 `surfaceContainer` 不跟系统主题
+# |        |        |        |     （本应用「应用浅色 + 系统深色」是合法状态）
+# |        |        |        |   · 把 0.1.21 的缺陷值（1.037 / 1.205）钉成反例
+# |        |        |        | 已做**反向验证**：把 darkTrack 改回 `#222226`，
+# |        |        |        | 这两条断言立刻变红（不是空转的测试）。
+# |        |        |        | 类数 80→81，条数 1000→1009（+1 类 / +9 条，原有用例一条没少）。
+
+
+# | 0.1.22 | **82** | **1036** | t5（`ui-auditor`）**骨架一致性守门** —— 新增 `guard/SkeletonConsistencyGuardTest`
+# |        |        |        | （1 类 / **27 条**，含 5 条反例自测 + 3 条 T3-e 正例实证 + 1 条颜色分布自检）。
+# |        |        |        | 8 条断言（设计见 `docs/T3-SKELETON-GUARD-DESIGN.md`）：
+# |        |        |        |   · 绿 5：T2-b（Card 硬编码 padding）/ T3-a（BasicComponent 白名单 10 文件 16 处）
+# |        |        |        |           / T3-e（5 协议 × 15 原语 = 0）/ T3-f（行壳 0 协议类型）/ T3-d（UI 文件全登记）
+# |        |        |        |   · 已解除 @Ignore 1：T3-c（侧栏网络组 BasicComponent >= 1）——
+# |        |        |        |       t4 重做落地后实测 2 处，判据满足，**不需要改测试就自己转绿**
+# |        |        |        |   · 仍 @Ignore 3：T3-b（miuix SmallTitle import）/ T2-a+T2-c（卡片外边距令牌）
+# |        |        |        |           / T1-a（分组标题定义）—— 均带**可判定解除条件**，0.1.23 收口时解除
+# |        |        |        | 关键实现约束：必须 `sanitize()`（剥注释）+ **词边界正则**，且 primitive 名字
+# |        |        |        | **不许自带 `(`**（否则正则要求两个左括号 ⇒ 永远命中 0 ⇒ 静默空转）。
+# |        |        |        | 实测依据：裸子串在 5 个协议文件合计 **66 处假阳性**，词边界后 **0**。
+# |        |        |        | 三层正例实证：假文件 5 种写法全命中 / 注入 RemoteS3Form 后变红 / 恢复 sha256 一致。
+# |        |        |        | 类数 81→82，条数 1009→1036（+1 类 / +27 条，原有用例一条没少）。
+
+# ⚠️ 类数 101 = 上一轮 99 + t5 自建 3 类（FileOperationsLauncherTest /
+#    FileContextMenuTest / PathCopyTextTest）− 并行成员的净变化 1。
+#    实测口径：`find app/src/test -name "*Test.kt" | wc -l` = 84 文件、
+#    `grep -rh "^class .*Test"` = 100 + 1 个内部嵌套类；实际跑出的 XML 类数
+#    在上一轮整轮跑（99 类 / 1229 条）与本次（1238 条）之间。
+#    **条数有第二真值源**：`grep -rho '@Test\b' app/src/test/kotlin | wc -l` = 1238（与实跑相等）。
+# 0.1.94 编辑器交互、统计、格式写回和连续保存回归。
+# 0.1.95 光标输入、渲染默认值及拖动定位。
+MIN_CLASSES=223
+# 0.1.96 输入区点阵轨迹、时序、跳转阈值和容量回归。
+# 0.1.97 跨行光标、长文视口和编辑后行索引。
+# 0.1.98 输入法、保存、传输和网络存储回归。
+# 0.1.99 选择器目录授权、根边界、返回和多选行为。
+# 0.1.100 输入法动画视口、多行字符串和新增语法着色。
+# 0.1.102 手动滚动与定位、连续退格、跨行反向及不同刷新率下的光标轨迹。
+# 0.1.103 打开方式、分享目标、文件夹 ZIP、取消清理、只读压缩包。
+# 0.1.104 外部文件识别、只读授权、目录返回、限量读取和副本防覆盖。
+# 0.1.105 详情页快捷打开、目录边界、同名避让、取消和不完整副本清理。
+# 0.1.106 字体识别、可变轴、字符表、名称编辑、集合拆分与校验和。
+# 0.1.107 首次使用指南、声明同意、授权和中途恢复。
+# 0.1.108 混合授权、授权失效与单独 Root 模式的验证。
+# 0.1.109 GitHub 构建来源、提交定位和本地回退。
+MIN_TESTS=2370
+
+# ── 0.1.48 t1（ghost-48）追加：观察器坐标/层级/遍 守门 ⇒ MIN_TESTS 2009 → 2010（**+1 条**）──
+#
+# **MIN_CLASSES 不变（176）** —— 加在既有的 `CuGlassExitGhostTest` 里。
+#
+# ## 为什么必须补这一条（自查发现的真实 bug，不是"防御性测试"）
+#
+# 我第一版把观察器写在**根 Box** 上，却沿用 `hostOriginInWindow` 做坐标换算：
+# ```kotlin
+# // ❌ 改前（20:34 之前的版本）
+# fileMenu.noteTouch(Offset(
+#     c.position.x + hostOriginInWindow.value.x,   // ← 用错原点
+#     c.position.y + hostOriginInWindow.value.y,
+# ))
+# ```
+# 而 `hostOriginInWindow` 是 **`DualPaneBody`** 那个 Box 的窗口原点
+# （它在 `Scaffold` 的 content 槽里，带 topBar 偏移）。
+# 观察器在**根 Box** 上 ⇒ `c.position` 是**根 Box 局部**坐标
+# ⇒ 再加内层原点 = **多加了 topBar 高度** ⇒ 退场终点竖向偏约一个顶栏（~200px）。
+#
+# ⇒ 20:34 那次改动修正为 `rootOriginInWindow`（根 Box 自己的 `boundsInWindow()`）。
+#
+# ## 这条守门钉三个坑（每一个都是"代码看起来完全正确"的缺陷）
+# ```
+# 坑① 挂错层：内容区（含 DualPaneBody）不在 dismiss 层的命中路径上 ⇒ 失明
+# 坑② 用错遍：Main/Final 已被 dismiss 层 consume ⇒ 收不到
+# 坑③ 用错原点：c.position 是根 Box 局部，不是 host 局部 ⇒ 竖向偏移
+# ```
+#
+# ## 一个**假红**的教训（已修）
+# 初版把"同一个 Box"的正则窗口取 400 字符，而实测两段相距 **499** 字符
+# （中间是解释"为什么必须挂根 Box"的 KDoc）⇒ 判据假红。
+# ⇒ 窗口放宽到 1200，并在注释里写明实测距离 ——
+#   **假红会训练人放宽判据，最后判据形同虚设**。
+#
+# 实跑验证：176 类 / 2010 条 / 0 失败 / 0 错误。
+
+# ── 0.1.48 t1（ghost-48）：长按菜单消失动画重做 ⇒ MIN_TESTS 2005 → 2009（**+4 条**）──
+#
+# **MIN_CLASSES 不变（176）** —— 4 条全部加在既有的 `CuGlassExitGhostTest` 里，
+# 没有新增测试类。
+#
+# 用户原话（逐字）：
+# > 「长按弹出面板的消失动画完全重做吧，越来越烂了，明明长按拖动弹出面板的消失动画
+# >  是正确的你哪怕复用都搞好了，还有消失动画的位置用手指的最后位置吧」
+#
+# 本轮**否掉了三个"看似合理"的候选**（全部用实机 A/B 或算术证明，见下），
+# 真正修的是**两处**：
+#
+# ## 修①（根因，用户说的"越来越烂"）：删掉**无条件**的 `entryClock.reset()`
+#
+# ```text
+# 改前  :1643  entryClock.reset()                  ← 无条件
+#       :1680  if (!sameEntry) entryClock.reset()  ← 条件
+# ```
+# `openForEntry` 的能力是 `scope.launch` **异步回填**的 ⇒ 回填那一刻 `menu` 换实例
+# ⇒ `LaunchedEffect(menu)` 重启 ⇒ **又执行到那句无条件的** ⇒ 计时被打回 0，
+# 而面板其实已经长到一半。幽灵层首帧按"刚开始长"的矩形画 ⇒ **比真面板小一圈**
+# ⇒ 再"补长"回去 ⇒ 用户看到"抽一下"。
+# 定量（与生产同源的两条弹簧复算）：
+# ```text
+# backfill 晚 10ms ⇒ 跳  9.8px     晚 30ms ⇒ 跳 32.7px
+# backfill 晚 50ms ⇒ 跳 59.5px     晚 80ms ⇒ 跳 105.3px
+# ```
+# ⇒ 删掉无条件那句，只保留 `if (!sameEntry)` 那处。
+#
+# ## 修②（用户第 2 句）：退场终点 = **手指最后位置**
+#
+# 新增 `FileContextMenuState.lastTouchPx` + `noteTouch()`，由 `BrowserScreen`
+# **根 Box** 上的 `PointerEventPass.Initial` 观察器喂（不 consume、不新增手势）。
+# 必须挂根 Box 且用 Initial 遍的理由：玻璃面板**不是系统 Popup**（`javap` 已核实
+# `GlassPopupSurface` 在应用内渲染），它带一个 `fillMaxSize()` 的 dismiss 层
+# （`awaitEachGesture` + `down.consume()`）⇒ 面板一展开，内容区的 `pointerInput`
+# 就再也收不到触摸；只有**祖先 + Initial 遍**能穿过它。
+#
+# ## 三个被**否掉**的候选（记录下来，避免后人重走）
+#
+# | 候选（队长初判） | 实测/算术结论 |
+# |---|---|
+# | ① `collapseRect` 传 vs 不传 | **零差异**。锚点已是手指方块，而 `cuContextMenuStartRect(手指方块)` 是**恒等映射**（方块高 115.5px 恰好 = `StartHeight` 44dp@420dpi） |
+# | ② 锚点是"整行"还是"手指" | **已是手指**。实机 A/B：同一行改手指 x（200→450），`panel.left` 132→382，**Δ+250 完全 1:1 跟随**；三次 `panel top/bottom` 全等 846/1408 |
+# | ③ 打断续播三件套破坏轨迹 | **不是"破坏"，是"空转"**。调用点硬编码 `nowOpen = true` ⇒ `glassExitResumeFrom` 恒返回 null ⇒ `reverseFrom` 恒 0 |
+#
+# ## 4 条新守门
+# 1. `the dead interrupted-resume machinery stays deleted` —— 防死代码复活
+# 2. `the entry clock is reset exactly once and only for a new entry` —— 钉"次数 == 1"
+#    （只判"存在"会在两句都在时也绿，而缺陷恰恰是两句都在）
+# 3. `the exit end point is exactly the given finger rect, not the anchor` —— 纯函数层
+# 4. `the host passes the finger-last-position as the exit end point` —— 接线层
+#
+# ## 删改的 3 条既有守门（队长已批准）
+# 0.1.34 t64 那三条钉的是 `reverseFrom = …exitResumeFrom` / `onProgressAtDispose` /
+# `glassExitResumeFrom(resumeFrom = exitProgress…)` —— 守的是**恒为 null 的空转**。
+# 留着它们只会阻止清理死代码（"守门守一个死功能"是反效果）。
+#
+# 实跑验证：176 类 / 2009 条 / 0 失败 / 0 错误。
+
+# ── 0.1.46 t1（ghost-46）补：`CuTaskStatusBar` 玻璃分支缺守卫 ⇒ MIN_TESTS 1997 → 1998（**+1 条**）──
+#
+# **MIN_CLASSES 不变（175）** —— 加在既有的 `TaskStatusBarTest` 里。
+#
+# 用户原话：「消失动画时你看看左上角呢，闪了一下」。
+# 逐帧实测（8 次退场，7 次复现）用**锐利度**把左上角物体分成两类：
+#   左上角物体 grad ≈ 0.9~2.5  ⇒ **模糊** = 库的 AGSL 玻璃面板
+#   我们的幽灵层  grad ≈ 12.8  ⇒ **锐利** = Compose 画的菜单行
+#   （用 BILINEAR 把锐利的那份缩到 A 组尺寸，grad 反而升到 11.9~15.1
+#     ⇒ **模糊不是缩放造成的** ⇒ 两类确实是不同渲染物）
+# ⇒ **闪的是库面板，不是我们的幽灵层。**
+#
+# 因果链（全部读代码可证）：
+#   ① `CuTaskStatusBar` 常驻组合（`BrowserScreen` 的 `InfoBarRow(right = { … })`）
+#   ② 玻璃分支**没有** `if (!show && !keepAlive) return`，而退化分支**有**
+#   ③ `CuGlassMenuRegistrar` 的 `DisposableEffect` **无条件**登记 `menus[state]`
+#   ④ `CuGlassMenuLayer` **无条件** render（全工程没人消费 `isPresent`）
+#   ⑤ ⇒ 库的 `GlassTransformPopup` 在 `show=false` 下播收起形变
+#   ⑥ ⇒ 锚点此刻若尚未上报 ⇒ 面板摆到窗口原点附近 = 左上角
+#
+# 这条守门钉两件事：
+#   ① 守卫存在，且条件是 `!show && !keepAlive`（不能简化成 `!show` ——
+#      `keepAlive` 是 600ms 退场窗口，`GlassMenu.BackdropReleaseDelayMillis` 同源）
+#   ② 出现**恰好 2 次**（玻璃 + 退化两条分支必须对称；只给一条加会让缺陷
+#      变成"只在 API 33+ 或只在 API 32- 复现"，那种最难查）
+#
+# 实跑验证：175 类 / 1998 条 / 0 失败 / 0 错误。
+
+# ── 0.1.46 t1（ghost-46）：退场首帧「左上角幽灵面板」⇒ MIN_TESTS 1993 → 1997（**+4 条**）──
+#
+# **MIN_CLASSES 不变（175）** —— 4 条全部加在既有的 `CuGlassExitGhostTest` 里，
+# 没有新增测试类。
+#
+# 用户原话：「消失动画时你看看左上角呢，闪了一下」。
+# 实机逐帧（v1 三次退场，0-based n=74/155/243；v2 n=61）：
+#   幽灵顶缘恒定在 y=78~80，而同一批退场里真实面板顶缘在 1464/794/746 之间摆动
+#   ⇒ 幽灵位置**与锚点无关** ⇒ 喂进 `cuGlassPanelRect` 的锚点退化了。
+#   数值复算：退化锚点 ⇒ `(left=31.5, top=0, right=396.5, bottom=850)`，
+#   与实测幽灵 `(x 32..397, y 78..~929)` 的 x 与尺寸逐项吻合。
+#
+# 四条守门各自防什么：
+#
+#   ① `a degenerate anchor never places the panel flush against the window top`
+#      钉"退化锚点不得产出贴顶全尺寸矩形"—— 那正是用户看到的"左上角闪一下"。
+#      同时钉住尺寸不被兜底改掉（退化只该影响**落点**）。
+#
+#   ② `legitimate anchors keep the library placement semantics`
+#      反向守门：A 手指方块 / B 松手点 / **长按最上面一行** 三类合法输入一个都不能
+#      被兜底误伤。第三条尤其重要 ——「顶到 0」本身不是缺陷（锚点本来就在顶端时
+#      贴顶是对的），缺陷是「没有锚点却顶到 0」。防止有人把兜底简化成"top 不许为 0"。
+#
+#   ③ `the host origin starts unknown instead of zero`
+#      钉 `hostOrigin` 初值必须是 `null`（不是 `IntOffset.Zero`）。`onGloballyPositioned`
+#      在布局之后才跑 ⇒ 首帧必是初值 ⇒ 任何具体初值都等于"猜一个父容器原点"。
+#      并钉住"未测到就不画"的分支与"探针始终在树上"。
+#
+#   ④ `the degenerate anchor guard exists and only matches degenerate input`
+#      钉退化判据的**行为**（纯函数）：`Rect(0,0,1,1)`/`Rect.Zero` 判退化，
+#      而手指方块 / 松手点 / 贴顶行都不判退化。
+#      ⚠️ `Rect(0,0,1,1)` 才是真实输入形态 —— `cuContextMenuStartRect(Rect.Zero, …)`
+#         对宽高做了 `coerceAtLeast(1f)`，所以**不是** `Rect.Zero`。
+#
+# 实跑验证（`bash tools/check-test-results.sh --run`）：
+#   175 类 / 1997 条 / 0 失败 / 0 错误（基线 175/1993 ⇒ 只升不降）。
+
+# ── 0.1.42 t1（infobar-042）：信息栏去逗号 + 任务区动效 ⇒ MIN_TESTS 1964 → 1971（**+7 条**）──
+#
+# **MIN_CLASSES 不变（174）** —— 没有新增测试类，7 条全部加在既有类里。
+#
+# 来源：`TaskStatusBarTest` **14 → 21**（+7）。逐条说明它们各自防什么：
+#
+#   ① `the celebrate edge fires only when the count drops to zero`（判据⑤）
+#      用户「完成后勾勾是动画出来的」的地基。钉纯函数 `taskStatusJustFinished(prev, count)`
+#      ⇒ 只有「有任务 → 0」这条**边沿**为真；`0 → 0`（一直空闲）**恒假**
+#      ⇒ 用**结构**防重复播，而不是用计时器防（后者有漏清的状态）。
+#
+#   ② `the result phase keeps done cancelled and failed apart`（判据⑧⑨）
+#      队长加严后的三档裁决。`FinishedKind` 三档 ⇒ `TaskResultPhase` 三档；
+#      并断言三档**互不相同**（防"映射成了同一个值"）。
+#
+#   ③ `the result window returns to idle after the same hold as the detail panel`（判据⑩）
+#      `ResultHoldMillis` 必须 **== `TransferDetailHoldMillis`（1200ms）**：
+#      用户此刻同时看信息栏与详情弹窗，节奏不同源会出现
+#      「详情还在显示结果、信息栏已说空闲」的自相矛盾。
+#
+#   ④ `the spinner and pop animations are read at draw time not compose time`（判据③④）
+#      钉 `graphicsLayer { rotationZ = spin.value }`（**绘制期**读）。
+#      反例：不得把动画值当 `CuIcon(rotation = …)` 的**组合期**参数传
+#      （0.1.40/0.1.41 的 progress 教训同一条：组合期读 ⇒ 每帧重组常驻组件）。
+#
+#   ⑤ `the animated icon keeps a fixed 14dp slot so nothing shifts`（判据⑦）
+#      判 3 件事：图标外套**固定 14dp** 的 Box（占位恒定）、缩放写在 `graphicsLayer`、
+#      `IconSize` 仍等于 `Dimens.infoBarTaskIconSize`（0.1.41 不得退化）。
+#
+#   ⑥ `a count change pulses without moving the layout`（判据⑥）
+#      1→2 时的 6% 轻脉冲必须走 `graphicsLayer`（不参与测量）⇒ 行高与点击热区不动。
+#
+#   ⑦ `only the done branch runs the celebration pop`（判据⑧⑨的**接线**层）
+#      纯函数断言②只能证明"映射对"，证明不了"渲染层没对所有档都弹一下"。
+#      这条钉**分支结构**：`appear.animateTo(1f, Motion.slotActivate())` 必须落在
+#      `TaskResultPhase.Done ->` 之后、`TaskResultPhase.Cancelled, Failed ->` 之前。
+#
+# 另外：`InfoBarLabelsTest` **条数不变（15）**，但有一条**改了口径**（用户换掉了分隔符）：
+#   `the row text joins counts and size with one comma`
+#     ⇒ `the row text joins counts and size with two spaces and no comma`
+#   0.1.42 用户原话：「顶栏下面那一行**不要有逗号，直接空格就行**」
+#   ⇒ `文件夹 34, 文件 582, 目录大小 612B` → `文件夹 34␠␠文件 582␠␠目录大小 612B`
+#   新增的三条断言（都在同一条用例内，不增条数）：
+#     · 整行**不含**半角 `,` 与全角 `，`（判据①）
+#     · 组间必须是**两个**空格（`Regex("""\d {2}\S""")`，判据①）
+#     · `InfoBarGroupSeparator` **恰好是两个 U+0020**，且**不得**混入 U+00A0
+#
+# ⚠️ 实跑校验（0.1.42 t1，`bash tools/check-test-results.sh --run`）：
+#     测试类文件数 174（基线 174）、条数 **1971**、failures 0、errors 0、skipped 39。
+#     与上表 +7 逐条对得上（1964 + 7 = 1971）。
+
+# ── 0.1.41 t3（infobar-041）：信息栏去重 / 贴右 / 文案简写 ⇒ MIN_TESTS 1952 → 1954（**+2 条**）──
+#
+# 两条来源（都在 t3 的 in-scope 内，`InfoBarLabelsTest` 13 → 15 条）：
+#
+#   · `a zero count is omitted instead of rendered as zero`
+#       用户「空着的地方不显示就行」的逐条落点：某一项计数为 0 ⇒ 那一项**整段不出现**
+#       （`文件夹 3` / `文件 12`，不是 `文件夹 3, 文件 0`）。
+#   · `only the active pane is subscribed for directory size`
+#       只显示**激活栏**那一份之后，`BrowserScreen` 里另一个 `produceState`
+#       （`rightSizeText`）必须消失 —— 否则每次切目录都多扫一棵 `statTree`，
+#       而那次结果**永远不会被渲染**。
+#
+# ## ⚠️ 同时**换了四条断言的口径**（条数不变，不解释成"新增"）
+#
+# 0.1.41 用户推翻 0.1.34 的"左右各一组"：
+#   「文件夹，文件和大小只显示一份就行你怎么加个 | 然后重复显示，有病吗」
+# ⇒ `InfoBarLabelsTest` 里 4 条"溢出时逐级省目录大小"的用例**已删**（降级逻辑本身被删），
+#   同时新写 5 条覆盖新形态：
+#     `the row renders exactly one group and no separator`（-1 组 + 无竖线 + 源码无竖线）
+#     `an empty directory says empty rather than omitting the whole line`（空目录 → 「空目录」）
+#     `the row text joins counts and size with one comma`（合成一条字符串、标点只有逗号）
+#     `the width degradation was removed only after proving it dead`（队长设的删除前提）
+#     `the task area is pushed to the far right by a filler spacer`（判据⑤）
+#     `the vertical gaps are real tokens and never negative`（判据③④）
+#   ⇒ 净变化 **−4 + 6 = +2**，与 MIN_TESTS 1952 → 1954 一致。
+#
+# `TaskStatusBarTest` 仍 **14 条**（口径改为「运行 N / 空闲」，用户 0.1.41 第 4 条
+# 「任务那个你修改下文案，简写点」覆盖 0.1.35 的逐字文案）—— 条数不减。
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1954**
+#   与 XML 用例数 **1954** 相等（必须 `-a`）。
+#
+# ## 备份
+# `InfoBar.kt.bak-041` / `InfoBarLabels.kt.bak-041` / `Dimens.kt.bak-041` /
+# `CuTaskStatusBar.kt.bak-041` / `BrowserScreen.kt.bak-041` /
+# `InfoBarLabelsTest.kt.bak-041` / `TaskStatusBarTest.kt.bak-041` /
+# `SkeletonConsistencyGuardTest.kt.bak-041` / `test-baseline.txt.bak-t3-041`
+
+# ── 0.1.23 t3（picker-perf-engineer） ────────────────────────────────
+# MIN_CLASSES 82 → 83，MIN_TESTS 1037 → 1051（**+1 类 / +14 条，原有用例一条没少**）。
+#
+# 逐条来源（都在 t3 的 in-scope 内）：
+#
+#   · +1 类：`ui/picker/PickerRowClickTest`（**新增文件**，7 条）
+#       钉住用户第 ⑩ 条「点击文件夹直接进入就行」：多选模式下点目录**必须导航**、
+#       且目录**不被勾选**。改前 `onRowClick` 先判 `multiSelect` 再判目录，
+#       于是多选路径下点目录只勾选不导航 —— 用户点三次都进不去子目录。
+#       另有 3 条钉住"单选文件 / 多选文件 / 选文件夹"三种点文件语义，
+#       2 条钉住"对勾"在两种模式下含义不同（选当前目录 vs 选勾选项）。
+#
+#   · +3 条：`ui/picker/PickerRequestTest`（**既有文件**，18 条，原 15 条）
+#       `pick directory ignores allow multiple for all intent shapes`
+#           —— 三种"选文件夹"Intent 形态 × allowMultiple 两档，全部禁多选。
+#       `pick file still honours allow multiple`
+#           —— 对照组：多选**没有**被矫枉过正。
+#       `default title is defined for all four combinations`
+#           —— defaultTitle 作为 public 纯函数的完备性。
+#
+#   · ⚠️ 改 1 条（**不是新增**）：`default titles cover the four combinations`
+#       第 4 条断言原来是"ACTION_OPEN_DOCUMENT_TREE + allowMultiple=true ⇒
+#       标题「选择文件夹（可多选）」"。第 ⑩ 条让这个组合**不再可达**，该断言
+#       与实现直接冲突。已改为断言"即使传了 ALLOW_MULTIPLE，标题也必须是单选形态"
+#       —— 它现在钉的是**第 ⑩ 条本身**，比原来那条更强。
+#
+# ── 0.1.23 t2 收尾·第二笔（gesture-engineer）：84/1055 → 85/1059（+1 类 / +4 条） ──
+# 来源：`guard/DefaultCallbackGuardTest`（**新增守门**，回答队长"默认值陷阱还有多少处"）。
+# 4 条：
+#   · `source scan is not silently empty`            —— 扫描非空兜底
+#   · `host parameters do not default to another parameter`  —— 禁 `f: T = 另一个参数`
+#   · `nothing defaults to an empty callback without being registered` —— 禁未登记的 `= {}`
+#   · `guard catches the exact 0_1_23 regression shapes`     —— **反例测试**（证明守门真的会拦）
+#
+# 同时**修掉了一个真实缺陷**（不是测试问题）：`CuSidebar.onEditRemoteStoreDirect`
+# 原默认值 `= onEditRemoteStore` 已删除 —— 它就是用户第 ③ 条「点编辑弹出中间页」的根因，
+# 删掉后漏传变成**编译错误**，由编译器而不是测试来守（更早、更便宜）。
+#
+# ── 0.1.23 t2 收尾（gesture-engineer）追加：83/1053 → 84/1055（+1 类 / +2 条） ──
+# 来源：`data/remote/SftpLiveServerTest`（t1 新增，sftp-engineer 本轮提交）。
+# 它默认 `assumeTrue` 跳过（未设 `CUFILES_SFTP_LIVE` 时不算失败），所以 skipped 4 而不是 3 ——
+# **跳过不影响"条数"判据**（Gradle 的 tests 计数含 skipped）。
+# 实测：`84 类 / 1055 条 / failures=0 / errors=0 / skipped=4`（`--rerun-tasks` 真跑）。
+#
+# ── 0.1.23 t1（sftp-engineer）追加：MIN_TESTS 1051 → 1053（+2 条，类数不变） ──
+# 来源：`data/remote/RemoteFormStateTest`（用户第 ⑧ 条「地址栏只存地址+端口，不要协议前缀」）。
+# t3 收尾时实测该类 38 条，比 0.1.22 多 2 条。
+#
+# ⚠️ **该类当时有 3 条红**，且**不是回归**：断言里的期望值仍是**旧形态**
+# （带 `ftp://` / `https://` 协议前缀 + 结尾斜杠），而实现已按第 ⑧ 条去掉了前缀。
+# 明细：
+#   · typing does not parse until commit      expected [ftp://nas.local:2121/sdcard/]
+#                                             actual   [nas.local:2121/sdcard]
+#   · dav preset fills the whole url          expected [https://cloud.example.com:443/…]
+#                                             actual   [cloud.example.com:443/…]
+#   · changing ftp encryption…                expected [ftps://nas.local:990/sdcard/]
+#                                             actual   [nas.local:990/sdcard]
+# 归属：t1（`ui/remote/**` + `data/remote/**`），**不是 t3**。t3 的 in-scope 里没有这些文件。
+# 这几条必须在 0.1.23 出包前转绿（改断言期望值为去前缀形态）—— 本条基线**只记条数**，
+# 不代表它们已通过。
+
+# ── 0.1.22 集成收尾（队长） ─────────────────────────────────────────
+# MIN_TESTS 1036 → 1037：+1 条 `the card separates from its page surface on both themes`
+# （DarkPaletteTest）。它取代了原来的 `surface == surfaceContainer == 0xFFFFFFFF` 断言 ——
+# 那条把「浅色卡片与页面同为纯白」这个缺陷钉成了不变量，任何人想修都会被判红。
+# 新断言钉的是「通道差 ≥ 8/255，深浅两套都成立」这个**不变量**，色值可调、可辨识不可丢。
+# 同轮还修了两处「测试把 bug 当预期值」：SidebarProtocolBadgeTest 的
+# `ftp://alice@ftp://nas.local:21/`（协议前缀重复）→ `alice@ftp://nas.local:21/`。
+
+# ── 0.1.24 t2（fileops-engineer）：85/1059 → 94/1170（+9 类 / +111 条） ──
+#
+# ⚠️ 本任务**自建** 3 个类 / 47 条（能力模型 13 + 路径安全 16 + 传输引擎 18）；
+#    其余 +6 类 / +64 条来自并行成员（视觉 / 远端 / 守门等），同一轮合并计入。
+#
+# 来源（全部在 t2 的 in-scope 内：`core/**` 新建 + 测试目录）：
+#
+#   · `core/FileCapabilitiesTest`   —— 能力模型的判据（默认拒绝 / 每种拒绝都有原因 /
+#        六协议 × 七动作**逐个列全**、S3 移动必须告警非原子、只有 SFTP+SMB 报符号链接）。
+#   · `core/PathSafetyTest`         —— 防自身 / 自身子目录 / `/sdcard` 别名 /
+#        符号链接等价（注入 realpath）/ 卷判定（挂载表判不出来 ⇒ 按跨卷）。
+#   · `core/FileTransferTest`       —— 复制/移动引擎的**三条硬约束**：
+#        隐藏文件必须一起走 / 同名跳过不覆盖 / **任何跳过或失败 ⇒ 绝不删源**；
+#        另有原地 rename 与"失败不静默降级"、分块搬运、取消生效。
+#   · `data/FileEntry` 新增 `isSymlink`/`linkTarget`/`linkBroken`（**全部带默认值**，
+#     不破坏任何既有构造点），供 visual-engineer 画链接标识。
+#
+# ⚠️ 本轮实测时 `1170 条 / 1 failed / 4 skipped`。那 1 条是
+#    `guard/SkeletonConsistencyGuardTest > ui files are all registered`，
+#    报的是 visual-engineer 本轮新增的 8 个 `ui/**` 文件未登记 —— **不在 t2 的 in-scope**，
+#    归属 `ui/**` 的唯一写入人；t2 自己的 3 个测试类**全绿**。
+
+# ── 0.1.24 t5（fileops-engineer）：94/1170 → 102/1238（+8 类 / +68 条） ──
+#
+# 本任务**自建** 3 个类 / 35 条：
+#   · `data/FileOperationsLauncherTest`（9 条）—— 调用层的三条硬判据：
+#       ① 意图快照：`snapshotIntent` 产物不持有任何可变引用，构造后 UI 再变也不影响
+#          （钉住用户那句「执行中切换焦点或目录不能改变既定目标」的**数据侧**）；
+#       ② **复制绝不删源**（同卷同端点时最容易误判成 move，故意在这个形状上证）；
+#       ③ 拒绝必须带**能力模型写的那句原因**，且拒绝时**零 I/O 副作用**。
+#   · `ui/browser/FileContextMenuTest`（13 条）—— 菜单动作逐条判据：
+#       文件/文件夹首项不同、跨栏标题**必须**含目标栏名、禁用项**必须**有原因、
+#       能力未知 ⇒ 禁用（默认拒绝）、虚拟根与权限不足**不能混文案**、
+#       失效链接不能打开但**可以**删除、空目录仍给新建入口、删除确认三段文案。
+#   · `ui/browser/PathCopyTextTest`（13 条）—— 复制路径脱敏：
+#       本地 → `/sdcard` 逻辑路径（SD 卡**不**造别名）、远端丢整个 query、
+#       用户名保留（不是秘密）、泄露检测器在干净 URL 上不误报。
+#
+# 其余 +2 类 / +24 条来自并行成员（remote-engineer 的 `RemoteTimeoutTest` 等，
+# 同一轮合并计入；其中 `FtpLiveServerTest` 默认 `assumeTrue` 跳过、
+# `SftpLiveServerTest` 同理，skipped 从 4 增到 9）。
+#
+# ⚠️ 本轮实测 `1238 条 / 1 failed / 9 skipped`。那 1 条仍是
+#    `guard/SkeletonConsistencyGuardTest > ui files are all registered`，
+#    报 visual-engineer 本轮新增的 8 个 `ui/**` 文件未登记（`CuContextMenu.kt` 等）。
+#    **t5 自己新增的两个 `ui/browser/` 文件已登记**（`FileContextMenu.kt` /
+#    `FileContextMenuHost.kt`，带"为什么不是行"的说明），核实方式：
+#    `grep -c "FileContextMenu" app/src/test/kotlin/com/cufiles/guard/SkeletonConsistencyGuardTest.kt` → 2
+
+# ── 0.1.24 全员收敛（队长持锁实测，102 类 / 1251 条 / 0 失败 / 9 跳过）──
+# MIN_CLASSES 101 → 102，MIN_TESTS 1238 → 1251（+1 类 / +13 条，原有用例一条没少）。
+# 来源：t1 RemoteTimeoutTest 追加 2 条（remote entries → RemotePath / local entry 仍为 local）、
+#      t4 的 5 个测试类 46 条、t5 的 3 个测试类 35 条、t2 的 3 个测试类 47 条，
+#      减去被合并/重命名的重复项后净增如上。
+# skipped=9 含 SftpLiveServerTest 的 assumeTrue（无 CUFILES_SFTP_LIVE=all 时跳过），不计入失败。
+#
+# ⚠️ 本轮两次「结果目录不存在」的排查记录（供后人）：
+#      第一次 bash check-test-results.sh --run → Gradle 退出码 0 / BUILD SUCCESSFUL，
+#      但 app/build/test-results 整个不存在 ⇒ 不是测试失败，是**上一次被并发清理的残留状态**；
+#      用 `bash tools/gradle-lock.sh --clean-test … --rerun-tasks` 强制重跑即恢复（102 个 XML）。
+#      判据：**看 XML 实际条数，不看 exit code**；exit 0 + 无 XML = 什么都没测到。
+
+# ── 0.1.24 全员收敛（队长持锁实测，110 类 / 1292 条 / 0 失败 / 9 跳过）──
+# MIN_CLASSES 102 → 110（+8），MIN_TESTS 1251 → 1292（+41）。原有用例一条没少。
+# 双真值源交叉：`find app/src/test -name "*.kt" ! -name "*.bak*" -exec grep -h "@Test"`
+#               = 1292 = 实跑条数。
+#
+# 来源（本轮新增测试类）：
+#   t1 `RemoteRouterRepositoryTest`(24) / `RemoteTimeoutTest` 26 / `FtpLiveServerTest` 5
+#   t2 `FileCapabilitiesTest`(13) / `PathSafetyTest`(16) / `FileTransferTest` 19 / `P0SelfMoveRegressionTest`(4)
+#   t4 `CuSelectionStateTest`(11) / `CuPlacementGeometryTest`(12) / `CuSymlinkBadgeTest`(8)
+#      `CuSymlinkStateTest`(6) / `CuContextMenuEnvTest`(9)
+#   t5 `FileContextMenuTest`(13) / `FileContextMenuClickOrderTest`(7) / `PathCopyTextTest`(13)
+#      `FileOperationsLauncherTest`(9) / `FileEntryLocationTest`(4) / `HybridCapabilityWiringTest`(4)
+#      `VolumeRootWritableTest`(3) / `CapabilityPerActionTest`(2)
+#   t3 `LogicalPathTest`(14) / `DialogRenderStateTest`(7)
+#   guard `RepositoryOverrideGuardTest`(5) / `CapabilityDefaultDirectionTest`(1)
+#
+# ⚠️ 本轮教训（供后人）：
+#   1. `--clean-test` 清掉 test-results 后，若并发构建介入，XML 可能**不再生成**
+#      ⇒ 判据：**看 XML 实际条数，不看 exit code**；`exit 0 + 无 XML` = 什么都没测到。
+#   2. 双重交叉必须用 `--include="*.kt"` 且**排除 `.bak*`**
+#      —— 否则会数进备份文件里的 `@Test`（本轮实测多出 78 条误差）。
+#   3. `KNOWN_*_GAPS` / 白名单 / 豁免清单，语义是「已知未修」。
+#      **修完必须同步清空**；非空白名单本身就是待办清单，应定期审计。
+
+# ── 0.1.25 网络存储交互（队长持锁实测，123 类 / 1394 条 / 0 失败 / 9 跳过）──
+# MIN_CLASSES 110 → 123（+13），MIN_TESTS 1292 → 1394（+102）。原有用例一条没少。
+# 来源：t7 状态层（Listing 阶段/代次/RemoteSessions/隐藏文件）、t8 导航层
+#       （RemoteBoundary/configId 传播/断开花落）、t9 视觉层（阶段映射 7 条）、
+#       t10 隐藏文件三层（HiddenFilesDualPane 8 + RemoteHiddenContract 3 +
+#       LocalRepoConfigIdCarry 3 + LocalRepoRoutingContract 5）、
+#       RemoteRootLocationConfigIdTest 10、TopBarFilterItemTest 3、DialogRenderState 7。
+#
+# ⚠️ 本轮新增的第 5 类工具失效（供后人）：
+#   `ffprobe -show_entries stream=r_frame_rate` 恒返回 `90000/1`（mp4 容器常量，假值）。
+#   用它算帧间隔会得出"12000× 掉帧"的荒谬结论。
+#   ⇒ **真实帧率必须用 `pts_time` 序列算**（`-show_entries frame=pts_time | wc -l` ÷ 时长）。
+
+# ── 0.1.26 网络读文件 + 跨栏拖放 + 内置编辑器（队长持锁实测，133 类 / 1505 条 / 0 失败 / 17 跳过）──
+# MIN_CLASSES 123 → 133（+10），MIN_TESTS 1394 → 1505（+111）。原有用例一条没少。
+# 来源：t12 远端读流（openRead + FTP RETR + 四协议显式拒绝 + 按连接锁）、
+#       t13 文本判定/编码（TextSniffer / TextEncoding / IntentLocationIdentity）、
+#       t14 拖放状态机（DragPendingMachine 12 条）+ 点击分派（TextOpenPolicy / EditorOpenerDefault）、
+#       t15 视觉（语法配色 72 次对比度 + 28 对 / 高亮扫描器 / 复用守门 10 条 / 重建判据 9 条）。
+#
+# ⚠️ 本轮新增的第 6 类"判据失效"（供后人）：
+#   **观察点错**（输入对、实现对，只有断言看错了端）。
+#   实例：用 localEndpoint.writeCalls 验"远端源走了哪个端点"——而 writeFile 只在**目标**端发生，
+#   目标是本地 ⇒ writeCalls==1 正是正确结果，断言却要求 0。
+#   ⇒ 这类失败**看起来像产品缺陷**（第一反应会是"P0 没修好"），
+#     所以断言前必须**先把数据流画清楚**：谁是源、谁是目标、各端各做什么。
+
+# ── 0.1.26 第二版 D5/D7（navigation-engineer）追加：
+#    MIN_CLASSES 135 → 138，MIN_TESTS 1538 → 1555（**+3 类 / +17 条，原有用例一条没少**）。
+#    其中我新增 2 类 12 条：
+#      · core/PathSubmitOutcomeTest（8 条）— D7：远端栏输入本地路径要确认，且**不撤 t8 的 configId**
+#      · ui/browser/DragDownPointTest（4 条）— D5：按下点必须是真实指针位置（不是行矩形边界）
+#    另 1 类 5 条来自并行成员（SidebarNoDragTest 等）。
+
+# ── 0.1.26 第二版 D5 补修（navigation-engineer）追加：
+#    MIN_CLASSES 138 → 139，MIN_TESTS 1555 → 1557（**+1 类 / +2 条**）。
+#    新增 guard/DragReleaseAnchorWiringGuardTest（2 条）：源码级断言
+#    `session.onRelease` 的锚点回调**不得恒返回 null** —— 那正是"长按完全没反应"的真根因。
+
+# ── 0.1.26 D5 补守门（navigation-engineer）追加：
+#    MIN_CLASSES 139 → 140，MIN_TESTS 1557 → 1559（**+1 类 / +2 条**）。
+#    新增 guard/DragPointerInputOrderTest（2 条）：补上 BrowserPane.kt:524 那句注释
+#    早就承诺、但**从未存在**的守门 —— 链序（激活栏在前）+ 只在拖动中消费。
+
+# ── 0.1.26 D9（navigation-engineer）追加：
+#    MIN_CLASSES 140 → 141，MIN_TESTS 1559 → 1562（**+1 类 / +3 条**）。
+#    新增 guard/DropFileAreaWiringGuardTest（3 条）：`dropFileAreas` 必须**真的被写入**
+#    且用窗口坐标 —— 第 5 种"零接线"（声明/读取/传参都在，**只差赋值**）。
+
+# ── 0.1.26 判据 8（navigation-engineer）追加：
+#    MIN_CLASSES 141 → 142，MIN_TESTS 1562 → 1567（**+1 类 / +5 条**）。
+#    新增 core/DropTargetInvalidTest（5 条）：判据 8「面板期间目标失效 ⇒ 取消」。
+#    其中 3 条不测函数本身，而测「用户要求的语义边界」+「我们依赖的前提/声明的风险」。
+
+# ── 0.1.26 D10 判据 8 接线（navigation-engineer）追加：
+#    MIN_CLASSES 142 → 143，MIN_TESTS 1567 → 1570（**+1 类 / +3 条**）。
+#    新增 guard/DropTargetInvalidWiringGuardTest（3 条）：`dropTargetInvalid` 必须**真的被调用**
+#    （2 处：onCopy + onMove），且不得再有裸 `!= panel.targetSnapshot`（防第二份判据）。
+#    ⚠️ 背景：第 6 次"零接线" —— 纯函数写了、5 条测试绿了，但**没接线**。
+
+# ── 0.1.27 t21（editor-core）：143/1570 → 151/1676（+8 类 / +106 条，原有用例一条没少）──
+# 队长持锁实测：151 类 / 1676 条 / 2 失败 / 32 跳过（全量 --rerun-tasks）。
+# 本任务自建 3 类 / 46 条（全绿）：
+#   · core/editor/EditorBufferTest（10）—— 唯一数据源的脏标记：选区/光标移动不算修改、
+#     保存期间继续打字仍 dirty、改了又撤销回原文不再提示未保存、迟到回包不倒退已保存版本。
+#   · core/editor/EditorControllerTest（17）—— 时序：旧回包按 generation 丢弃、
+#     部分预览与待手选编码拒绝保存、冲突保留 buffer 与草稿、草稿按文档隔离与清理、
+#     重新解释不产生修改也不写盘、另存为不动原件。
+#   · core/editor/EditorDocumentIOTest（19）—— 字节级往返（UTF-8 有/无 BOM、UTF-16LE/BE、
+#     UTF-32LE 先于 UTF-16、GB18030 手选、CRLF、无末尾换行、混合换行逐字保留）、
+#     严格编码报告不可表示字符、部分预览/超长单行、符号链接不被替换、权限位继承。
+# 其余 +5 类 / +60 条来自并行成员（editor-ui 的编辑器页面守门、remote/navigation 的接线守门）。
+# ⚠️ 本轮 2 条失败均不在 t21 的 in-scope：
+#   guard/DefaultCallbackGuardTest（ui/editor/EditableBody.kt 默认回调，归 editor-ui）、
+#   guard/DropTargetInvalidWiringGuardTest（ui/browser/BrowserScreen.kt 接线，归 navigation-engineer）。
+
+# ── 0.1.27 t20 拖放重做（navigation-engineer）追加：
+#    MIN_CLASSES 151 → 152，MIN_TESTS 1676 → 1681（**+1 类 / +5 条**）。
+#    新增 guard/DropPathIsolationGuardTest（3 条）：拖放路径不得转调长按菜单、
+#    两个浮层共用单字段 sealed、chooseDropAction 先切态再入队（只发一次）。
+#    另 DragDownPointTest 从 4 → 6 条（迁到 CrossPaneDragHost 新实现）。
+
+# ── 0.1.27 t20 收尾（navigation-engineer）追加：
+#    MIN_TESTS 1727 → 1728（+1 条）。
+#    DragReleaseAnchorWiringGuardTest 新增 1 条「副本必须用条目真实图标与色」——
+#    守的是用户判据 1「带原图标或缩略图」：旧实现硬编码 CuSymbols.file ⇒ 所有文件同一图标。
+
+# ── 0.1.27 t20 退场动画（navigation-engineer）追加：
+#    MIN_TESTS 1728 → 1731（+3 条）。
+#    DropPathIsolationGuardTest 新增 3 条守「退场动画」：
+#      · 渲染条件必须接受 Overlay.Closing（否则移除即永不播放）
+#      · finishClosing 必须存在且有 ≥600ms 延迟（否则 Closing 永远停留、底层点不动）
+#      · 必须有 lastDropChoice 缓存（否则退场锚点从屏幕原点开始收）
+
+# ── 0.1.27 t28 nav 残留清理（navigation-engineer）追加：
+#    MIN_CLASSES 157 → 159，MIN_TESTS 1731 → 1745（**+2 类 / +14 条**）。
+#    其中 +1 类 +1 条是我的 `DropPathIsolationGuardTest.remoteEndpointOf 不得为 { null }`；
+#    其余来自 `fileops` 的 FileOpenRouterTest / TextOpenPolicyDefectTest / ExternalOpenWiringGuardTest。
+
+# ── 0.1.27 t31 nav 残留二次修复（navigation-engineer）追加：
+#    MIN_TESTS 1745 → 1753（+8 条）。
+#    其中 +3 条是我的 `DropPathIsolationGuardTest` 新守门：
+#      · onOpenUnknown 的 lambda 必须真调 openHost.open（N-9，"文案承诺了动作没发生"）
+#      · AppNavHost 的 knownHead 必须是实参不是硬编码 null（N-6b，探测头不丢）
+#      · 默认回调不得再承诺「后续版本」（N-11，功能落地后那是不实）
+#    其余来自并行成员。
+
+# ── 0.1.27 t32 远端读头阻断修复（navigation-engineer）追加：
+#    MIN_TESTS 1753 → 1760（+7 条）。
+#    其中 +2 条是我的 `DropPathIsolationGuardTest` 新守门：
+#      · readHead 必须能读 RemotePath（走 RemoteFileRepository.openRead）
+#        —— 守的是"新链路覆盖旧链路时丢了远端读取能力"导致远端文件点不开 + 假理由
+#      · route() 结果必须有 OpenRoute 日志 + try/catch
+#        —— 守的是"失败时 logcat 零输出，只能靠读源码推根因"
+#    其余来自并行成员。
+
+# ── 0.1.27 t33 拖放回归修复（navigation-engineer）追加：
+#    MIN_TESTS 1760 → 1762（+2 条）。
+#    DragReleaseAnchorWiringGuardTest 新增 2 条：
+#      · 接了 dragHost 时 Card.combinedClickable 必须完全放弃长按（dragHost != null -> null）
+#        —— 守的是验收阻断 N3：长按立刻弹菜单 ⇒ 截走手势 ⇒ arm() 永远到不了 ⇒ 无跟手副本
+#      · 3 条关键状态日志必须在（onLongPress(arm) / onMove / onRelease）
+#        —— 0.1.27 只剩 1 条 DragDiag ⇒ 下次再坏只能逐帧看截图
+
+# ── 0.1.27 t36（editor-core）：159/1763 → 161/1771（+2 类 / +8 条，原有用例一条没少）──
+# 队长持锁实测：161 类 / 1771 条 / 1 失败 / 39 跳过。
+# 本任务自建 2 类 / 7 条（全绿）：
+#   · core/editor/EditorSaveWritesToDiskTest（6）—— 验收阻断 N5 守门：dirty+EDITABLE+本地可写 ⇒ save 后
+#     真实临时文件字节必须变；再改再存；保存期间继续打字 ⇒ 落盘的是点保存那一刻的版本且脏标记保留；
+#     只读目录 ⇒ Failed 带原因 + 草稿仍在；保存链每个出口都有日志且不泄露正文。
+#   · guard/EditorTopBarInsetsGuardTest（1）—— N5/N4 **根因**的源码守门：EditorScreen 根布局必须避让
+#     WindowInsets.systemBars。实测：顶栏画在 y∈[11,137] 而状态栏 inset=136 ⇒ 保存/返回压在状态栏下，
+#     Compose 收不到点击 ⇒ controller.save() 根本没被调用（不写盘、零日志、零提示）。
+# 其余 +1 条来自并行成员。
+# ⚠️ 本轮 1 条失败不在 t36 in-scope：guard/ExternalOpenWiringGuardTest（fileops-engineer t19 接线）。
+
+# ── 0.1.27 t39 N9（navigation-engineer）追加：
+#    MIN_TESTS 1771 → 1773（+2 条）。
+#    DropPathIsolationGuardTest 新增 2 条：
+#      · readInto 必须三分派（LocalPath / SafUri / RemotePath）—— 守"只写了一半"
+#      · SAF 必须用 buildDocumentUriUsingTree(treeUri, docId)（字段不是 uri）
+
+# ── 0.1.27 t41 N-1 目标栏高亮（navigation-engineer）追加：
+#    MIN_CLASSES 161 → 162，MIN_TESTS 1778 → 1785（+1 类 / +7 条）。
+#    其中 +1 条是我的 `DragReleaseAnchorWiringGuardTest.the drop target highlight is actually drawn`：
+#    守的是"零接线第 8 例"——`hoverTarget` 被算出、`CuDropTargetHighlight` 零调用。
+#    其余来自并行成员。
+
+# ── 0.1.33 t56 面板动画（visual-028）追加：
+#    MIN_CLASSES 164 → 165，MIN_TESTS 1819 → 1824（+1 类 / +5 条）。
+#    新增 ui/glass/CuGlassMorphPanelEntranceTest（5 条），守的是用户原话
+#    「无论是长按还是拖动弹出的悬浮面板都无动画」：
+#      · 进场：CuGlassMorphPanel 必须把 show 与首帧为 false 的闭锁相与
+#        （否则首次组合即 show=true ⇒ Transition 无 false→true 边沿 ⇒ 形变不播）
+#      · 闭锁必须在 LaunchedEffect 里置位（内联赋值会在同一帧生效 ⇒ 仍无边沿）
+#      · 退场：FileContextMenuHost 不得在 openFor==null 时立刻 return（硬切）
+#      · 退场期间不得响应点击（那时 shown 是上一轮快照）
+#      · 三点按钮（既有参照）的 show 仍须恰好由 expanded 驱动
+#    六个反例均已实测各恰好红 1 条（其中"给三点按钮也加闭锁"第一版守门**假绿**，
+#    原因是 `show = expanded` 是 `show = expanded && entered` 的前缀 ⇒ 已钉到分隔符）。
+
+# ── 0.1.34 t60 底栏 inert（visual-029）追加：
+#    MIN_CLASSES 165 → 167，MIN_TESTS 1824 → 1836（**+2 类 / +12 条**）。
+#    其中 +1 类 +6 条是我的 `ui/browser/BottomBarInertTest`（panel 开/关 × 五枚 × 反例）；
+#    另 +1 类 / +6 条来自并行成员（nav-029 的 `ui/glass/CuGlassExitGhostTest`，t59 在途）。
+#
+#    ⚠️ 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1836**
+#       与 XML 用例数 **1836** 相等。
+#       **必须用 `-a`**：`ui/editor/CuSyntaxHighlightTest.kt` 含非 UTF-8 字节，
+#       裸 `grep -rho` 会把它当二进制**整文件跳过**，静默少数若干条
+#       （本轮实测：裸 grep = 1818，`-a` = 1836，差 18 条）。这是"量错了对象"的第 5 个实例。
+#
+#    本次全量：167 类 / 1836 条 / 0 失败 / 0 错误 / 39 跳过（`check-test-results.sh --run`）。
+
+# ── 0.1.34 t59 退场期不吃触摸（nav-029）追加：
+#    MIN_TESTS 1836 → 1837（+1 条，类数不变 167）。
+#    `ui/glass/CuGlassExitGhostTest` 增加 1 条
+#    `the host call site passes no pointer modifier into the ghost`。
+#
+#    为什么它必须单独一条（队长的"形状断言对间接路径无感"）：
+#      · 原有的 `the exit ghost installs no pointer modifier at all` 只 grep
+#        `CuGlassExitGhost` 的**函数体** ⇒ 只钉**直接调用**。
+#      · 而幽灵层把 `modifier` 透传下去（`BrowserScreen` → `FileContextMenuHost`
+#        → `CuGlassExitGhost`）⇒ 若**调用方**塞了 `pointerInput`，幽灵层就有指针修饰，
+#        而**原守门不会红**。
+#      · 实测反例 D：给 `FileContextMenuHost(modifier = Modifier.pointerInput(Unit){})`
+#        ⇒ 新增这条恰好红 1 条（原守门仍绿）⇒ 覆盖盲区已闭合。
+#
+#    ⚠️ 本守门仍不完备：盖不住"在 CuGlassExitGhost 内部调用别的带 pointer 的
+#       Composable"。那种只能靠行为级命中测试发现，本工程单测环境（纯 JVM、
+#       无 ComposeTestRule）拿不到 —— 已在 `CuGlassExitGhost` 的 KDoc 写明该盲区。
+#
+#    ── 追加：MIN_TESTS 1837 → 1838（+1 条）──
+#    这条是**补回被我误删的一个用例**（`the 600ms removal still runs …`），不是新增覆盖。
+#    事故经过：我用一次字符串替换重写守门时，替换区间把 `the 600ms removal` 那条
+#    一起吞掉了 ⇒ 用例数 8 → 7；而当时基线刚好是 1837、数字仍然相等
+#    ⇒ **checker PASS、缺口无人发现**。
+#    ✅ 教训：`checker PASS` 只证明"条数与基线相等"，**不证明"该有的用例都在"**。
+#       改守门文件的替换区间后，必须 `grep -c "@Test"` 与用例清单逐条核对。
+
+# ── 0.1.35 t63「先长按再拖」+ 双阈值（nav-029）追加：
+#    MIN_CLASSES 167 → 168，MIN_TESTS 1838 → 1849（+1 类 / +11 条）。
+#    新增 ui/browser/LongPressThenDragGuardTest（11 条），守用户原话
+#    「任何滑动直接生效，要求要长按一小会拖动才生效」+ 第二次裁决
+#    「面板要求更长的按住时间，与长按拖动不冲突」。
+#
+#    它守的四处（每一处都做了反例验证，各恰好红 1 条）：
+#      · Early.Moved 分支不得 arm/move/consume（否则"一滑就拖"回归）— 反例 A
+#      · 两个阈值必须不同且面板阈值在 800~1000（否则拖不了）— 反例 B
+#      · isDragging 必须是派生只读（否则"拖完永久滚不动"）— 反例 C
+#      · 高亮尺寸必须 px→dp（否则 420dpi 下 ×2.625 盖住大半屏）— 反例 D
+#      · 两栏都要拿滚动锁（否则手指跨中缝后"另一侧"仍会滚）— 反例 E
+#
+#    ⚠️ 一条自我纠错：第二段等待的正则第一版没允许换行 ⇒ **假红**（源码里该
+#       表达式跨两行）。写成 `\s*` 跨行后才对 —— 与"形状断言对格式敏感"同族。
+
+# ── 0.1.35 t66 信息栏右半 + 多任务状态（nav-029）追加：
+#    MIN_CLASSES 168 → 169，MIN_TESTS 1849 → 1861（+1 类 / +12 条）。
+#    新增 ui/components/TaskStatusBarTest（12 条），守用户第 3 条右半原话
+#    「（转圈图标，注意缩小处理）当前运行 x 个任务 /（对勾图标）当前没有任务在运行」。
+#
+#    它守的四处：
+#      · 两态文案必须与用户原话**逐字**一致（纯函数 taskStatusLabel）
+#      · 总量未知（percent=-1）时**不得渲染 0%**（假进度）
+#      · 图标必须 < 24dp（用户两次强调"缩小处理"）
+#      · 源码级：状态由任务数切换图标 / 终止走 cancelOperation(id) /
+#        面板用 miuix CuDialog 而非自绘 Popup
+#
+#    ⚠️ 一条自我纠错：`known progress renders the percent and phase` 第一版把期望值
+#       写成「阶段 · 百分比」，而实际产出是「百分比 · 阶段」⇒ 红。
+#       这条红是对的 —— 文档与实际不一致会让验收按错的口径判。
+
+# ── 0.1.34 t64 两处退场补动画（visual-029）追加：
+#    MIN_TESTS 1861 → 1866（**+5 条，类数不变**）。
+#    来源：`ui/glass/CuGlassExitGhostTest` 由 8 条增至 13 条，全部在 t64 的 in-scope 内：
+#      · attribute 1 the ghost geometry moves continuously with no jump
+#        —— 判据①「几何在变」：20 等分采样必须单调收拢、端点宽度差 >100px、
+#           单帧最大位移 ≤ 总位移 25%（"跳一下"就是打断时看到的那种）
+#      · attribute 2 the ghost draws the menu content instead of a blank rectangle
+#        —— 判据②「内容不丢」：幽灵层必须调用 content 槽，且**两处调用点都传**
+#      · attribute 3 the exit lasts at least five frames at 60hz
+#        —— 判据③「时长足够」：弹簧落定 ≥5 帧且 ≤36 帧（600ms 保留窗口）
+#      · both panels share one skeleton and the drop panel ends at its release square
+#        —— 判据③（队长）：B 必须引用幽灵层 + 显式传 collapseRect
+#      · the interrupted exit resumes from where it stopped instead of restarting
+#        —— 判据④：打断续播（含**源码级接线**断言，不只测纯函数）
+#
+#    ⚠️ 本轮两条判据自己写错过、红了又改（都留档在测试注释里）：
+#      · attribute 3 初版量"走到 60% 用几帧"⇒ 实测 4 帧红。**红的是判据**：
+#        弹簧前段快，真实动画要到 98% 落定 ≈13 帧。用 60% 当"时长"是量错对象。
+#      · attribute 2 / B 接线 初版只断言"名字出现过"⇒ 变异（if(false) / content=null）
+#        **照样全绿**（守门假绿）。已改成钉**完整形态**（同条件表达式 / 实参接线）。
+#    三个变异均已实测各红对应断言：B 退回旧路 / A 不传 content / 打断不续播。
+
+#    ⚠️ 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1866**
+#       与 XML 用例数 **1866** 相等（**必须 `-a`**，见上一条 0.1.34 t60 的记录）。
+
+# ── 0.1.34 t65 信息栏左半（visual-029）追加：
+#    MIN_CLASSES 169 → 170，MIN_TESTS 1866 → 1872（**+1 类 / +6 条**）。
+#    来源：`ui/browser/InfoBarLabelsTest`（6 条，全部在 t65 的 in-scope 内）：
+#      · counts are rendered for both panes with no total
+#        —— 判据②：左右各记各的（用**两栏数目不同**的输入，若改成合计则文本相同 ⇒ 红）
+#      · no size data omits the whole size label
+#        —— 判据③：无数据必须返回 **null**（整段不显示），不是空串。
+#           空串会被画成一段空白 = 用户明确否掉的「目录大小：」后面空着。
+#      · counts follow the entries they are computed from —— 判据④
+#      · the label appears as soon as the size text arrives —— 判据⑤
+#      · a parent link entry is never counted as a folder —— **反例**（见下）
+#      · an empty directory shows zero and zero
+#
+#    ⚠️ 我在这条任务里先写错了一个假设、核实后改（留档）：
+#      我以为"列表首项恒是「返回上一级」"，于是写 filterNot { it.isParentLink }。
+#      核实：BrowserPane.kt:1019 是独立的 `item(key="pane-parent")`，
+#      而 :1087 的 `itemsIndexed(pageEntries)` 才是真条目 ⇒ **entries 里从来没有「..」**。
+#      ⇒ 那个 filter 当时是冗余的，但它防的是真实风险（将来有人把「..」塞进 entries
+#        ⇒ 每个目录都多 1 个文件夹）。所以保留，并用**反例测试**钉住，而不是靠"现在不会发生"。
+#
+#    ⚠️ 两个变异已实测各红对应断言：
+#      · 无数据时显示「目录大小：」⇒ 3 条红
+#      · 不剔除「..」⇒ 反例红
+#      （第三个变异"改成合计"因类型不匹配编译失败 —— 类型系统比测试更早挡住，如实记录）
+
+#    双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1872**
+#    与 XML 用例数 **1872** 相等（必须 `-a`）。
+#    t65 追加：+1 条 `the dragged source row is wired and styled with tokens`（判据⑧ 拖动源行标识）。
+#    ⇒ MIN_TESTS 1872 → **1873**。变异"调用点不传 dragged（零接线）"已实测红。
+
+# ── 0.1.36 t68 松手面板「点空白关闭」补退场（visual-029）追加：
+#    MIN_CLASSES 170 → 171，MIN_TESTS 1873 → 1879（**+1 类 / +6 条**）。
+#    来源：`ui/browser/ExitAnimationOnDismissTest`（6 条）。
+#
+#    **根因**：`CrossPaneDragHost.dismiss()` 把 overlay 直接置 `None`，
+#    而 `BrowserScreen` 的 `shown` 只在 `DropChoice` / `Closing` 两态非 null
+#    ⇒ 点空白关闭时 `shown == null` ⇒ `if (shown != null)` 不进 ⇒ **幽灵层根本没被组合**。
+#    两条关闭路径此前不对称：点动作按钮走 `chooseDropAction`(→Closing，有退场)，
+#    点空白走 `dismiss`(→None，硬切)。**这不是本轮引入的**：
+#    `onDismiss = { dragOverlay.dismiss(menuId) }` 从 0.1.31 t51 起就是这样。
+#
+#    六条断言（四条行为级 + 一条源码级 + 一条反例）：
+#      · dismiss(DropChoice) ⇒ 必须是 **Closing**（不是 None）—— 核心
+#      · dismiss(Closing)    ⇒ 收敛到 None（幂等，不会卡在退场态）
+#      · dismiss(别人的 id)  ⇒ 当前面板不动（"只能关闭自己的 ID"）
+#      · Closing 期间 blocksTouches 仍为 true，None 之后释放
+#      · 源码级：`dismiss` 体内必须出现 `Overlay.Closing(`，且不得无条件 `= Overlay.None`
+#      · 反例：退回旧行为（直接 None）必须被上面几条抓住
+#
+#    ⚠️ 变异"退回直接 None"已实测：**5 条同时红**。
+#       ⚠️ 第二个变异"已是 Closing 也再进 Closing"**编译不过** ——
+#       `current` 可能是 `Overlay.None`（没有 `id`），类型系统比测试更早挡住。
+#
+#    ⚠️ 为什么这个缺陷藏了这么久（队长原话）：
+#       「否则后人回退时又变硬切，且**所有现有测试都不会红**」——
+#       既有 `DropChoiceClickOrderTest` 恰好**依赖**旧行为（它断言"先 dismiss 再 choose 会失败"），
+#       所以旧行为反而是"被测试保护"的。本轮改动后该测试仍绿（`dropChoice` ⇒ `Closing`
+#       时 `chooseDropAction` 的 `as? DropChoice` 仍为 null ⇒ 返回 false），语义未变。
+
+#    双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1879**
+#    t68 追加：+2 条（`the ghost geometry actually differs between progress 0 and 1 for both panels`
+#               + `progress is read inside a per frame lambda not during composition`）
+#    ⇒ MIN_TESTS 1879 → **1881**（类数不变）。
+#    ⚠️ 这是「组合期读死」的守门：`Animatable` 推进**不触发重组** ⇒ frame 只在组合那一帧求值
+#       ⇒ rect/alpha 冻结 ⇒ 几何一动不动（实机：暗像素量 7 帧恒定 3991、然后突然消失）。
+#    ⚠️ 纯函数那条**抓不到它**（公式本身是对的）—— 所以必须另有「读法层」源码守门。
+#       两者缺一不可：公式层证明"若有进度就会有收缩"，读法层证明"进度真的每帧被读"。
+#    变异「退回组合期计算」已实测：读法层那条红。
+
+# ── 0.1.37 t2（gesture-037）：长按阈值下调 + 「必须拖出来才浮出」 ────────────
+# MIN_CLASSES 171 → 172，MIN_TESTS 1881 → 1891（**+1 类 / +10 条，原有用例一条没少**）。
+#
+# 用户第 2 条原话：
+#   「长按拖动的长按时间减小一些，只长按一小会就能拖动，
+#     能拖动的时候不要自己浮出来，必须拖出来才浮出来，长按弹出面板时间也缩小点」
+#
+# 逐条来源（全部在 t2 的 in-scope 内）：
+#
+#   · +1 类：`ui/browser/DragPreviewShowsOnMoveGuardTest`（**新增文件**，9 条）
+#       行为层 6 条（判据 ①② + release/cancel/slop 抖动 + 两条"不能丢的职责"）：
+#         · arm 后未移动 ⇒ showsPreview=false（用户：「不要自己浮出来」）
+#         · 越过 slop ⇒ showsPreview=true **且** Dragging 携带本帧 fingerPx（跟手、无空帧）
+#         · release() 后 ⇒ false
+#         · cancel() 后 ⇒ false（切走再回来不许有副本残留）
+#         · slop 内抖动（2px < slop 8px）⇒ 仍 false
+#         · **isDragging 仍覆盖 Armed**（判据⑤不退化：长按一成立列表就要停）
+#         · **draggedEntryId 仍覆盖 Armed**（副本不浮出时，源行标识是唯一可见反馈）
+#       源码层 3 条（防"零接线"）：
+#         · `if (!host.showsPreview) return` —— 钉**短路完整形态**，不是"名字出现过"
+#         · `DragPreviewOverlay` 内**不得**再出现 `Armed -> state.source`（那是被推翻的旧行为）
+#         · `showsPreview` 必须是派生只读 `get() = state is DragState.Dragging`
+#
+#   · 数值断言同步（3 个既有文件，条数不变）：
+#       `LongPressThenDragGuardTest`：500/900 → 300/600；删掉失效的 `menu in 800..1000`，
+#         改为结构关系（drag < menu、menu == 2*drag、drag >= 250）
+#       `DragDownPointTest`：`the long press threshold is a compile time constant of 300`
+#       `DragReleaseAnchorWiringGuardTest`：测试名/消息「arm 当场发布**预览**状态」
+#         → 「arm 当场置 **Armed** 状态」+ KDoc 写明 0.1.37 只推翻"画副本"那半句
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1891**
+#
+# ⚠️ 为什么新增的两条"不能丢的职责"断言是必需的（不是凑数）：
+#   本轮把"画副本"的判据从 `Armed+Dragging` 收窄成 `Dragging` 之后，
+#   **很容易顺手把 isDragging / draggedEntryId 也收窄**（"既然没副本，算不算在拖？"）。
+#   那会让：判据⑤退化（长按后第一帧列表还能滚，目标行从指下溜走）＋
+#   300ms 那一刻屏幕上毫无变化（用户以为"长按没反应"，0.1.28 修过的缺陷形态）。
+#   ⇒ showsPreview（画不画）与 isDragging（锁不锁滚）是**两个问题**，各有一条守门。
+#
+# ⚠️ 变异实测：
+#   · 把 `Armed` 加回 DragPreviewOverlay 的 when ⇒ 源码层那条红 + 行为层第一条红
+#   · 把 showsPreview 改成 `state !is Idle` ⇒ 行为层第一条红
+#   · 把 showsPreview 写成 `var` ⇒ 源码层最后一条红
+
+# ── 0.1.37 t5（transfer-037）：传输详情弹窗（用户第 5 条 + 第 3 条"见下"）──
+# MIN_CLASSES 172 → 173，MIN_TESTS 1891 → 1913（**+1 类 / +22 条，原有用例一条没少**）。
+#
+# 用户原话：
+#   「复制，移动文件等操作时**没有弹出详细信息**，做好」（第 5 条）
+#   「点击具体的任务可以**打开详细信息**（**见下**）」（第 3 条右半）
+#
+# 交付形态：**一个组件、两个入口**
+#   · 入口 A：`FileContextMenuState.runTransfer` 里任务入表后立刻 `openDetail(id)`
+#   · 入口 B：`BrowserScreen:1579` 的 `onOpenDetail = { id -> fileMenu.openDetail(id) }`
+#   ⇒ 两处只写 `detailFor` 这一个显示态；渲染只有 `FileTransferDetailHost` 一份。
+#
+#   · +1 类：`ui/components/TransferDetailPanelTest`（**新增文件**，22 条）
+#       行为层 5 条（真实跑一次"复制到另一栏"，端点故意挂住以冻结"正在跑"的那一刻）：
+#         · 开始复制 ⇒ `detailFor` 自动指向新任务，且 op 的 fromPath/toPath 非空
+#         · 开始移动 ⇒ 标题「正在移动」+ `move = true`
+#         · `closeDetail()` ⇒ **不碰** runningOperations / 取消句柄（"隐藏 ≠ 取消"）
+#         · 关弹窗不得清「正在终止…」渲染覆盖
+#         · 关闭后任务仍在 `runningOperations`（任务面板里还看得见 —— 判据⑤）
+#       纯函数层 8 条：
+#         · 总量未知（-1 / 0）⇒ 进度必须是 `null`（不确定态），**不是 0f**
+#         · 已知总量 ⇒ 0 / 0.5 / 1 / 超传夹取
+#         · `-1` 百分比 ⇒ **不渲染**百分比（"0%" 是假进度）
+#         · 总量未知时字节文案**不写分母**
+#         · 标题：运行中 = op.label；完成/取消/拒绝三档各一条（取消与拒绝**不得**说「已完成」）
+#         · 阶段：「正在终止…」必须覆盖数据层 phase
+#       源码级 9 条（防"零接线"与"假绿"）：
+#         · `closeDetail()` 体内**不得**出现 runningOperations / cancelById /
+#           terminatingIds / cancelOperation（**反例**：顺手清任务必须红）
+#         · 完成态必须 `delay(TransferDetailHoldMillis)`，且该常量 ≥ 1000ms（实测 1200ms）
+#         · 内容层**不得**把可空进度抹成 `?: 0f`；必须直传 `progress = fraction`
+#         · 宿主必须在 `if (shown == null) return` **之前**组合（否则长按面板关着时详情永不出现）
+#         · `detailFor` 必须 `private set`；`runTransfer` 里必须有 `openDetail(id)`
+#         · `BrowserScreen` 的 `onOpenDetail` 必须真的接线（不是空 lambda / TODO）
+#         · 容器三件套 `CuGlassMorphPanel` + `CuGlassMenuRegistrar` +
+#           `cuGlassPopupAnchorProxy` 必须在场；且**不得**出现自绘 Dialog / AlertDialog
+#         · `FinishedKind` 必须是 DONE/CANCELLED/FAILED **三档**
+#           （压成布尔会让 `OperationOutcome.Refused` 落进「已完成」⇒ UI 说谎）
+#         · 详情与任务面板的「终止中」文案必须**逐字相同**
+#
+#   另：`guard/SkeletonConsistencyGuardTest` 的 `knownUiFiles` 登记了
+#   `components/CuTransferDetailPanel.kt`（该守门要求新增 ui/ 文件必须登记，
+#   条数不变 —— 登记的是集合元素，不是用例）。
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1913**
+#   与 XML 用例数 **1913** 相等（必须 `-a`；`CuSyntaxHighlightTest.kt` 被 grep 判成二进制）。
+#
+# ⚠️ 实测踩到的三个坑（留给下一个人，别重走）：
+#   1. `hangOnStat` 端点：`FileContextMenuState` 的 scope 是 `Dispatchers.Unconfined`
+#      ⇒ `scope.launch` 内联跑到第一个挂起点；内存端点几微秒就复制完 ⇒
+#      断言执行时任务**早已结束** ⇒ 三条断言得到"没弹详情"的**假红**。
+#      用 `suspendCoroutine`（非 cancellable）把 stat 挂住，才测得到"正在跑"。
+#   2. `dirOf` **必须按栏区分**：两栏给同一目录 ⇒ `targetDir == sourceDir` ⇒
+#      `FileTransfer` 的防自身判据把这次复制判成失败（实测「已复制 0 项，失败 1 项」）
+#      ⇒ 整组断言测的是"失败的复制"。测试桩最容易犯这个"看起来在跑其实没跑"。
+#   3. 容器选型**不走 `CuGlassExitGhost` 幽灵层**：幽灵层的面板尺寸是推算的
+#      （EstimatedWidth + itemCount×ItemHeight），对"路径长度决定宽高"的详情弹窗
+#      必然估错 ⇒ 首帧比真面板窄/矮 ⇒ **那正是用户第 3 条报的"闪一下"**。
+#      ⇒ 详情弹窗用库自己的退场弹簧（代价：退场 ~450ms 内库的全屏 consumer 吃触摸，
+#        与今天的三点按钮同一条已知行为，不是新增缺陷）。
+
+
+# ── 0.1.37 t1（visual-037）追加：MIN_TESTS 1913 → 1915（**+2 条，类数不变 173**）──
+#
+# ⚠️ **本任务的用例分两步加**（队长裁决"先数值、再降级"），合计 **+5 条**：
+#   · 第一步（格式/字号）：+2 条（本段下面两条） ⇒ 1913 → 1915
+#   · 第二步（放不下时省略目录大小）：+3 条 ⇒ 见本文件 **t5 追加段之后的"t1 第二步"** 一段
+#   ⇒ 最终 12 条（原 7 + 5），全局 MIN_TESTS 由 1919（含 t5 的 +1）承载。
+#   本段保留原始记录**不改数字**，只为说明"1915 不是终点"。
+#
+# 逐条来源（都在 `ui/browser/InfoBarLabelsTest.kt`，t1 的 in-scope 测试文件）：
+#
+#   · `the compact format is exactly label space number pairs`
+#       钉用户第 1 条新格式的**逐字**形态：`文件夹 33, 文件 582` / `目录大小 >434MB`。
+#       刻意用**大数 33 / 582**（而不是 3 / 12）—— 真实设备上最常见的就是这一档，
+#       小数字会让"逗号 + 空格"的排版在实机上不成立而测试里好看。
+#       另加一条反例：末项**不得**再跟逗号（那会读成"还有下一项"）。
+#
+#   · `no fullwidth colon survives into either label`
+#       反例守门：文案里不得出现全角冒号 U+FF1A，也不得出现半角冒号 `:`。
+#       ⚠️ **直接断言纯函数的产物**，不 grep 源码 —— 按队长裁决（原文）：
+#       「"禁止中文冒号"要钉**完整形态**，不能只 grep `：`
+#        ⇒ 因为 KDoc 里可能写"不要用中文冒号"（那正是本轮"注释干扰 grep"）
+#        ⇒ **后者更好**：断言**纯函数的输出**，不 grep 源码」。
+#       好处：注释怎么写都不影响它，而"用户真正会看到的字符串"被钉死。
+#
+# ⚠️ 同时改了 3 条**既有**断言的期望值（不是新增，条数不变）：
+#   `InfoBarLabelsTest.kt` 的 `文件夹：3 文件：12` / `文件夹：0 文件：0` ×2 /
+#   `目录大小：6.73MB` ×2 ⇒ 行为变了，测试就该跟着变，不是"改测试让它绿"。
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1915**
+#   与 XML 用例数 **1915** 相等；减去本轮新增的 2 条 = **1913**（= 改前基线，逐条对得上）。
+
+# ── 0.1.37 t5 追加（transfer-037）：MIN_TESTS 1915 → 1919（**+4 条，类数不变 173**）──
+#
+# ⚠️ 这 +4 条**不是一个人加的**，逐条归属如下（合并时最容易在这里互相踩）：
+#
+#   · **+1（我的，t5）**：`ui/components/TransferDetailPanelTest` 的
+#       `the wiring guard is mutation tested so it is not a dead assertion`
+#     ↑ 这是**守门自身的守门**：断言"接线断言必须读原文（查 TODO）且不得再钉 lambda 参数名"。
+#
+#   · **+3（visual-037 的 t1，进行中）**：`ui/browser/InfoBarLabelsTest` 从 9 → 12。
+#     我 21:04 那次基线（1913→1915）记的是他的 +2；此后他又加了 3 条。
+#     ⇒ **这 3 条我按"当前实际总数"计入基线，但他 t3/t4 还没做完，数字可能还会动。**
+#     ⇒ 他若删改自己的用例，**必须由他自己再调这个数**（不要指望我这边对得上）。
+#
+# ## 为什么我被逼着改这个数（一次真实的"守门误报"）
+#
+# 跑 `check-test-results.sh --run` 得到 **FAIL: 1919 比基线 1915 多 4 条**。
+# 那时我的反应分两步，两步都值得记：
+#
+#   第一步（错的）：以为是自己漏更新。逐类统计后发现我的类仍是 23（22 + 我新加的 1）
+#     ⇒ **+1 不是 +4** ⇒ 说明还有别人的增量混在同一次运行里。
+#
+#   第二步（对的）：把 XML 按**类**拆开统计（不是只数总数），
+#     `InfoBarLabelsTest` 12 条、而他的 `bak-037` 里是 7 条 ⇒ 定位到 visual 的 t1。
+#
+# ⇒ **教训：基线的"条数"是一个全局标量，但它由多个人同时推动。**
+#   一旦它红，**先按类拆开归属，再决定改不改** —— 直接改成总数会把别人的增量
+#   记在自己帐上，将来他回退时**我这边会替他背一个假绿**。
+#
+# ## 变异实测（这次硬化的三条，都是真跑出来的，不是推演）
+#
+#   | 变异 | 期望 | 实测 |
+#   |---|---|---|
+#   | A. `{ id -> … }` 改名 `{ taskId -> … }`（排版级，功能正确） | 必须**绿** | **绿** exit=0 |
+#   | B. 退回 0.1.36 的 TODO 占位 | 必须**红** | **红**（`the task panel entry is wired…`）exit=1 |
+#   | C. 功能接好、但 lambda 里留 TODO 注释 | 必须**红** | **红** exit=1（证明 TODO 那条查的是**原文**） |
+#
+#   ⚠️ 变异 A 是关键：**旧版按整行字面量钉的正则会在这里误报红**，
+#     而它断的其实是排版（参数名 / 换行 / 有没有插注释）—— 不是行为。
+#     集成时 visual 只要动一下 `BrowserScreen` 就会撞上。
+#
+# ## 本轮我踩到并修掉的两个"写测试时的语法坑"（都不是产品缺陷）
+#
+#   1. **Kotlin 块注释可以嵌套**：KDoc 里写 `app/src/` + `**`（三个字符连起来）
+#      会**开一个嵌套注释** ⇒ 本 KDoc 的收尾被当成内层收尾 ⇒ 外层一路吞到
+#      **下一处** `*/`（也就是 `stripComments` 里那个正则字面量）为止
+#      ⇒ 后面几十行成员函数被当成注释吃掉 ⇒ Kotlin 报 **15 条**
+#      `Expecting member declaration` + 一批 `Unresolved reference`。
+#      **症状极具误导性**：报错位置全在"文件末尾的辅助函数"，而根因在**几百行之前**的一行 KDoc。
+#   2. 同理，KDoc/字符串里写 `/*`…`*/` 这种**示例代码片段**会直接截断注释块。
+#      ⇒ 往 KDoc 里贴"占位写法长什么样"时，**不要贴带 `*/` 的原样代码**。
+
+# ── 0.1.37 t1 第二步最终（visual-037）：MIN_TESTS 1919 → 1920（**+1，类数不变 173**）──
+#
+# ⚠️ 本任务用例总数：`InfoBarLabelsTest` 7（原）→ **13**（+6，分两步）。
+#    第一步 +2（格式 + 反例守门）、第二步 +3（逐级降级）、再 +1（单栏有大小）。
+#    ⇒ 1913（t1 开工时） + 6（我的） + 1（t5 的 = 1919→1920 已含） … 最终 1920。
+#    归属：`InfoBarLabelsTest` 13 条里 6 条是本轮新增，其余是 0.1.34 t65 原有。
+#
+# ⚠️ **第二步被实测改过一次策略，记在这里免得下一个人重走**：
+#    第一版是"放不下 ⇒ 两段「目录大小」一起省"。用系统字体
+#    （`NotoSansCJK-Regular`，420dpi，按真实字号渲染，与真机 ink 实测 546px **零偏差**）
+#    量得：两栏计数+两栏大小 = **899px**，而真实预算 ≈**598px** ⇒ 超 301px。
+#    ⇒ "全省"策略在真实宽度上**恒成立** ⇒ 等于「目录大小」永远不显示
+#      ⇒ **那是回归**（用户上一轮逐字要求过"有数据时要显示那四个字"）。
+#    ⇒ 改成**逐级**：右栏大小 → 左栏大小 → （都省后仍超才交给 Ellipsis）。
+#    顺序依据：右栏是目标栏、左栏是用户正在浏览的那一栏 ⇒ 左栏信息价值更高。
+#
+# ⚠️ 诚实记录一个**必然代价**（不是"已解决"）：
+#    在 598px 预算下（两栏都有计数 + 右侧任务区恒占位），
+#    "两栏计数 481px"+左栏大小(201)+间距 ⇒ 690px **放不下**
+#    ⇒ 两栏都有计数时**看不到目录大小**。这是"计数优先于大小"裁决的代价。
+#    若用户改主意（宁可牺牲右栏计数也要看大小），改 `infoBarDropPlan` 的策略
+#    （一处枚举分支），测试 `an overflowing row degrades the size label in stages` 会指路。
+
+# ── 0.1.37 t5 追加二（transfer-037）：MIN_TESTS 1920 → 1921（**+1，类数不变 173**）──
+#
+# +1 = `TransferDetailPanelTest` 新增 `the t5 detail block survives edits by other members`
+#      （该类 23 → 24 条）。**归属：只有我这一条，visual-037 本轮没有再动。**
+#
+# ## 为什么这条必须存在（`FileContextMenuHost.kt` 是共享文件）
+#
+# 队长明确预警："t3 修法要改 `FileContextMenuHost.kt`（你 t5 刚定稿的文件）⇒ md5 会变"。
+# 而 **md5 变了无法区分**两件事：
+#   · 他 +1 个幽灵层尺寸实参（无害）
+#   · 他顺手削掉了我 t5 那一块里的某个符号（详情弹窗静默坏掉）
+# ⇒ 原有那条 `both entries write the single display state` 只钉了 3 个点
+#   （`openDetail(id)` 存在 / `detailFor` 是 private set / 宿主在 early-return 之前）。
+#   而 `finishedTransfer` / `FinishedKind` / `captureFinished` / `closeDetail` 任缺一个，
+#   详情会**没有终态 / 关不掉 / 把取消说成「已完成」** —— 那 3 条**全部仍然绿**。
+# ⇒ 新增这条把"我加的那一整块"列成清单逐个断言，且**只关心我的块**，
+#   别人往文件里加多少实参都不影响它。
+#
+# ## ⚠️ 这条自己踩过一次"前缀匹配假绿"（变异 F，已修，记录如下）
+#
+# 第一版写的是 `src.contains("fun captureFinished")`。把函数改名成 `captureFinishedX`：
+# ```
+# "fun captureFinishedX(...)" .contains("fun captureFinished") == true   ← 前缀匹配
+# ⇒ 测试**仍然绿**，而符号已经不存在了
+# ```
+# ⇒ 这是本工程反复出现的**前缀匹配假绿**（t57 的 `show = expanded` 记过一次同类）。
+# ⇒ 现已全部改成**正则 + 分隔符**（`fun\s+captureFinished\s*\(` / `var\s+detailFor\s*:` /
+#   `enum\s+class\s+FinishedKind\s*\{`），符号名后面必须紧跟边界字符。
+#
+# ## 变异实测（两条，都真跑过）
+#
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | F. `captureFinished` 改名成 `captureFinishedX`（模拟别人顺手改名） | 必须红 | **红**（改前缀判据后；**改前是假绿**） |
+# | G. 删掉 `runTransfer` 里那句 `openDetail(id)`（入口 A 消失） | 必须红 | **红**，且**同时**有 4 条**行为**测试一起红（双层防线，不是靠单条源码断言） |
+#
+# 另：为防"别人改完我没法分辨"，我在 visual-037 动手**之前**锁了该文件的快照：
+#   `sha256 = accefeec49f4afcc1af73a79267a0e7b34bf0c2463e61508c81e609d9d72cde2`
+#   （`FileContextMenuHost.kt`；每次变异后都 `diff -q` 验证过恢复一字不差）
+
+# ── 0.1.37 t3（visual-037）：MIN_TESTS 1921 → 1926（**+5 条，类数不变 173**）──
+#
+# 逐条来源（都在 `ui/glass/CuGlassExitGhostTest.kt`，15 → 20）：
+#
+#   · `the ghost start size replicates the panel rule instead of using the min width`
+#       证据 1（最硬）：`cuGlassExitGhostPanelSizeFor` 必须按「文案 + 图标 + 间距 +
+#       内边距」算宽度，而**不得**用 `PanelMinWidth`(132dp) 那个**下限**。
+#       反例断言：结果必须**明显宽于** minWidth（否则缺陷原样）。
+#
+#   · `using the min width instead of the content width really changes the start size`
+#       变异实测：复算"退化版"（用 minWidth）并与正确值比较，证明两者确实不等
+#       ⇒ 保证上面那条的红是**应该红**，不是死断言。
+#
+#   · `alpha strictly decreases and the rect never grows across the whole exit`
+#       证据 3：p=0,0.05,…,1 共 21 点采样，alpha 严格递减 + width/height 单调不增。
+#       纯函数，**不依赖帧率**（模拟器 screenrecord 实测仅 ~1.7fps，
+#       450ms 退场只落 0~1 帧 ⇒ 逐帧曲线物理上取不到）。
+#
+#   · `the content is scaled as a whole instead of being reflowed each frame`
+#       修法 B 守门：内容必须 `requiredSize`(固定布局尺寸) + lambda 形式
+#       `graphicsLayer { scaleX/scaleY }` + `transformOrigin = (0,0)`。
+#       反例：值形式 `.graphicsLayer(scaleX = …)` 必须**不存在**（会冻结，
+#       正是 0.1.36 `progress` 在组合期读死的老坑）。
+#
+#   · `both call sites pass the measured widest title width`
+#       零接线防护：两个调用点都必须真的传 `widestItemTextWidthPx=`。
+#       默认 null ⇒ 退回 minWidth 下限 ⇒ 缺陷原样存在。
+#
+# ⚠️ **本任务修的是一个"0.1.36 复验看不到"的缺陷，记在这里**：
+#   0.1.36 判据只量「宽高是否单调递减」⇒ 而"从 132dp 起缩"完全单调 ⇒ PASS。
+#   ⇒ **单调性判据对"起点错误"不敏感** —— 判据必须落在用户真正看到的那一维
+#     （第 1 帧的**跳变**），而不是过程的形状。
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1926**
+#   与 XML 用例数一致；减去本轮新增 5 条 = 1921（= 改前基线，逐条对得上）。
+
+# ── 0.1.37 t4（visual-037）：MIN_TESTS 1926 → 1928（**+2 条，类数不变 173**）──
+#
+# 逐条来源（都在 `ui/components/TaskStatusBarTest.kt`，12 → 14）：
+#
+#   · `the panel is kept composed during exit so the library plays its own spring`
+#       判据⑧（新增）：退场**继续组合 + show=false**，让库播自己的弹簧。
+#       ⚠️ 关键反例：**不得**用 `CuGlassExitGhost` 幽灵层 ——
+#       幽灵层尺寸是**推算**的（itemCount × 行高），而本面板行是
+#       「两行文字 + 进度条」、状态文案长度随进度变、任务数动态 ⇒ 必然估错
+#       ⇒ 交班第 1 帧跳变 ⇒ 就是用户第 3 条报的「闪一下」（t3 刚实测过这个机制）。
+#
+#   · `the status bar label is one type scale above the left info bar`
+#       判据⑨（新增）：右半 `footnote1`(13sp) → `footnote2`(11sp)。
+#       t1 已把左侧压到 10sp ⇒ 落差从 3sp 收到 1sp（队长裁决：
+#       「左右在同一行，字号档位差超过 1 档会破坏"同一行"的读感」）。
+#
+# ⚠️ 同时**改写**（不是新增）了一条既有测试的**判据口径**：
+#   `the panel uses the miuix dialog instead of hand rolling a popup`
+#     ⇒ 改名为 `the panel uses the miuix glass morph panel instead of hand rolling a popup`
+#     ⇒ 判据从「必须用 CuDialog」改成「必须用 CuGlassMorphPanel + CuGlassMenuRegistrar；
+#        CuDialog 只允许出现在三态判据**之后**（API≤32 的退化路径）」。
+#     理由：用户第 4 条「没有 Miuix 感」的根因就是 CuDialog 的**语义层级**
+#     （居中卡片 + **全屏压暗** = 系统对话框语汇；而任务面板只是"看一眼"的次级面板）。
+#     ⇒ 行为变了（换容器是用户要求的改动），测试就该跟着变。
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1928**
+#   与 XML 用例数一致；减去本轮新增 2 条 = 1926（= 改前基线，逐条对得上）。
+
+# ── 0.1.38 t7（transfer-037）：修两条**实机 FAIL** + 补形态断言 ─────────────
+# MIN_TESTS 1928 → 1931（**+3 条，类数不变 173**）。全部是 `TransferDetailPanelTest`（24 → 27）。
+#
+# ## 两条 FAIL 都是 t5 的实机缺陷（accept-037 报的，不是本轮新引入）
+#
+# ### FAIL-1 ㉓「从哪到哪」：`fromPath` 把完整路径当目录又拼了一次
+# ```
+# 实测：从  …/cufiles-t37/src/huge.bin/huge.bin    ← ❌ 名字两次
+#       到  …/cufiles-t37/dst/huge.bin             ← ✅ 正确
+# 根因：intent.sourcePath **已是完整路径**（FileOperationsLauncher.kt:150 已 join entryName）
+#       ⇒ fromPath 又 joinPath(sourcePath, currentName) ⇒ 拼了第二遍
+#       ⇒ 而 toPath 用的是 intent.targetDir（**目录**）⇒ 只拼一次 ⇒ 对
+#       ⇒ 不是"两边拼法不同"，是**同一个拼法用在两种语义的值上**
+# 修法：get() = sourcePath.ifBlank { currentName }（直接用，不再 join）
+# ```
+# **判据以前为什么没抓住（比 bug 本身更值得记）**：
+# ```
+# 原来只断 op.fromPath.isNotBlank()
+#   而 "…/huge.bin/huge.bin" **也是非空的** ⇒ 该断言对缺陷**恒绿**
+# ⇒ 检查方法：问「**这个断言，在错误实现下会不会也成立？**」
+#     isNotBlank()  ⇒ 错误实现也成立 ⇒ 无效
+#     == sourcePath ⇒ 错误实现不成立 ⇒ 有效
+# ```
+# 现断言：`fromPath == sourcePath`（相等）+ `endsWithDuplicatedSegment(fromPath)` 为 false（**形态**）。
+#
+# ### FAIL-2 ㉙ 单文件传输显示**假 0%**
+# ```
+# 实测（900MB 单文件，运行中连采 4 帧）：0% ＋「0B / 900MB」＋ 进度条=确定态停在最左
+# 根因：transferDetailProgressFraction 只判 bytesTotal <= 0
+#       ⇒ 单文件总量**已知**（= 文件大小）⇒ 返回 0f ⇒ 确定态 0%
+#       ⇒ 而数据层对单文件**不报块级进度**（LocalTransferEndpoint 写死 onChunk = { _ -> }）
+#       ⇒ 传输期 bytesDone 恒 0 ⇒ 0/900MB 画成「0%」= 假进度
+# ⇒ 本文件 KDoc 早就承诺「总量未知**或**进度不可分 ⇒ null」，实现只做了前半句
+#    ⇒ 「文档承诺 > 实现」最难发现：**文档读起来是对的**
+# ```
+# **选 A（显式标志）而不是 B（推断）**，理由：
+# ```
+# ✗ entriesTotal == 1 不可用：FileTransfer.kt:356 单文件 ⇒ 1；
+#   :415 目录 plan.size ⇒ **只含一个文件的目录也是 1**
+#   而两者行为相反：单文件**不可分**；单文件目录**可分**（完成后 0 → size）
+#   ⇒ 按它判 ⇒ 把"单文件目录"也画成不确定态 ⇒ **过度修正**
+#     （症状：进度条一直转圈但文件在正常传 ⇒ 用户以为卡住；
+#      过度修正比不修更难发现）
+# ✓ A 的落点用 `!entry.isDirectory`：调用点手里就有 entry: FileEntry
+#   ⇒ 且等于 FileTransfer.kt:345 `if (!root.isDirectory)` 那个判据 —— **不是新造**
+# ```
+#
+# ### 🔴 FAIL-2 有**两个显示出口**（队长派单时只提到进度条）
+# ```
+# CuTransferDetailPanel.kt:354  transferDetailPercentText(op.percent)   ← 顶部「0%」
+# :355                          transferDetailProgressFraction(…)        ← 进度条
+# 而 op.percent 是**独立实现**（FileContextMenuHost.kt 的 RunningOperation.percent）
+# ⇒ 只改进度条 ⇒ 顶部仍显示「0%」⇒ 缺陷只修一半 ⇒ 复测会被判「没修」
+# ⇒ 检查方法：**症状描述里有几个数字/几段文字 ⇒ 就问几处来源**
+#    （实机报的是「0% ＋ 0B/900MB」= 两样东西 = 两个函数）
+# ```
+# 现 `percent`：`if (bytesTotal <= 0 || progressIndivisible) -1`
+# ⇒ `-1` ⇒ `transferDetailPercentText` 返回 `null` ⇒ 顶部**不显示**百分比
+# ⇒ **「不显示」≠「显示 0%」**：前者说"我不知道"，后者说"我知道，是 0"（后者是假话）
+#
+# ## 新增 3 条（24 → 27）
+#   · `single file transfer is indeterminate even though the total is known`
+#       不可分 + bytesTotal>0 ⇒ null（**原来零覆盖的那一支**）
+#       + 即便 bytesDone 已推进也仍 null（数字不可信）
+#   · `divisible transfer still renders a definite bar`
+#       **反向守门**：可分 ⇒ 0.5f（防"一律返回 null"的过度修正）
+#       + 默认值必须等价于 false（既有构造点行为不得改变）
+#   · `percent is unknown for an indivisible transfer so the top label disappears`
+#       percent == -1（**第二个出口**）+ percentText 返回 null（不是空串）+ 可分时仍给真实值
+#
+# ## 变异实测（三条，都真跑过，每次恢复后 `diff -q` 验证一字不差）
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | ① `fromPath` 改回 `joinPath(sourcePath, currentName)`（原始缺陷） | 红 | **红** |
+# | ② 去掉 `transferDetailProgressFraction` 的 `progressIndivisible` 分支 | 红 | **红** |
+# | ③ **只**把 `percent` 的 `progressIndivisible` 去掉（模拟"只修一半"） | 红 | **红** |
+# ⇒ ③ 是最有价值的：它证明"第二个出口"有独立守门。若没有那条，只修进度条会被判通过。
+#
+# ## 备份
+# `FileContextMenuHost.kt.bak-038` / `CuTransferDetailPanel.kt.bak-038` /
+# `TransferDetailPanelTest.kt.bak-038` / `test-baseline.txt.bak-t7`
+
+# ── 0.1.38 t7 补充（transfer-037）：**条数不变**（1931），但补了一个空的守门 ───
+#
+# ⚠️ 本节**不改 MIN_TESTS**（仍是 1931）—— 这是"改断言口径"，不是"加用例"。
+#    记在这里是因为它改变了**已有用例的强度**，而强度变化在数字上看不见。
+#
+# ## 做了什么
+# `starting a copy opens the detail automatically` 里，「到」（toPath）那一侧原来只有：
+# ```
+# assertTrue("「到哪里到哪里」的 Y 必须非空", op.toPath.isNotBlank())
+# ```
+# 现改为：`assertEquals(独立复算的 "目录/目标名", op.toPath)` + `assertFalse(endsWithDuplicatedSegment(op.toPath))`
+#
+# ## 🔴 为什么补它（这是本轮"规范自查"最直接的产出）
+#
+# 队长把 FAIL-1 的教训立成规范：
+# ```
+# ★ "合理性判据"（isNotBlank / >=0 / isNotEmpty / != null）在契约测试里通常无效
+#   ⇒ 它只排除"完全没值"，而 bug 的形态通常是"值有，但内容错"
+#   ⇒ 检查方法：「这个断言，在错误实现下会不会也成立？」
+# ```
+# 我随即**拿这条规范自查自己的文件**，问 `op.toPath.isNotBlank()` ⇒ 会成立 ⇒ 无效。
+#
+# 然后做了**注入实验**（不是推理）：把 `toPath` 改成重复拼接
+# `joinPath(joinPath(targetDir, name), name)`（= FAIL-1 的同一类缺陷）：
+# ```
+# 补之前跑本文件  ⇒ **仍然绿（exit 0）**  ⇒ 证明这一侧**完全没有守门**
+# 补之后跑        ⇒ **红**               ⇒ 守门生效
+# ```
+#
+# ## 教训（比这个洞本身重要）
+# ```
+# ★ 修一处缺陷时，要问「**旁边那个对称的地方**有没有同一个缺陷 / 同一个洞」
+#   FAIL-1 出在 fromPath，而 toPath 是它的**镜像实现**（同一个 joinPath 工具）
+#   ⇒ 出问题的概率与守门的缺口都**对称存在**
+#   ⇒ 修了左边、只测了左边 ⇒ 右边就漏了
+# ⇒ 这与之前"FAIL-2 有两个显示出口"是**同一条原则的两种表现**：
+#   · 症状有几个数字 ⇒ 问几处来源
+#   · 实现有几处镜像 ⇒ 问几处守门
+# ```
+#
+# ## 反向验证（防"改严了就误伤合法场景"）
+# 目标名被重命名（`targetName != currentName`）时：
+# ```
+# toPath = /sdcard/b/renamed.txt  ⇒ dup=false  ⇒ assertEquals 通过  ✅
+# ```
+# ⇒ 新断言只在"重复拼接"时红，不会把合法的改名场景判错。
+
+# ── 0.1.38 t7 第三处（transfer-037）：完成态丢字节数 ⇒ MIN_TESTS 1931 → 1935（+4）──
+#
+# +4 = `TransferDetailPanelTest` 27 → 31。**归属：全部是我的。**
+#
+# ## 缺陷（accept-037 的 ㉙ 证据里 **sample 5** 那一帧）
+# ```
+# sample 1~4：0% ＋「0B / 900MB」    ← t7 前两条已修（现在不显示百分比 + 不确定态）
+# sample 5  ：「已传输 0B」          ← **这一条**：文件已传完 900MB
+# ```
+# 队长裁决：**算 ㉙ 的 FAIL**（理由："已传输 0B" 就是假 0% 的另一种措辞；
+# 若排除它 = 缩小判据去迁就实现）。
+#
+# ## 根因（**不是**单文件专属，**所有传输**的完成态都中招）
+# ```
+# FileTransfer 六个进度事件，五个不携带字节总数（默认 bytesTotal=-1 / bytesDone=0）：
+#   :369 DONE / :379 SCANNING / :467 VERIFYING / :483 VERIFYING(逐文件) / :580 DELETING_SOURCE
+#   只有 :383/:650 COPYING 携带真实值
+# UI 合并曾**无条件覆盖** ⇒ 已知总量被打回 -1 ⇒ 完成态显示「已传输 0B」
+# ```
+#
+# ## 🔴 队长原方案（"只在 DONE 保留")被**实测否证**
+# ```
+# 真实序列：COPYING(100) → VERIFYING(-1) → DONE(-1)
+#                           ↑ :467 在 :493 **之前**，先把总量打成 -1
+# ⇒ DONE 时刻 prev 已经是 -1 ⇒ "保留旧值"**没有旧值可保**
+# ```
+# ⇒ 采纳 A'：判**"事件是否携带总量"**（`bytesTotal > 0`），不判**阶段白名单**。
+# ```
+# ★ 原则：用"场景白名单"去实现"信息语义"必然漏
+#   ⇒ 场景会新增（数据层加阶段），信息语义不变
+#   ⇒ 判"这条事件有没有携带这个信息"，不判"这是哪个场景"
+# ★ `-1` 的含义：**"本条事件无此信息"**，不是"事实回退到未知"
+#   ⇒ 唯一真实未知是远端 SCANNING，但那时 prev 本来就是 -1 ⇒ 无害
+# ```
+#
+# ## 新增 4 条
+#   ① `byte counts survive the events that carry no total`
+#      **按真实序列构造**（COPYING → VERIFYING → DONE，不是只测 DONE 单事件）
+#      + 完成态文案必须是 `100B / 100B`
+#   ② `a transfer whose total never arrives stays unknown`（反向：首次即 -1 ⇒ 仍 -1，不编假总量）
+#   ③ `the total never dips while later events carry no bytes`（**中间态**，防"先打坏再恢复"）
+#   ④ `byte merge keys on carries-total not on a phase whitelist`（源码级：判据形态 + 反例）
+#
+# ## 变异实测
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | 恢复无条件覆盖（原始缺陷） | 红 | **红**（源码级那条） |
+# | 只把 bytesDone 改成无条件（源码形态仍匹配） | 红 | **红**（源码级那条） |
+#
+# ## 🔴 一条**必须如实记录**的局限（不要当成"行为层已覆盖"）
+# ```
+# 行为级测试用的是**自己的复刻实现** simulateProgressMerge（JVM 单测拿不到
+# runTransfer 的协程闭包）⇒ 它验证的是**规则**，**不能**发现生产代码没照做。
+# 实测：两个变异都是被**源码级**断言抓住的，行为级全绿。
+# ⇒ 所以这 4 条里，①②③ 证明"规则对"，④ 证明"生产用了这条规则" —— 两者缺一不可。
+# ⇒ 若将来 runTransfer 被重构（闭包外提、可注入），应把 simulateProgressMerge
+#   换成调生产代码，那时行为层才有独立价值。
+#
+# ## 另一条测试自身的假红（已修，记录防复发）
+# 第一版完成态断言写 `assertFalse(text.contains("0B /"))`：
+# ```
+# "100B / 100B" **包含**子串 "0B /"（100**B /** …）⇒ **假红**
+# ⇒ 与本轮"前缀匹配假绿"一体两面：前缀 ⇒ 假绿；子串 ⇒ 假红
+# ⇒ 改为 assertEquals("100B / 100B", text) 钉具体形态
+# ```
+#
+# ## 技术债（下一轮，不在本轮 in-scope）
+# 治本是让 DONE/VERIFYING/SCANNING 等阶段携带真实字节数（改 `FileTransfer.kt` 的 data 层）。
+# 当前 A' 是**在 UI 里补偿数据层的语义缺失**，KDoc 已写明"这是补偿，不是防御"。
+#
+# ## 备份
+# `FileContextMenuHost.kt.bak-038b` / `TransferDetailPanelTest.kt.bak-038b`
+
+# ── 0.1.38 t7 第四处（transfer-037）：单文件完成态「0B / 858MB」 ⇒ MIN_TESTS 1935 → 1941 ──
+#
+# +6 = `TransferDetailPanelTest` 31 → 37。**归属：全部是我的。**
+#
+# ## 缺陷（A' 修好总量后暴露出来的下一层）
+# ```
+# 单文件 900MB **完成** ⇒ 显示「0B / 858MB」
+#   ⇒ A' 保住了 bytesTotal（858MB）✅
+#   ⇒ 但 bytesDone 从来就是 0（数据层不报块级进度）⇒ 「0B / 858MB」
+# ⇒ 同一行里 0B 与 858MB 同时出现 —— 与「0%」「已传输 0B」是**同一个谎的三种排版**
+#   （队长裁定：算 ㉙ 的 FAIL；"已传输 0B" 是假 0% 的另一种措辞）
+# ```
+#
+# ## 🔴 关键坑：`kind == DONE` **不代表成功**
+#
+# 第一版方案（队长提的）是 `kind == DONE ⇒ bytesDone = bytesTotal`。被**实测否证**：
+# ```
+# FileTransfer.kt:362-372  单文件 fast path
+#   is FileCopy.Ok -> { …
+#       val failure = if (actual.size != root.size) listOf(FailureNote("校验失败：大小不一致…")) else emptyList()
+#       onProgress(TransferProgress(phase = DONE))
+#       TransferReport(copied = listOf(targetPath), failures = failure)   ← **failures 可非空**
+#   }
+# ⇒ 校验失败**仍然返回 `OperationOutcome.Done`** ⇒ kind = DONE
+# ⇒ 按 kind 判 ⇒ 校验失败的文件显示「858MB / 858MB」= **声称传完了**（更严重的谎）
+# ```
+# 另有第二类：`report.skipped` 非空（同名已存在 ⇒ **那个文件根本没传**）也走 Done，
+# 而**跳过不在 failures 里** ⇒ 只看 `failures.isEmpty()` 会漏。
+#
+# ⇒ 采纳 `bytesCompleted = outcome.report.isClean`
+#   （`FileTransfer.kt:129` = skipped.isEmpty() && failures.isEmpty() && !cancelled）
+#   · 是**数据层已有的判定**（非新造）
+#   · 与 `safeToDeleteSource` 用**同一个谓词** ⇒ 不漂移
+#   · 同时覆盖 校验失败 与 跳过 两类
+#
+# ## 原则（本轮第 3 次同一条，队长已立为规范）
+# ```
+# ★ 看**事实**，不看**标签**：
+#   · A'      ：判"事件是否携带总量"，不判"哪个阶段"
+#   · 本处    ：判"数据层是否说干净成功"（isClean），不判"哪个 kind 标签"
+# ```
+#
+# ## 新增 6 条
+#   ① `a cleanly finished single file shows full bytes not zero`（858MB / 858MB）
+#   ② `a directory finish keeps its own byte count`（防误伤目录，含"目录 done<total 不得被抬"）
+#   ③ `a cancelled single file never claims full bytes`
+#   ⑤ `a checksum-failed single file never claims full bytes`（kind==DONE 但 isClean==false）
+#   ⑥ `a skipped single file never claims full bytes`（skipped 不在 failures 里 ⇒ 只有 isClean 抓得住）
+#   ④ `finishedBytes rule is wired with isClean`（源码级：接线必须 isClean + 两处显式 false + 反例）
+#
+# ## 变异实测（4 条，都真跑过，每次恢复后 diff -q 验证）
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | `bytesCompleted = kind == DONE`（只看标签） | 红 | **编译不通过**（该作用域无 kind）⇒ 换成 true |
+# | `bytesCompleted = true`（永远声称成功） | 红 | **红**（源码级 ④） |
+# | 取消/拒绝两处改成 `true` | 红 | **红**（源码级 ④ 的 count==2） |
+# | 删掉 `op.progressIndivisible &&`（误伤目录） | 红 | **首跑假绿，加固后红** ← 见下 |
+#
+# ## 🔴 我自己踩的又一个假绿（已修，重要）
+# 源码断言第一版写的是：
+# ```kotlin
+# listOf("bytesCompleted", "FinishedKind.DONE", "progressIndivisible", "bytesTotal > 0")
+#     .forEach { assertTrue(src.contains(it)) }
+# ```
+# 把生产里的 `op.progressIndivisible &&` **删掉**（⇒ 目录传输会被误伤），**测试仍然全绿**：
+# ```
+# · `src.contains("progressIndivisible")` 命中的是**注释 / 字段声明 / op.copy 参数**
+# · 而不是"那个条件表达式里还有它"
+# ⇒ 本工程"存在但没被读"的假绿（同 `enabled` 定义了从不读）
+# ```
+# ⇒ 改为钉**完整条件表达式**：
+#   `bytesCompleted\s*&&\s*kind\s*==\s*FinishedKind\.DONE\s*&&\s*op\.progressIndivisible\s*&&\s*op\.bytesTotal\s*>\s*0`
+# ⇒ 改后变异 3 变**红**。
+#
+# ## 证据强度（与 A' 同一限制，如实记录）
+# 行为层 5 条测的是**规则复刻** `finishedBytesDone`（`captureFinished` 是 private，JVM 够不到）
+# ⇒ 它们证明"规则对"，**不能**发现"生产没照做"。
+# 实测：变异 1（kind 判）、变异 2（true）、变异 3（删条件）、变异 4（取消 true）
+# **全部只被源码级 ④ 抓住**，行为层全绿。
+# ⇒ 所以 5 条行为 + 1 条源码缺一不可；源码那条是**唯一**能发现接线错误的手段。
+#
+# ## 技术债（下一轮）
+# · 治本仍是数据层报块级进度（`data/`）
+# · `TransferReport.cancelled()` **零调用点** ⇒ `report.cancelled` 恒 false
+#   （队长独立核实过：8 处 `cancelled()` 分别是 PickerResult ×5 / TransferReport 定义 /
+#     RemoteProcess ×1 —— 同名方法混杂，`TransferReport.cancelled` 确无调用）
+#   ⇒ 本次修法**不依赖它**（用 isClean，而 isClean 已含 !cancelled）
+#   ⇒ 但若将来有人依赖 `report.cancelled` ⇒ 会永远读到 false ⇒ 记为下轮必做项
+#
+# ## 备份
+# `FileContextMenuHost.kt.bak-038c` / `TransferDetailPanelTest.kt.bak-038c`
+
+# ── 0.1.38 t10（transfer-037）：跳过场景标题与摘要自相矛盾 ⇒ MIN_TESTS 1941 → 1949 ──
+#
+# +8 = `TransferDetailPanelTest` 37 → 45。**归属：全部是我的。**
+#
+# ## 缺陷（accept-037 实机，隔离目录，0.1.39）
+# ```
+# 场景：src/mid.bin = 60MB；dst/ 预置同名 mid.bin = 1000B（大小不同）
+# 触发：FileTransfer.kt:346-350  `if (target.stat(targetPath) != null) return Skip`（同名即跳过）
+# 终态：「已完成」+「已传输 0B」+「**已复制 0 项，跳过 1 项**」
+# ```
+# ⇒ **同一屏里两个断言互相否定**：标题说"完成"，摘要说"一项都没复制"。
+#   比"某个数字不对"更严重 —— 用户会困惑"到底完成没有"。
+#   而错的是**标题**（摘要 `report.summary()` 是**诚实的**）。
+#
+# ## 选法：C'（不动 `FinishedKind` enum，用结构化计数）
+# **否掉候选 B（加 SKIPPED 档）的硬理由**：扁平 enum 表达不了"部分跳过"：
+# ```
+# 全跳过   ⇒ copied=0, skipped=1
+# 部分跳过 ⇒ copied=2, skipped=1     ← 同一个"有跳过"事实，结论不同
+# ⇒ 只能扩成 SKIPPED/PARTIALLY_SKIPPED/… 随维度组合爆炸
+# ⇒ 而 `summary()` 本来就用「计数拼接」表达它 ⇒ 标题照同一套信息结构就不会矛盾
+# ```
+# ⚠️ 队长原以为"改 enum 会触发 `NO_ELSE_IN_WHEN` 守门" —— **实测该守门 0 处**
+#   （`grep-code.sh 'NO_ELSE_IN_WHEN' app/src/test/kotlin` 无匹配）⇒ 假前提已被纠正。
+#
+# ## 实现
+# · `FinishedTransfer` 加 `skippedCount` / `copiedCount`（两个 Int，`= 0` 默认）
+# · `captureFinished` 加两形参；`:957` 传 `outcome.report.skipped.size` / `.copied.size`
+# · `transferDetailTitle` 四分支：
+# ```
+# cancelled -> CancelledTitle
+# failed    -> FailedTitle
+# skippedCount > 0 && copiedCount > 0 -> partialSkippedTitle(n)   「部分完成（跳过 N 项）」
+# skippedCount > 0                   -> allSkippedTitle(n)       「未复制（跳过 N 项）」
+# else                               -> DoneTitle                「已完成」
+# ```
+# · `TransferDetailText` 加两个**函数**（带 N，不是常量）
+#
+# ## 🔴 为什么首词必须是「未复制」
+# ```
+# 「已完成（N 项跳过）」把"完成"放在最前，而"复制 0 项"时用户第一眼看到的
+#   正是"已完成" ⇒ **那恰恰是本缺陷的形态**。
+# 「已跳过」则读起来像"用户主动跳过"，而实际是"目标已存在"（系统行为）。
+# ⇒「未复制（跳过 N 项）」：首词是**事实**，括号里是**原因**。
+# ```
+#
+# ## 🔴 关键边界：`copied` **只统计文件、不含目录**
+# ```
+# FileTransfer.kt:429-434  目录 ⇒ createDirectory + continue ⇒ **从不 copied +=**
+# :447                     copied += 只有 is FileCopy.Ok（文件）
+# ```
+# ⇒ `copiedCount == 0` **不等于"什么都没做"**：
+# ```
+# · 空目录            ⇒ copied=0, skipped=0
+# · **只含子目录的目录** ⇒ copied=0, skipped=0（**建了一堆真实目录**）
+# · 全跳过            ⇒ copied=0, skipped=N
+# ```
+# ⇒ 所以 `copiedCount == 0` **只在 `skippedCount > 0` 的上下文里**用，
+#   **绝不单独用它判"未复制"** —— 否则空目录/纯子目录会显示「未复制（跳过 0 项）」（荒谬且假报）。
+# ⇒ 有反向守门 ③b 钉这一条。
+# ⚠️ 已知保守：目录里"文件全跳过 + 另有子目录被建"⇒ 标题仍是「未复制」。
+#   不说谎（文件确实一个没复制），只是没表扬"建目录"。**宁可少说，不可说错。**
+#
+# ## 新增 8 条
+#   ① `all skipped never says plain done`（含"首词不得是已完成"）
+#   ② `partial skip never says plain done`
+#   ③a `a clean copy with files still says done`（反向）
+#   ③b `an empty or directories-only transfer still says done`（**反向，防 copied==0 误判**）
+#   ④ `a failure still uses the existing failed title`（用现有 FailedTitle，含 failed 优先于 skip）
+#   ⑤ `a cancellation still uses the existing cancelled title`（用现有 CancelledTitle）
+#   ⑧ `the skip counts are wired from the structured report`（源码级接线）
+#   ⑨ `the skip counts are never parsed from the summary string`（源码级反例）
+#
+# ## 变异实测（3 条，都真跑过，每次恢复后 diff -q 验证）
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | 标题退回纯「已完成」（原始缺陷） | 红 | **红**（①② 同时红） |
+# | **漏写 `skippedCount > 0`**（copied==0 就判未复制） | 红 | **红**（③b）← 反向守门生效 |
+# | 用 `summary.contains("跳过")` 填计数 | 红 | **红**（⑧⑨） |
+#
+# ## 第四处（bytesCompleted）KDoc 补"实机不可观测"
+# ```
+# · 「同名跳过」在 FileTransfer.kt:346-350 **onProgress 之前就 return** ⇒ 一条事件都不发
+#   ⇒ bytesTotal 保持 -1 ⇒ 该修复在跳过场景**无可观测差别**
+# · 它防御的是**校验失败**（kind==DONE 但 isClean==false）
+# · 造该场景需"中途截断 / 磁盘满 / 目标被并发改写"，**本轮未验**
+# ⇒ 如实登记：该修复**无实机证据**，只有单测
+#   （`a checksum-failed single file never claims full bytes`）
+# ```
+#
+# ## 备份
+# `FileContextMenuHost.kt.bak-038d` / `CuTransferDetailPanel.kt.bak-038d` /
+# `TransferDetailPanelTest.kt.bak-038d`
+
+# ── 0.1.41 t2（ghost-041）：退场幽灵层内容槽容器语义 ⇒ MIN_TESTS 1949 → 1952 ──
+#
+# +3 条 = `ui/glass/CuGlassExitGhostTest` 28 → 31。**归属：全部是我的（ghost-041）**。
+# MIN_CLASSES 不变（173）—— 没有新增测试类，全部加在既有类里。
+#
+# ## 它守的缺陷（用户第 2 项原话，两个缺陷同一根因）
+#
+# > 「长按文件/夹弹出面板后如果**极快地点空白点掉了**之后**左上角会出现奇怪的残影
+# >  **非常快地一闪而过**，**悬浮面板的消失动画也怪怪的，会闪一下红色的删除按钮**」
+#
+# ## 根因：内容**对了**，容器**错了**（0.1.35 引入）
+#
+# ```
+# CuContextMenuContent 只 `groups.forEachIndexed { … }` **平铺多个子元素**
+#   ⇒ 纵向排列原本由**库的 `GlassPopupColumn`（ColumnScope）**提供
+# 0.1.35 为了给内容承载 Modifier，包了一层 **`Box`**
+#   ⇒ `Box` 的语义是「**子元素叠放**」（Alignment.TopStart）
+#   ⇒ 8 行菜单 + 1 条分隔线**全部叠在左上角**
+# ```
+#
+# 实机逐帧（0.1.40 / emulator-5556，`docs/t2-041-evidence/`）：
+# ```
+# 真面板 f059：亮字行带 y=887-928 / 1300-1351 / 1409-1456   ← 行距 ≈105px(40dp)
+# 幽灵层 f060：亮字行带 y=862-909                          ← **只剩一条**（叠字）
+#              红色 RGB(255,78,74) 2371px、bbox x∈[76,611] y∈[860,923]
+# ```
+# ⇒ 「左上角残影」与「闪一下红色删除按钮」**是同一件事**：
+#   删除项是唯一 `destructive=true`（红色最扎眼），在叠字里最显眼。
+#
+# ## ⚠️ 一条重要的纠正（用户症状描述 ≠ 物理原因）
+# ```
+# 用户说「闪一下红色的删除按钮」⇒ 第一反应是「红色变亮了」
+# 实测：红色量全程**单调下降**（2371→2371→2400→…→0），**没有任何一帧更红**
+# ⇒ 真正原因是「8 行文字全叠在一点 ⇒ 红色文字与白色文字糊在一起 ⇒ 红的最扎眼」
+# ```
+#
+# ## 修法
+# `GlassExitGhostMenuContent` 的 `Box` → **`Column`** + 补
+# `padding(vertical = CuContextMenuMetrics.ContentPaddingVertical)`（与库的 contentPadding 同值）。
+# 一处修好 A（残影）与 B（闪红）；松手面板共用该槽 ⇒ 自动同修。
+#
+# ## 新增 3 条（都在 `ui/glass/CuGlassExitGhostTest.kt`）
+#
+#   · `the ghost content slot stacks rows vertically with a Column not a Box`
+#       判据⑧：函数体**必须**有 `Column(`、且**不得**有 `Box(`（双方向断言）。
+#       ⚠️ 反向断言才是真正守门：只写正向时把 `Column` 换成 `Box`，
+#          "Column 可能出现在别处" ⇒ **假绿**。
+#
+#   · `the ghost content slot reapplies the library content padding from tokens`
+#       判据⑧精度半边：必须用 `CuContextMenuMetrics.ContentPaddingVertical` 令牌，
+#       且**不得**出现字面量 `N.dp`（与库分叉，且违反"逐项引用令牌"）。
+#
+#   · `both call sites derive item and divider counts from the same groups they draw`
+#       判据⑦纯函数半边：`itemCount = groups…sumOf` / `dividerCount = (groups.size - 1)` /
+#       `GlassExitGhostMenuContent(groups)` —— 两处调用点都钉子元素计数与所画内容同源。
+#       （实机逐帧行带检测那半边见 `docs/t2-041-evidence/`。）
+#
+# ## ⚠️ 为什么必须是**源码级**守门（本工程拿不到布局）
+# ```
+# 单测环境 = 纯 JVM / 无 ComposeTestRule
+#   ⇒ 拿不到"这一帧画了哪些像素"，也拿不到布局树
+# 而「容器用错」在源码形状上与正确写法**几乎同形**（都是一次 `Xxx(modifier) { … }`）
+#   ⇒ 只 grep「有没有 modifier」的守门对**语义**完全无感
+#     （这正是 0.1.35 漏掉它的原因：当时理由是「Box 是最小实现，没有引入额外语义」）
+# ⇒ 教训：选容器时先问「它替代的那个容器是什么语义」，而不是「哪个最简单」
+#    所有容器都能承载 Modifier，但只有语义相同的才不改变布局。
+# ```
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1952**
+#   与 XML 用例数 **1952** 相等（必须 `-a`，见 0.1.34 t60 的记录）；
+#   减去本轮新增 3 条 = 1949（= 改前基线，逐条对得上）。
+#
+# ## 备份
+# `CuGlassExitGhost.kt.bak-041` / `CuGlassExitGhostTest.kt.bak-041` /
+# `test-baseline.txt.bak-t2-041`
+
+# ── 0.1.42 t3（detail-042）：删除也要详情 + 详情弹窗居中/加高/自适应 ──
+#
+# ⚠️ **数字归属必须分开记**（本轮教训：基线是全局标量，多人同时推它）：
+#   · **我（detail-042）加了 5 条**：`ui/components/TransferDetailPanelTest` 45 → **50**
+#     ⇒ 1971 + 5 = **1976**（我在 20:0x 把 MIN_TESTS 改成 1976 并 PASS）
+#   · **此后别人又加了 4 条**（我只报事实，不替我背书）：
+#       `ui/components/CuPlacementGeometryTest.kt`（20:05 新建，面板的几何守门）
+#       ⇒ 全仓 `@Test` 从 1976 涨到 **1980**，MIN_TESTS 也被改成 **1980**
+#     ⇒ 那 +4 条**不是我的**，若判红/回退**由它的作者调这个数**（不要记在我账上）。
+#   ⇒ 本文件的 MIN_TESTS 现值 1980 由**后来者**维护；我只认领 1971 → 1976 那一段。
+# MIN_CLASSES 不变（174）—— 没有新增测试类，全部加在既有类里。
+#
+# ## 用户原话（第 3、4 项）
+# > 第 3 项：「**貌似删除文件没有详细信息显示**，加上（就是**复制/移动文件时那个同款**）」
+# > 第 4 项：「要求**居中显示**、**高度高一点**、**内部布局自动根据大小调整**
+# >          （**不要造成强行把当前显示边框高度拉高导致视觉怪异的样子**）」
+#
+# ## 新增 5 条
+#   · `deleting opens the detail just like a copy`
+#       判据①：删除必须走同一个 `detailFor` + 同一个宿主（改前 `deleteConfirmed`
+#       只 `scope.launch { launcher.delete }`，**一个详情都不弹**）。
+#   · `delete has no percentage and no destination`
+#       判据②：删除的 percent 必须是 -1（删除是**一次 unlink**，"已删 N/M"没有来源）
+#       —— 见 `RunningOperation.delete` 的 KDoc：数据层只删**空目录**，
+#       非空目录 `NativeFileRepository.kt:258-262` **明确拒绝**，`deleteTree` 是 private
+#       ⇒ 删除永远是**单条目** ⇒ **不是 UI 偷懒，是架构如此**。
+#   · `entry summary says type and never invents a size`
+#       判据②续：字节行换成「类型 文件 · 41.6KB」；目录**不写字节**（`FileEntry.size` 对目录是 -1）；
+#       大小未知时**不写 0B**（0 是具体值，会读成「空文件」）。
+#   · `delete wires a fresh id into openDetail`
+#       源码级：`nextTransferId++` → `openDetail(id)` → `delete = true`。
+#       行为断言抓不到"弹了、但用的是上一次的 id"（详情会显示**别人的任务**）。
+#   · `content switches the path section by operation type`
+#       源码级：内容层必须按 `op.delete` 分支。无脑渲染「到 …」时，删除的 toPath
+#       会是空串 ⇒ 一张四行卡片、最后一行空白 —— 比不给详情更奇怪。
+#
+# ## 🔴 这一轮**没有**做的事，以及为什么（如实登记）
+# ```
+# 判据③「删除目录时有进度」⇒ **本轮做不到**，且不伪造：
+#   NativeFileRepository.kt:258-262  "非空目录：明确拒绝，不静默递归"
+#   ShellFileRepository.kt:570       同样只允许删空目录
+#   core/FileTransfer.kt:586         deleteTree **private**（只在"移动"的删源路径用）
+#   ⇒ 删除永远单条目 ⇒ 没有"已删 N/M"的来源
+#   ⇒ 进度条只能画**不确定态**（与单文件复制同档），绝不编百分比
+#   ⇒ 递归删需要改 `data/` 的 delete 语义 ⇒ 记为下一轮
+# ```
+#
+# ## ⚠️ 一条"用户症状 ≠ 物理原因"的实测记录（第 4 项）
+# ```
+# 用户说「不要造成强行把当前显示边框高度拉高导致视觉怪异」。
+# 实测（0.1.41，1080×2400 / 420dpi）：
+#   详情面板矩形 x[34,814] y[1072,1541] ⇒ w=781px(297.5dp) h=470px(179.0dp)
+#   ink 最后一行 y=1538 ⇒ 面板底 y=1541 ⇒ **底部空白仅 3px(1.1dp)**
+# ⇒ **高度本来就跟随内容**，没有"固定高度 + 大片空白"
+# ⇒ 真正的问题是**没居中**：
+#     矩形中心 (424,1306) vs 屏幕中心 (540,1200) ⇒ 偏移 (-116px, +106px)
+#   ⇒ 面板贴在 45% 屏高处"往下挂" ⇒ 用户读成"卡片吊在半空、下面空一大块"
+# ⇒ 修法：把**锚点**摆成"目标面板矩形"（库 `placeGlassPopup`：
+#     x = anchor.right - panelW / y = anchor.top），于是面板**恒居中**。
+#   尺寸由内容层 `onSizeChanged` 上报；第一帧用估计值（被库的进场 alpha=0 掩盖）。
+# ```
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1976**
+#   与 XML 用例数 **1976** 相等（必须 `-a`）；减去本轮新增 5 条 = 1971（= 改前基线）。
+#
+# ## 备份
+# `CuTransferDetailPanel.kt.bak-042` / `FileContextMenuHost.kt.bak-042` /
+# `TransferDetailPanelTest.kt.bak-042` / `test-baseline.txt.bak-t3-042`
+
+# ── 0.1.42 t2（panel-042）：长按面板锚点改手指 + 打断修复 ⇒ 1976 → 1980 ──
+#
+# +4 条 = `ui/components/CuPlacementGeometryTest` 12 → 16。
+# **归属：全部是我的（panel-042）**。MIN_CLASSES 不变（174）—— 没有新增测试类。
+#
+# ## 用户原话（第 2 项）
+# > 「**要求弹出的面板位置根据手指位置**，并且**动画也从手指开始**，
+# >  **关闭动画时从哪出来就从哪回去**，**不要固定左上角动画出去**」
+#
+# ## 新增 4 条
+#   · `finger anchor rect is centred on the finger`
+#       纯函数：中心 == 手指、边长 == side、且是正方形。
+#   · `different fingers inside one row yield different anchors`   ← **判据 ① 的核心反例**
+#       同一行内两个手指（x=80 / x=450，跨 370px）必须得到**不同**锚点。
+#       ⚠️ 这条在**改前的实现下必然失败**（锚点是整行矩形 ⇒ 两者完全相同），
+#          在正确实现下必然成立 —— 正是「这个断言，在错误实现下会不会也成立」的自检。
+#   · `start rect of a finger anchor is the finger anchor itself`
+#       `cuFingerAnchorRect` → `cuContextMenuStartRect` 必须**近似恒等**
+#       （左/顶不得被搬走）。这条成立 ⇒ `cuContextMenuStartRect` **一行都不用改**。
+#   · `non positive side falls back to a one pixel box instead of collapsing`
+#       零面积锚点会让库的宽高插值从 0 起（"凭空炸开"）⇒ 必须有下限。
+#
+# ## 实机反证（改前，`artifacts/t42-t2-evidence/`）
+# ```
+# 同一行 A1.png，手指 x=80（行左缘）vs x=450（行右缘），跨 370px：
+#   手指 x=80  ⇒ 面板终态 x 32..380  y 1122..1935
+#   手指 x=450 ⇒ 面板终态 x 32..380  y 1122..1935   ← **一个像素都没变**
+# 退场：连续 10 帧收向 (15,561) 全分辨率 (30,1122) = **那一行的左上角**
+# ⇒ 用户说的"固定左上角"= **每次收/长到同一行的左上角**（不是屏幕左上角）
+#   —— 两者差 30px(x) × 1122px(y)，是完全不同的位置
+# ```
+#
+# ## 备份
+# `CuContextMenuPlacement.kt.bak-042` / `BrowserScreen.kt.bak-042` /
+# `CrossPaneDragHost.kt.bak-042` / `CuPlacementGeometryTest.kt.bak-042` /
+# `test-baseline.txt.bak-t2-042`
+
+# ── 0.1.42 t2 Step 6（panel-42b）：入场中途被打断 ⇒ 1980 → 1992（**+1 类 / +12 条**）──
+#
+# ⚠️ **归属：全部是我的（panel-42b）**。MIN_CLASSES 174 → **175**（新增了一个测试类）。
+#
+# ## 它守的缺陷（用户第 2 项原话）
+# > 「长按文件夹/文件弹出的面板**如果在进入动画时打断动画就会有 bug**，你可以自己试试抓帧，
+# >  **等进入动画完全播放完毕后再关掉动画会好一点点**」
+#
+# ## 实测形态（0.1.42 / emulator-5554 / 10x 放慢 / `artifacts/t42-t2-evidence/`）
+# ```
+# f016（打断前最后一帧） w=258 h=514   ← 入场只播到约 60%（宽）
+# f017（打断后第一帧）   w=352 h=819   ← 🔴 一帧内跳成完整面板尺寸（+36%）
+# f018..f020           351→350→350    ← 之后逐帧正常收缩
+# ```
+# 用户那句「播完了会好一点点」被精确解释：播完 ⇒ 真面板已是终态 ⇒ 幽灵层的
+# `progress=0`（恒等于终态矩形）与它**相等** ⇒ 无缝；没播完 ⇒ 258 vs 352 ⇒ 跳。
+#
+# ## 🔴 关键的技术发现：**一个标量进度修不干净这一刀**
+#
+# 队长原方案（`cuGlassExitGhostStartProgress` 加 `entryProgress` 参数）我实测**否证**了：
+# 库的入场是**两条不同的弹簧**（`javap -c` 反编译 `miuix-glass-android-0.9.5-rc03`）：
+# ```
+# GlassTransformPopup.kt:627  transformBounds(Z)  入场 folmeSpring(0.8, 0.4)  ← 慢
+# GlassTransformPopup.kt:631  transformCenter(Z)  入场 folmeSpring(0.8, 0.25) ← 快 2.56 倍
+# transformFrame-ky2qf0Q: w = anchorW + (panelW−anchorW)·pB
+#                         center = anchorCenter + (panelCenter−anchorCenter)·pC
+#                         rect = center ± size/2
+# ```
+# 而幽灵层的 `progress` **同时**插值尺寸与位置 ⇒ 一个 float 必然有一头是错的。
+# 实测（入场 113ms 处打断，手指 300,590）：
+# ```
+# 真面板              w=258.8  左上=(89.0, 627.3)
+# 标量法 p=1−pB       w=258.8（**尺寸完全正确**）  左上=(114.7, 724.3)
+#                     ⇒ 位置偏 (25.7, 97.0) px
+# ```
+# ⇒ **97px 竖向偏移比原来那个"一帧跳大"更刺眼**（面板会先到位再滑过去）。
+# ⇒ 所以改为：传 **`entryElapsedNanos`**，由幽灵层用 `cuGlassEntryPanelRect`
+#   按两条弹簧各自复算整条矩形。
+#
+# ## 模型与实机帧的吻合度（不是"看起来差不多"）
+# 37 帧（1080×2400 全分辨率逐帧 bbox）：矩形四边最大误差 **5px**（平均 3.0px）、
+# 中心进度误差 **≤0.015**。测试里钉了其中 3 帧作为回归数据点。
+#
+# ## 12 条（`ui/glass/CuGlassEntryMotionTest.kt`，新增类）
+# ① 常量层（用**真库**的 `TargetBasedAnimation` 扫，不是抄公式）
+#   · `the entry bounds spring settles at about 257ms as measured on the real library`
+#       dampingRatio == 0.8 / stiffness == (2π/0.4)² / 落定 257±8ms。
+#       ⚠️ 断言的是**当前值**而不是"期望值"：库升级改弹簧 ⇒ 红 ⇒ 提醒"接手前提变了"。
+#   · `the entry center spring is faster than the bounds spring`
+#       中心 stiffness > 尺寸 × 1.5，且 113ms 处 中心进度 − 尺寸进度 > 0.2。
+#       **这是"必须两条弹簧"的前提**：若两者一样快，整条精确路径都是多余的。
+# ② 模型层
+#   · `the recomputed rect matches the frames captured on the device`（3 个实测数据点，每边 <12px）
+#   · `the recomputed rect starts at the anchor and ends at the settled panel`
+#       elapsed=0 ⇒ 恰为锚点方块；elapsed=1s ⇒ **逐字等于** `cuGlassPanelRect`（交班零残差）
+#       + 阈值时刻残差 <0.6% 行程（"0.995 够不够"的量化答案）
+#   · `the entry rect grows monotonically in size`（尺寸单调增；**位置不要求单调** ——
+#       两条弹簧相位不同，中心会过冲，那是库的真实行为，断言位置单调会红在正确实现上）
+#   · `the entry rect used at handover is never larger than the settled panel`
+# ③ 接线层（防"公式对但没接上"）
+#   · `the host passes the entry elapsed time down to the ghost`（`entryElapsedNanos=` /
+#       `entryClock.reset()` / `withFrameNanos` + **反例**：不得用 `System.nanoTime`）
+#   · `the ghost honours the entry start rect when one is supplied`（`cuGlassEntryPanelRect(` /
+#       `fromRect=` + 纯函数层：fromRect 只改起点、**progress=1 完全不受影响**）
+#   · `the drop action menu keeps the old behaviour with no entry handover`
+#       **用户原话「长按后拖动那个动画倒是没问题」⇒ 松手面板不得受影响**（反例守门）
+#   · `the settled threshold is 0_995 and not 0_99`（队长裁决，钉住那个决定）
+#   · `the clock freezes at the last frame once ticking stops`
+#       （关闭那一刻读到的是"最后一帧的 elapsed" —— `entryElapsedNanosAtDismiss` 的正确性前提）
+#   · `exact handover is chosen only while the entry is still running`
+#
+# ## ⚠️ 两条如实登记的**覆盖边界**
+# 1. **精确路径只在"第一次入场"成立**：若面板是"退场被打断后重新打开"
+#    （`exitResumeFrom != null`），库的 `Transition` 从**当前值**续播而不是从 0
+#    ⇒ 本模型的相位不对 ⇒ 那种情形由 Host 主动退回标量近似（见 `useExactEntryRect` 说明）。
+# 2. **播完时（≥0.995）故意传 `null`**：阈值是 0.995 不是 1.0 ⇒ 按复算仍有 0.5%
+#    尺寸残差（594px 面板约 2.4px）。而"播完后再关闭"是绝大多数情形 ⇒
+#    让那 2.4px 常驻出现等于用一条新缺陷换一条旧缺陷。
+#    ⇒ 播完时走 `null` ⇒ 幽灵层用**与 0.1.41 逐字相同**的终态矩形 ⇒ 零残差。
+#    ⚠️ 这条的代价：`CuGlassEntryMotionTest` 里"终点逐字相等"那条必须用 **1s**
+#       而不是 `cuGlassEntrySettleNanos`（后者按定义还差 0.5%）—— 首跑就在这里红过一次。
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1992**
+#   与 XML 用例数 **1992** 相等（必须 `-a`）；减去本轮新增 12 条 = 1980（= 改前基线）。
+#
+# ## 备份
+# `CuGlassExitGhost.kt.bak-042b` / `FileContextMenuHost.kt.bak-042b` /
+# `CuGlassExitGhostTest.kt.bak-042b` / `test-baseline.txt.bak-t2-042c`
+#
+# ⚠️ 另：`guard/SkeletonConsistencyGuardTest` 的 `knownUiFiles` 登记了
+#    `glass/CuGlassEntryMotion.kt`（该守门要求新增 ui/ 文件必须登记；
+#    登记的是集合元素，**条数不变**）。不登记时它会红，消息是"新增 UI 文件未登记"。
+
+# ── 0.1.43 t2 追加（panel-42b）：**入场计时被异步能力回填打回 0** ⇒ 1992 → 1993（+1）──
+#
+# ⚠️ 归属：我的（panel-42b）。类数不变（175，加在 `CuGlassEntryMotionTest` 里）。
+#
+# ## 缺陷（我在出包后自查发现的，不是验收报的）
+# ```
+# openForEntry 的能力是**异步回填**的：
+#   scope.launch { … openFor = current.copy(caps = caps, targetCaps = targetCaps) }
+# ⇒ 回填那一刻 OpenMenu **换了实例**
+# ⇒ LaunchedEffect(menu) 的 key 是 menu **对象本身** ⇒ effect 被取消并**重启**
+# ⇒ 而我的入场计时在 effect 开头无条件 reset()
+# ⇒ 计时被打回 0：
+#     t=0ms    面板开始长
+#     t=~10ms  能力回填 ⇒ effect 重启 ⇒ reset() ⇒ **计时归零**
+#     ⇒ 面板实际已长到 0.8，而我们以为才 0.1
+#     ⇒ 打断时按"0.1 的矩形"接手 ⇒ **反向跳变**（与原来那个 +36% 方向相反，同样刺眼）
+# ```
+#
+# ## 为什么这个缺陷**特别难发现**
+# ```
+# ★ 它只在"能力回填**发生在入场期间**"时出现
+#   ⇒ 本地目录回填很快（可能 <16ms，一次帧都没错过）⇒ 看不出
+#   ⇒ 远端 / SAF 要走一次 binder（实测 capabilityOf 8 次各问一次）⇒ 回填落在 50~200ms
+#   ⇒ **恰好在入场中途** ⇒ 100% 触发
+# ★ 而且症状与"原缺陷"**方向相反**（原来是"跳大"，现在是"按太小接手"）
+#   ⇒ 若只看"打断帧 w 差"，两个方向的差都很大 ⇒ 会被当成"还没修好"
+# ```
+#
+# ## 修法：按**这一次展开的身份**决定是否 reset
+# ```
+# OpenMenu.entryKey() = slot + currentDir + (entry?.id ?: "\u0000dir")
+#   ⇒ 三字段缺一不可：
+#      slot      —— 两栏可能有同一个 id（远端/SAF 的 id 不保证全局唯一）
+#      currentDir —— 同 id 在不同目录下是不同条目
+#      entry?.id —— 目录菜单（长按空白）时 entry 为 null，用哨兵值
+#   ⇒ **不含** caps / targetCaps / targetLabel / anchor
+#      —— 那些正是"同一次展开内会变"的字段，算进去会让本函数失效
+#   ⇒ `if (!sameEntry) entryClock.reset()`
+#   ⇒ 退场结束时 `lastEntryKey = null`（下一次打开一定是新一次入场）
+# ```
+#
+# ## 新增 1 条
+# `the entry clock is not reset by an async capability refill`
+#   · 行为层：驱动 `CuGlassEntryClock` 走 0→120ms→136ms（中途**不 reset**）⇒ 必须连续
+#   · 接线层：Host 必须出现 `if (!sameEntry) entryClock.reset()`（**完整形态**，
+#     不是"reset 出现过"—— 那个在无条件 reset 下也绿）
+#   · 结构层：`fun entryKey(): String` 必须存在、必须含 `slot.name` 与 `currentDir`
+#   · **反例**：`entryKey()` 不得把 `caps` / `targetCaps` 算进去
+#
+# ## 变异实测
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | F. `if (!sameEntry) entryClock.reset()` → 无条件 `entryClock.reset()` | 红 | **红** |
+#
+# ## ⚠️ 这条又一次印证了本文件记的那条方法论
+# ```
+# ★ 守门必须钉**完整表达式**：本测试初版若只写 `entryClock.reset()` 存在性检查，
+#   那么在"无条件 reset"（即缺陷本身）下**照样绿**
+#   —— 与变异 A / C 是同一类假绿（"符号存在"≠"接线正确"）
+# ```
+#
+# 双真值源交叉：`grep -rhoa '@Test\b' app/src/test/kotlin --include=*.kt | wc -l` = **1993**
+#   与 XML 用例数一致；减去本轮新增 13 条 = 1980（= 改前基线）。
+
+# ── 0.1.44 t2 追加（panel-42b）：**退场窗口内再长按同一条目 ⇒ 反向跳变** ⇒ 条数不变（1993）──
+#
+# ⚠️ 归属：我的（panel-42b）。**不改 MIN_TESTS**（1993）—— 加的是**断言**，不是新用例。
+#
+# ## 缺陷（我 01:18 那版修复的漏洞，01:39 自查发现）
+# ```
+# 01:18 我修"能力回填不该 reset"⇒ 判据是 `lastEntryKey == menu.entryKey()`
+# ⇒ 而"身份相同"有**两种**情形：
+#    (a) 同一次展开的能力回填         ⇒ **不该** reset  ✅ 我修对了
+#    (b) 退场窗口内再长按同一条目      ⇒ **该** reset    ❌ 我漏了
+# ```
+# 可达时序：
+# ```
+# t=0ms    长按 A ⇒ open 分支 ⇒ reset() ⇒ elapsed 开始增长
+# t=100ms  点空白 ⇒ menu=null ⇒ 进 null 分支（600ms delay 期间 lastEntryKey **仍非 null**）
+# t=200ms  又长按**同一个 A** ⇒ open 分支
+#           · 只按身份判 ⇒ sameEntry = true ⇒ **不 reset** ⇒ elapsed 仍 100ms（陈旧）
+#           · 而库的入场是"从退场停在哪重新长"（退场 180ms 已落定 ⇒ 实际从 0 起）
+#           ⇒ 我们以为 40%，实际 0% ⇒ 幽灵层比真面板**大** ⇒ **反向跳变**
+# ```
+# ## 修法
+# ```
+# sameEntry = lastEntryKey == menu.entryKey() && **!sawExitSinceOpen**
+# sawExitSinceOpen：在**退场分支一进来就置 true**（不等 600ms delay 结束）
+#   ⇒ 因为用户完全可能在退场窗口内（<600ms）再长按
+#   ⇒ 置位顺序有测试钉住（必须在 `delay(BackdropReleaseDelayMillis)` **之前**）
+# ```
+#
+# ## 新增断言（同一用例内，条数不变）
+#   · `sameEntry` 必须含 `&& !sawExitSinceOpen`（**完整表达式**）
+#   · `sawExitSinceOpen = true` 必须存在
+#   · **顺序**：置位必须在 `delay(BackdropReleaseDelayMillis)` 之前
+#     ⚠️ 这条初版用 `// 退场：` 当锚点 ⇒ **必然找不到**（本测试调了 `stripComments`，
+#        注释全被剥掉）。改成代码锚点（`sawExitSinceOpen = true` 的 index）后通过。
+#        —— 又一次"锚点选在注释上"的教训，与本文件记的"注释干扰 grep"同族。
+#
+# ## 变异实测
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | G. `&& !sawExitSinceOpen` 删掉（退回 01:18 那版） | 红 | **红** |
+#
+# ## ⚠️ 流程记录（比代码更重要）
+# ```
+# 这次改动发生在 **0.1.44 出包之后**（APK mtime 01:32:01，改动 01:38/01:39）
+# ⇒ 本轮**第 5 次"包 ≠ 源码"**，其中 **2 次是我**（0.1.43 / 0.1.44）
+# ⇒ 我的具体错误：把"自查发现真缺陷"当成"可以立刻改"的理由
+# ⇒ 正确做法：**报队长 ⇒ 队长宣布重开 ⇒ 再改**
+# ```
+# ## 另外记两个"假红"（今天各踩一次，都不是产品问题）
+# ```
+# ① 01:23:57  `--clean-test` 时**有并发 Gradle 进程** ⇒
+#    java.nio.file.NoSuchFileException: …/binary/in-progress-results-generic.bin
+#    ⇒ 结果目录只剩 10 个类 ⇒ check 报"少了 165 个"
+# ② 01:41    先跑 `--tests <单个类>` 做变异验证 ⇒ 结果目录只剩那 1 个类的 XML
+#    ⇒ 紧接着跑 check ⇒ 报"类数 1 / 少了 174 个"
+# ⇒ **两种都是"结果目录被覆盖"，不是"有人删测试"**。处置：`--clean-test` + **不带 `--tests`** 重跑。
+# ```
+
+# ── 0.1.46 t1（ghost-46）再补：`CuTransferDetailSurface` 玻璃分支缺守卫 ⇒ MIN_TESTS 1998 → 1999（**+1 条**）──
+#
+# **MIN_CLASSES 不变（175）** —— 加在既有的 `TransferDetailPanelTest` 里。
+#
+# 修法1（`CuTaskStatusBar` 补守卫）实测**部分生效**：幽灵位置从 y≈78（屏幕原点）
+# 变成 y≈524（锚点附近）⇒ 那一处泄漏已堵，但 8 次里仍有 3 次复现
+# ⇒ **还有第二个泄漏源**。
+#
+# 第二个泄漏源的结构陷阱（本轮真实踩过的坑）：
+#   `fun FileTransferDetailHost(…)`              ← 外层
+#       `val shown = current ?: lastHeld ?: return`  ← **守卫在这里**
+#       `CuTransferDetailSurface(show = detailOpen, …)`
+#   `internal fun CuTransferDetailSurface(show, …)`  ← **另一个函数**
+#       `CuGlassMenuRegistrar(show = show, …)`       ← 曾经**无守卫**
+#
+# 外层那个 `return` 只保证「没内容时不调用 Surface」。而 `lastHeld` 让
+# 「关闭后仍有内容」⇒ `show=false` 时 Surface **仍被调用**
+# ⇒ Registrar 无条件登记 ⇒ `CuGlassMenuLayer` 无条件 render
+# ⇒ 库面板在 `show=false` 下播收起形变 ⇒ 按锚点摆放 ⇒ 那一帧出现在错误位置。
+#
+# **⇒ 判断「有没有守卫」必须追进函数体看 Registrar 在哪一层，
+#    而不是看外层有没有 `return`。**
+#
+# 这条守门钉两件事：
+#   ① 守卫存在，条件是 `!show && !keepAlive`（不能简化成 `!show` ——
+#      那会让库的收起弹簧一帧都不播，用户看到硬切）
+#   ② `keepAlive` 的退场窗口实现存在（`var keepAlive by remember` +
+#      `delay(BackdropReleaseDelayMillis)`，600ms 与 `GlassMenu` 同源）
+#
+# 实跑验证：175 类 / 1999 条 / 0 失败 / 0 错误。
+
+# ── 0.1.48 t4（ghost-48b）：`entryKey()` 的**行为层**守门 ⇒ MIN_TESTS 2010 → 2011（**+1 条**）──
+#
+# ⚠️ **MIN_CLASSES 不变（176）** —— 加在既有的 `ui/glass/CuGlassEntryMotionTest.kt` 里。
+# **归属：我的（ghost-48b）**，队长 0.1.48 裁决批准。
+#
+# ## 为什么必须加（两条独立理由，都是实测出来的）
+#
+# ### ① 原来的守门**只有 1 条真的能抓**，不是 3 条
+# ```
+# 前任报"变异① ⇒ 3 条如期变红"。我实跑复现：
+#   注入变异（加回无条件 entryClock.reset()）⇒ 45 tests completed, **1 failed**
+#   = `the entry clock is reset exactly once and only for a new entry`
+#   另两条仍然绿：
+#     · the entry clock is not reset by an async capability refill
+#     · the host passes the entry elapsed time down to the ghost
+#   ⇒ 它们钉的是 `if (!sameEntry) entryClock.reset()` **是否存在**（正则形态），
+#     而**无条件那句与它并存时**该正则照样匹配 ⇒ 是"看起来在守"
+# ```
+#
+# ### ② `entryKey()` 在本仓测试里**零行为调用**
+# ```
+# grep '\.entryKey()' app/src/test ⇒ 0 处（只有正则断言它"存在"且"含某些字段"）
+# ⇒ 正则抓不到的拼错，全部静默放行。实测两个变异：
+# ```
+#
+# ## 新用例覆盖的四类判据（都是行为层，JVM 够得着）
+#
+# | 判据 | 抓什么 |
+# |---|---|
+# | ① 回填前后 key **必须相同** | 根因① 的正向守门（`openForEntry` 回填只改 caps/targetCaps） |
+# | ② `slot` / `currentDir` / `entry.id` 各自**必须**参与 | 缺一个 ⇒ 误判成"同一次展开" |
+# | ③ 目录菜单（entry=null）不得与条目撞车 | **哨兵值**选错（`?: ""` vs `?: "\u0000dir"`） |
+# | ④ 同一输入必须**可重复** | 含 hashCode / 时间 / 随机 ⇒ 每次重启都判成新入场 = 等价无条件 reset |
+#
+# ## 变异实测（两条，都真跑过，每次恢复后 sha256 复核）
+#
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | B. 哨兵值 `"\u0000dir"` → `""`（**正则完全看不见**） | 红 | **红**（新用例，消息直指"哨兵值与空串 id 撞车"） |
+# | C. `entryKey` 里混入 `caps.hashCode()`（模拟"含可变字段"） | 红 | **红**（新用例 + 既有那条的 `currentDir` 断言） |
+#
+# ⚠️ 变异 B 是最有价值的：它**完全通过**既有正则守门（字段名/结构都没变），
+#   只有行为层能抓住 ⇒ 这就是这条用例不可被正则替代的理由。
+#
+# ## 覆盖边界（如实登记）
+# · 判据②「`LaunchedEffect(menu)` 是否真的因回填重启」——取决于 Compose 的 key 比较，**只能实机**
+# · 判据③「用户看到的"抽一下"是否消失」——**症状在屏幕上**，源码/单测天然无语感
+# ⇒ 这两条归 accept-48b 的实机验证（口径 Y，见 `artifacts/t4-048/VERIFY-t4.md`）。
+#
+# ## ⚠️ 同一任务里还加了**临时**诊断代码（**出包前必须删除**）
+# `FileContextMenuHost.kt` 的 `CuEntryDiagEnabled` 常量 + `CuEntryDiag` 对象 + 调用点那个 `if` 块。
+# 用途：口径 Y —— 直接测"`entryClock` 在 effect 重启前后是否 drop"，与库的弹簧**完全解耦**
+#       ⇒ `animator=10` 下依然有效（而"比幽灵首帧 vs 真面板跳变"那个口径会被 10x 慢放**倒转**）。
+# logcat tag = `CuEntryDiag`，字段 `beforeMs/afterMs/dropMs/regressed/newEntry`。
+# **删除后必须复跑全量并确认 2011 条仍绿。**
+
+# ── 0.1.51 t1（ghost-51）：长按菜单消失动画**重做：原地缩** ⇒ MIN_TESTS 2011 → 2017（**+6 条**）──
+#
+# **MIN_CLASSES 不变（176）** —— 6 条全部加在既有的 `ui/glass/CuGlassExitGhostTest.kt` 里。
+# **归属：全部是我的（ghost-51）。**
+#
+# ## 用户第二轮原话（逐字，上一轮做错了方向）
+# > 「我要求的是动画结束的**方向**是手指最后的位置，
+# >  **不要叫你把控件瞬移到手指位置缩放**，神经病吗，猪脑想想合逻辑吗」
+# > 「实际是开始动画没有完成时按空白那个面板会进行极其诡异的极快速度的
+# >  **打破原来动画速度的移动到左上角**又回到消失动画的手指处
+# >  （还有**消失动画不要改变面板位置**，**手指位置是决定消失动画方向的**！）」
+#
+# 队长 `ask_user_question` 确认后用户选定：
+# > 「面板边框位置**完全不动**，只按手指方向把它缩扁。
+# >   手指在面板左上就向左上收，在右下就向右下收。**屏幕上看不到任何平移**。」
+#
+# ## 上一轮（0.1.48）错在哪 —— 两处，都是"把方向当坐标"
+#
+# ### 缺陷 A：`left`/`top` 也插值 ⇒ **整体平移**
+# ```
+# 长按点 (300,1500)，面板从那里向下展开 819px
+#   from = (31.5, 1442.2, 383.8, 2261.2)
+# 关闭前手指移到 (950,600)（点右栏空白）
+#   to   = collapseRect = (892.2, 542.2, 1008.2, 658.2)
+#   ⇒ 位移 = (−900px, +861px)   ← 用户说的"极快速度移动到左上角"
+# ```
+#
+# ### 缺陷 B（本轮新发现，用户现象① 的**第一跳**）：
+# Composable 里 `val anchorRect = collapseRect ?: cuContextMenuStartRect(anchorBounds, …)`
+# ⇒ **"传了终点"顺带把"起点"也改成了手指处**：
+# ```
+# 真实面板          = (31.5, 1442.2, 383.8, 2261.2)
+# 点空白于 (900,2000) 时，被绑架的 from = (605.5, 1238.8, 957.8, 2057.8)
+# ⇒ 幽灵层第 1 帧相对真面板偏移 (+574.0px, −203.5px)
+# ```
+# ⚠️ **偏移量不是常数**，= 点空白位置决定的 collapseRect（复现口径必须带点击点）：
+# ```
+# (300,300) 正上方   ⇒ (  0.0, −1200.0)      (950,600) 右上      ⇒ (+624.0, −900.0)
+# (60,300)  左上     ⇒ (  0.0, −1200.0)      (900,2000) 右上区域 ⇒ (+574.0, −203.5)  ← 上面那组
+# (300,1500) 长按点本身 ⇒ ( 0.0,     0.0)   ← **手指没动时为 0，那一格复现不出跳变**
+# (300,2350) 正下方  ⇒ (  0.0,  +107.2)      (1000,2300) 右下     ⇒ (+664.7,  +96.5)
+# ```
+# ⇒ 「**会跳**」由结构决定（锚点被换掉）；「**跳多少**」由点击位置决定（0 ~ 1200px）。
+#    这解释了该缺陷为什么只在**部分时序**下肉眼可见。
+#
+# ## 修法（加开关隔离，**不碰**用户说"丝滑"的拖动面板）
+# ```
+# cuGlassExitGhostFrame(…, anchoredShrink, anchorPointPx, layoutAnchorRect)
+#   anchoredShrink = false（默认，拖动面板） ⇒ 逐字保持 0.1.50 行为
+#   anchoredShrink = true （长按悬窗）       ⇒ left/top 不再整体插值
+#   anchorPointPx                            ⇒ 只决定"哪个角钉住"（方向，不是终点）
+#   layoutAnchorRect                         ⇒ 起点不被终点绑架
+# ```
+# 纯函数 `cuGlassExitGhostAnchoredRect` 承担四条边各自决定动不动的规则。
+#
+# ## 新增 6 条（都在 `CuGlassExitGhostTest`）
+#   ① `anchored shrink keeps the top left corner pinned when the finger is up left`
+#       手指在左上 ⇒ 21 个采样点 `left`/`top` **恒等于 from**，`right`/`bottom` 单调向里
+#   ② `anchored shrink keeps the bottom right corner pinned when the finger is down right`
+#       镜像判据：`right`/`bottom` 恒等，`left`/`top` 单调向里
+#   ③ `the anchored rect never escapes the original panel bounds`
+#       7 组手指位置（含 null / 屏幕外 / 面板内）× 21 个进度 ⇒ 面板**永不越出 from**
+#       （防"缩小过程中反而凸出去"；同时覆盖 `anchorPointPx = null` 的朝中心缩分支）
+#   ④ `the default mode still translates exactly like version 0_1_50`
+#       **拖动面板回归**：用 0.1.50 的公式**独立复算**逐值比对（不用生产函数复算，
+#       否则是同义反复）+ 先钉"它确实在平移"（left 差 >100px）保证区分度
+#   ⑤ `the start rect is never stolen by the collapse rect`
+#       传 `layoutAnchorRect` ⇒ `progress=0` 逐字等于真实面板；
+#       **反向**模拟 0.1.48 的真实缺陷形态（`anchor = 终点方块`）⇒ 偏离 >500px
+#   ⑥ `the long press host enables anchored shrink and passes the finger as direction`
+#       接线层：`anchoredShrink = true` / `anchorPointPx = state.lastTouchPx ?: …center` /
+#       `layoutAnchorBounds = shown.anchor` 三条正则；
+#       **反向**：`CuDropActionMenu` 里**不得**出现 `anchoredShrink` / `anchorPointPx`
+#
+# ## ⚠️ ⑤ 的第一版是**假红**（记录防复发）
+# 第一版反向断言写成"不传 `layoutAnchorRect` ⇒ 应被绑架"。**跑出来是红的**，原因是：
+# 那个缺陷**不在纯函数里**（纯函数的 `anchor` 从来就是锚点），而在组合层那一行
+# `collapseRect ?: …`。⇒ 必须模拟**那一行**（`anchor = 终点方块`）才有区分度。
+# 这与本文件记过的"锚点选在注释上"同族：**断言必须落在缺陷真实发生的那一层**。
+#
+# ## 覆盖边界（如实登记）
+# · 纯函数层证明"几何规则对"、接线层证明"生产用了这条规则"；
+# · **用户视觉上是否真的"看不到平移"** —— 屏幕上的事，单测天然看不见
+#   ⇒ 归 accept-51 的实机验证（口径：退场期逐帧求面板 bbox 的 left/top 抖动）。
+#
+# ## 备份
+# `CuGlassExitGhost.kt.bak-051` / `FileContextMenuHost.kt.bak-051` /
+# `CuGlassExitGhostTest.kt.bak-051` / `test-baseline.txt.bak-t1-051`
+#
+# ## 变异实测（3 条，都真跑过；恢复后 `diff -q` / `grep MUTANT` 复核零残留）
+#
+# | 变异 | 期望 | 实测 |
+# |---|---|---|
+# | A. `if (!anchoredShrink)` 改成 `if (true)`（退回强制平移） | 红 | **红 3 条**：①②③ |
+# | B. `val anchorRect = collapseRect ?: …`（把 0.1.48 那行加回来） | 红 | **首先假绿**，加固后**红**（⑥） |
+# | C. `CuDropActionMenu` 加 `anchoredShrink = true`（误改拖动面板） | 红 | **红**（⑥） |
+#
+# ### 🔴 B 是最有价值的：它证明"三条正则不够"
+# 第一版 ⑥ 只钉 `anchoredShrink = true` / `anchorPointPx = …` / `layoutAnchorBounds = …`
+# 三处**实参存在**。注入 B 之后 **38 条全绿**（缺陷静默复活）：
+# ```
+# 那三处实参一个都没少，只是 anchorRect 的推导里多了一个 `collapseRect ?:`
+# ⇒ 与本文件反复记过的"符号存在 ≠ 接线正确"完全同族
+# ```
+# ⇒ 加固：钉 `val anchorRect = …` **那一行的表达式形态**（右侧不得含 `collapseRect`）。
+# ⇒ 加固后 B **红**。
+#
+# ### ⚠️ 加固过程中自己踩的一次**假红**（记录防复发）
+# 第一版加固把 `find(ghost)` 写成了 `find(host)` ⇒ `anchorRect` 在**幽灵层**、
+# 不在 Host ⇒ **恒红**。表现是"找不到 `val anchorRect` ⇒ 若被改名请同步更新"，
+# 很容易被误读成"产品被改名了"。**⇒ 这正是"守门读错文件 ⇒ 假红"**，
+# 与 accept-48b 那次同族。处置：读 `CuGlassExitGhost.kt`，并顺手删掉重复的 `val ghost`（编译冲突）。
+#
+# ## 分层【已证 / 未证】（如实登记，别当成"全证"）
+#
+# ### 已证（可复现）
+# · 缺陷 A、B 的**数值形态**：纯计算脚本复现（长按 (300,1500) → 面板 (31.5,1442.2,383.8,2261.2)；
+#   旧行为 left +210.8px；手指移到 (950,600) 时 top −900px；
+#   `from` 被绑架时偏移随点击位置变化（(900,2000) ⇒ (+574.0,−203.5)；(300,1500) ⇒ (0,0)））
+# · 规则正确性：6 条新守门全绿（含 21 点采样、7 组手指位置 × 21 进度、0.1.50 独立复算回归）
+# · 接线正确性：长按悬窗三处实参 + `anchorRect` 表达式形态（变异 B 已证有区分度）
+# · 拖动面板零改动：`sha256 = ec8a9f13164cb8af…` 与开工时**逐字节相同**（变异 C 后已复原）
+# · 全量：176 类 / 2017 条 / 0 失败 / 0 错误（`check-test-results.sh --run`，判据 1、2 均过）
+# · 设备 `animator_duration_scale = 1`（`adb shell settings get` 实测，未改动）
+#
+# ### 未证（本轮做不到，不要当已验证）
+# · **屏幕上是否真的"看不到平移"**：单测证明几何不动（left/top 恒定在某条边），
+#   但"观感是否丝滑"只能实机逐帧看 ⇒ 归 accept-51。
+# · **速度是否合适**：本轮**按库默认弹簧**（`GlassMotion.transformBounds(false)`，未改速率）。
+#   用户要求"速率快我没说就不管是吧" ⇒ 本轮**没有**调速度 ⇒ 需实机实测后再定。
+# · 打断场景（入场未播完 + 点空白）只在**几何层**覆盖（`layoutAnchorRect` 修掉了首帧绑架），
+#   `entryElapsedNanos` 那条两条弹簧复算的路径**本轮未改动、也未重验**。
+# · 手指在面板**内部**时（长按原地松手）"钉住角"的语义是否有观感问题：纯函数层面无歧义
+#   （只看相对中心的位置），但用户描述的四种情形只覆盖了角，**边中点未专门验**。
+#
+# ## 复现脚本已入库（0.1.51 t1，01:27）
+#
+# `tools/t1-051-offset-repro.py`（缺陷 B 的偏移量，8 组点击点，纯复刻生产算式、无依赖）
+# `tools/t1-051-anchored-probe.py`（原地缩模式下"钉住哪个角"的探针）
+#
+# 为什么入库（而不是留在 /tmp）：`(574, −203.5)` 第一次交出去时**没带输入**，
+# 队长按"手指没动"那一格复算得到 (0,0) ⇒ 双方各对一半、白花一轮。
+# ⇒ 规范 12 的落地物就是这个脚本：**数字与它的输入印在同一行**。
+#
+# ⚠️ 本脚本钉住的 8 个值必须与上面那张表逐值一致；若有人改了
+#    `cuGlassPanelRect` / `cuContextMenuStartRect` / `cuGlassExitGhostPanelSizeFor`，
+#    重跑它就能立刻看出"哪一格的偏移变了"。
+
+
+# ── 0.1.55 t1/t2（长按悬窗退场交接）：真实面板快照 + 首帧绘制门控 ⇒ 176/2017 → **178/2026** ──
+#
+# **+2 类 / +9 条**，归属：全部是本次修复。
+#   · 新增 `CuGlassPanelHandoverTest`（6 条）：冻结/幂等/reset/无效 Rect/过期/来源枚举。
+#   · 新增 `CuGlassExitHandoverSourceTest`（3 条）：首帧 draw 门控、祖父面板测量、
+#     dismiss 先冻结后清 openFor 的源码级接线守门。
+#   · 既有 `CuGlassEntryMotionTest` / `CuGlassExitGhostTest` / `SkeletonConsistencyGuardTest`
+#     的断言**未放宽**：只把 reset 形态拆成同一 `if (!sameEntry)` 的两行、保留
+#     `entryElapsedNanos = entryElapsedNanosAtDismiss.takeIf { exactEntryHandover }`
+#     保底表达式、并登记新增 UI 文件 `glass/CuGlassPanelHandover.kt`。
+# 实测：178 类 / 2026 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.56（长按悬窗退场：边框朝手指缩，范围固定在创建面板内）⇒ 2026 → **2030**（+4 条）──
+#
+# **MIN_CLASSES 不变（178）** —— 4 条全部加在既有 `ui/glass/CuGlassExitGhostTest.kt` 里。
+#
+# ## 用户第四轮口径（逐字）
+# > 「那个面板的位置在弹出后就始终不变的。消失动画手指的位置只是方向决定。
+# >  **面板边框位置不要改变**！」
+# > 「边框向手指方向缩，但**边框活动的范围必须在创建面板时固定**，只能在那个范围内收缩」
+#
+# ## 与 0.1.51 / 0.1.52 的关系（口径变更，不是放宽断言）
+# · 0.1.51 首次实现 anchoredShrink；用户第三轮说"必须删除" ⇒ 0.1.52 删除，改为平移+缩放。
+# · 用户第四轮重新要求"边框不要动、朝手指缩、范围固定" ⇒ 0.1.56 恢复该几何规则。
+# · **关键区别**：0.1.51 当时 `from` 是 `cuGlassEntryPanelRect(entryElapsedNanos)` 复算的
+#   错误矩形（0.1.54 实测：真实 116px@(242,1442) vs 复算 324.6px@(45.3,1483)）。
+#   0.1.55 起 `from` 已是**实测**真实面板外框 ⇒ 同一几何规则现在作用在正确区域上。
+#
+# ## 新增 4 条
+#   ① `the anchored shrink never escapes the panel rect captured when it opened`
+#       6 组手指位置（含 null / 屏幕外 / 面板角）× 41 个进度 ⇒ 四边**永不越出** `from`。
+#   ② `the anchored shrink moves the border toward the finger and pins the opposite side`
+#       手指在右下 ⇒ right/bottom 钉住、left/top 向里；左上镜像；null ⇒ 朝中心缩且中心不平移。
+#   ③ `the anchored shrink keeps content aligned with the border`
+#       容器宽 w、内容宽 panelW、scale=w/panelW、原点左上 ⇒ 缩放后内容**恰好填满**容器
+#       （0.1.51 被怀疑"内容与边框错位"的那一点，逐值核对）。
+#   ④ `the drop panel keeps the translate and scale path`
+#       **反向守门**：`anchoredShrink=false`（拖动面板）必须仍在整体平移，且两条路径必须不同
+#       （否则开关失效）。
+#
+# ## 口径变更的守门同步
+# `the long press host shrinks toward the finger within the measured panel`（原名
+# `...the 0_1_51_params stay deleted`）改为断言 Host **必须**有
+# `anchoredShrink = true` 与 `anchorPointPx = state.lastTouchPx ...`；
+# `CuDropActionMenu` **仍然不得**出现这两个参数（那条不变）。
+# 条数不变（是改断言，不是加用例）。
+#
+# ## 实机验证（emulator-5554，`artifacts/t1-056/`）
+# 4 组手指位置 × 全帧序列：**越界 0 次**，钉住边与手指方向完全对应：
+# ```text
+# 手指在面板上方       ⇒ 钉住 top+right，left/bottom 向里
+# 手指在面板右下       ⇒ 钉住 right+bottom
+# 手指在面板左上       ⇒ 钉住 left+top
+# 手指在面板内(下方)   ⇒ 钉住 right+bottom
+# ```
+
+
+# ── 0.1.60（文件区进一步紧凑 + 勾勾协调 + 连续点击动画稳定）⇒ 2030 → **2037**（+7 条）──
+# **MIN_CLASSES 不变（178）** —— 7 条全部加在既有测试类里：
+#   · UiPolishTokensTest +2：紧凑行壳脱离 56dp 下限 / 目录转场纯位移无重图层
+#   · TaskStatusBarTest +1：勾勾图标槽与笔画权重和 11sp 文案协调、右沿对齐
+#   · BrowserStateTest +4：重复点击吸收 / 旧目标回包丢弃 / 新读取取消旧任务 / 多页滑出快照
+# 实测：178 类 / 2037 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.61（三点面板不再透明 + 全应用高刷/顺滑）⇒ 2037 → **2051**（+2 类 / +14 条）──
+#   · 新增 `core/RefreshRatePolicyTest`（7 条）：同分辨率最高刷新率 / 不降分辨率 /
+#     已最高不重复写 / alternativeRefreshRates / 空 supported / 容差。
+#   · 新增 `guard/HighRefreshAndSmoothnessGuardTest`（6 条）：两个 Activity 请求高刷、
+#     关于页去 60fps 上限、PickerRow/PickerPane/Sidebar 去冗余动画与图层、
+#     release 非 debuggable + R8 + 资源收缩 + debug 签名。
+#   · 既有 `ui/glass/GlassMenuTest` +1：三点固定按钮用 1dp 右上角起点 + floating=true。
+# 实测：180 类 / 2051 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.61（三点面板透明修复 + 高刷新率/全应用顺滑）⇒ 2037 → **2051**（+2 类 / +14 条）──
+#   · 新增 `core/RefreshRatePolicyTest`（7 条）：同分辨率取最高刷新率 / 不降分辨率 /
+#     已最高返回 null / alternativeRefreshRates / 空 supported / 无模式信息 / 浮点噪声容差。
+#   · 新增 `guard/HighRefreshAndSmoothnessGuardTest`（6 条）：两个 Activity 的刷新率请求、
+#     关于页着色器去掉 60fps 上限、PickerRow 去掉每行动画、PickerPane 去掉 contentShift、
+#     Sidebar 分组头去掉无意义 graphicsLayer、release 非 debuggable + R8 + debug 签名。
+#   · 既有 `ui/glass/GlassMenuTest` +1：固定按钮锚点必须 TopEnd 1dp + floating=true。
+# 实测：180 类 / 2051 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.62（三点关闭不再缩放图标 + 文件夹进入转场卡顿修复）⇒ 2051 → 2054（+3 条）──
+#   · 既有 `ui/glass/GlassMenuTest` +1：GlassIconDropdownMenu.anchorContent 必须为空，
+#     不再把三点图标复制进形变层（1dp 锚点下会放大数百倍、关闭时缩回）。
+#   · 既有 `guard/HighRefreshAndSmoothnessGuardTest` +2：
+#     ① 旧页退场用 directoryPushExit（可见 180ms 同速，卸载推迟到 420ms 静止后）；
+#     ② 新页推入用 animatedLocation + 宽限/延迟揭示，避免在可见推入中组合 13 行；
+#     同时守卫 animateItem 去掉 fadeIn/Out（保留 placement）、目录大小统计延迟到 260ms。
+# 实测：180 类 / 2054 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.63（三点冷启首点不再透明 + 文件夹快速返回统一同一套动画）⇒ 2054 → **2056**（+2 条）──
+#   · 既有 `ui/glass/GlassMenuTest` +2：录制层按 token 分账（多消费者互不摘掉、幂等）。
+#   · 既有 `guard/HighRefreshAndSmoothnessGuardTest` / `UiPolishTokensTest` 断言同步到
+#     0.1.63 的统一 `DirectoryPushHost`（可见 180ms 推入 + 旧页隐藏保留到 420ms 卸载；
+#     去掉第二套全宽退场 / AnimatedContent 中断路径）。条数只增 GlassMenuTest 的 2 条。
+
+
+# ── 0.1.64（设置/关于返回节奏 + /storage/emulated 0 文件夹兜底）⇒ 2056 → **2058**（+2 条）──
+#   · 既有 `ui/MotionTokensTest` 口径同步：返回必须比进入更慢且不超过 1.2 倍（NavPagePop 400→480）。
+#   · 新增 `data/HybridReadChainTest` +2：/storage/emulated 全链路失败按 0 文件夹兜底；
+#     有 Shizuku/Root 可读时仍采用特权通道结果。
+
+
+# ── 0.1.65（转圈兜底 + 授权健康检查/失效态 + 图标/授权按钮重做 + 表单/侧栏交互）⇒ 2058 → **2079**（+1 类 / +21 条）──
+#   · 新增 `guard/Release065GuardTest`（11 条）：十条用户反馈的源码级守门（超时/异常兜底、
+#     启动授权检查与失效提示、RootAvailabilityCache 接线、图标资源与共享按钮动画、
+#     去掉语言/风格/主题灰字、IME 安全区动画、选择器关闭收键盘、高级箭头旋转、协议菜单空 anchorContent）。
+#   · 既有 `ui/browser/BrowserStateTest` +3：仓库异常结算 loading/error、挂起读取超时、
+#     下拉刷新异常收起刷新指示器并落错误态。
+#   · 既有 `data/HybridReadChainTest` +2：单级仓库抛异常按失败降级、/storage/emulated 异常兜底为空目录。
+#   · 既有 `data/GrantStateStoreTest` +4：健康度 uid 校验、明确失效只标记曾授权通道、
+#     Available 清除失效、Connecting 保持中性。
+#   · 既有 `ui/glass/GlassMenuTest` +1：CuProtocolMorphMenu.anchorContent 必须为空。
+#   · 同步 `guard/SettingsGrantWiringGuardTest`：共享授权按钮颜色令牌改查 `ui/grant/GrantWidgets.kt`。
+# 实测：181 类 / 2079 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.66（授权链取消取反修复 + Android/data 锁图标 + /storage/emulated 转圈 + 恢复三点/加号/任务面板动画）⇒ 2079 → **2091**（+1 类 / +12 条）──
+#   · 新增 `guard/Release066GuardTest`（5 条）：取消探针方向、内部取消结算、Pending 尝试与锁图标生效可读性、
+#     三点/加号恢复 44dp 锚点 + anchorContent + anchorAlpha=0f、行级代理保持 floating=false 而任务条用固定锚点。
+#   · 既有 `data/RemoteProcessWaitTest` +2：取消探针只在 job 不活跃时为真；活跃调用方的进程不会被提前杀掉。
+#   · 既有 `ui/browser/BrowserStateTest` +1：仓库内部 CancellationException 在调用方存活时结算为失败。
+#   · 既有 `data/HybridReadChainTest` +3：容器路径传输取消兜底为空目录；Shizuku 可用时 Android/data 条目不再上锁；
+#     无特权通道时仍保留锁。
+#   · 既有 `data/HybridFileRepositoryTest` 1 条口径更新：Pending 级别必须真的尝试（不触发授权窗）。
+#   · 既有 `core/GrantStrategiesTest` +1：binder 已到但 attach 未完成 ⇒ Connecting（不误报授权失效）。
+#   · 既有 `ui/glass/GlassMenuTest` / `CuGlassMorphPanelEntranceTest` / `guard/Release065GuardTest` 断言同步到恢复后的形变动画。
+# 实测：182 类 / 2091 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.67（轻墨 Ink Capsule Toast 全面替换 + 顶栏笔长按复制路径专属蓝底小提示）⇒ 2091 → **2101**（+3 类 / +10 条）──
+#   · 新增 `ui/components/CuToastHostStateTest`（3 条）：首条立即显示 / 第二条等退场结束推进；
+#     dismissCurrent 退场期间新提示排队；过期 timeout/action id 不误关当前条。
+#   · 新增 `ui/components/CuCopyPathHintPlacementTest`（3 条）：触发位置附近随机落点且夹在窗口安全边距内；
+#     四边极端锚点不跑出屏幕；每次触发重新随机且过期 dismiss 不误清。
+#   · 新增 `guard/Release067GuardTest`（4 条）：全页面/编辑器不得再用库 SnackbarHostState / 系统 Toast；
+#     轻墨 B 规格（40dp 高 / 20dp 圆角 / 320dp 上限 / 中性灰动作 / 霜纸位置 / 无高度收缩）；
+#     顶栏笔长按必须走专属小提示而非 Toast；提示宿主必须挂在侧栏/浮层之后。
+#   · 既有 `ui/browser/DropChoiceClickOrderTest` 1 处源码断言口径更新：`showSnackbar(` → `showToast(`。
+#   · 既有 `guard/SkeletonConsistencyGuardTest` 登记 2 个新 UI 文件（CuToast.kt / CuCopyPathHint.kt）。
+# 实测：185 类 / 2101 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.68（面包屑间隙再收 + 复制路径小提示更小更圆且仅上/左/下 + 任务管理器原按钮隐藏 + 信息栏再压矮）⇒ 2101 → **2105**（+1 类 / +4 条）──
+#   · 新增 `guard/Release068GuardTest`（4 条）：
+#     面包屑段 padding 3dp / 分隔符 8dp 且无两侧 padding（文字间隙 14dp，字号不变）；
+#     复制路径小提示 24dp 高 / 12dp 圆角 / 4dp 抖动 / 只允许 Above·Left·Below；
+#     任务状态栏锚点直接挂在可见 Row 上（原独立代理删除），展开时整行随库 contentHidden 隐藏；
+#     信息栏高度 20→16dp、任务垂直 padding 2→0dp，左右文字字号不缩小。
+#   · 既有 `ui/components/CuCopyPathHintPlacementTest`（3 条）重写为三方向/抖动/越界断言。
+#   · 既有 `guard/Release067GuardTest` 同步小提示新尺寸与字段名。
+#   · 既有 `InfoBarLabelsTest` / `TaskStatusBarTest` / `Release066GuardTest` 继续守预算、锚点与固定锚点契约。
+# 实测：186 类 / 2105 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.69（网络存储底部面板退场停顿修复 + 信息栏数字向上滑动 + 复制提示 L 形区域完全随机 + /storage 虚拟子文件夹兜底）⇒ 2105 → **2110**（+1 类 / +5 条）──
+#   · 新增 `guard/Release069GuardTest`（4 条）：
+#     网络存储面板退出用 SheetSlideExitCutoff=0.02 + sheetSlideExitProgress 提前收尾并映射进度；
+#     InfoBarLine 文件夹数/文件数/目录大小与任务数均走 CuRollingText，旧值向上滑出新值从下滑入；
+#     复制提示在左/下 L 形两臂按面积加权连续随机（randomA/B/C，无方向枚举、不越右沿）；
+#     `/storage` 失败注入 emulated、`/storage/emulated` 失败注入 0 虚拟可点文件夹。
+#   · 既有 `data/HybridReadChainTest` +1 条：/storage 全链路失败兜底显示 emulated；3 条既有 /storage/emulated 兜底口径更新为显示 0 文件夹。
+#   · 既有 `ui/components/CuCopyPathHintPlacementTest`（3 条）重写为 L 形范围/面积加权随机/越界夹取断言。
+#   · 既有 `guard/Release065GuardTest` / `Release067GuardTest` / `Release068GuardTest` 同步新兜底与 L 形字段断言。
+#   · 既有 `guard/SkeletonConsistencyGuardTest` 登记 CuRollingText.kt。
+# 实测：187 类 / 2110 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.70（复制提示 L 范围收紧到紧贴笔图标 + 虚拟/无信息文件夹名垂直居中且无灰色小字）⇒ 2110 → **2112**（+1 类 / +2 条）──
+#   · 新增 `guard/Release070GuardTest`（2 条）：NearGap=8dp（提示边缘距图标 2..10dp）、删除旧 128/56dp 大范围，
+#     左臂/下臂按 nearGap 窄带计算并保持面积加权随机；FileEntry.virtualFallback + Hybrid 标记虚拟条目，
+#     BrowserPane 对虚拟条目不读/不画副标题，空副标题不渲染空 Text，只有标题时在行内垂直居中。
+#   · 既有 `ui/components/CuCopyPathHintPlacementTest`（3 条）重写为紧贴窄带断言（缝隙 2..10dp）与新区面积占比。
+#   · `guard/Release069GuardTest` 同步 NearGap / 去旧 RegionLeft/RegionBottom 断言。
+#   · `data/HybridReadChainTest` 兜底用例追加 virtualFallback = true 断言。
+# 实测：188 类 / 2112 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.71（滑动灵敏度轻微提升 + 文件夹菜单去「进入」 + 原地重命名/扩展名确认 + 变更名品牌色并在刷新后恢复）⇒ 2112 → **2128**（+4 类 / +16 条）──
+#   · 新增 `ui/browser/InlineRenameTest`（6 条）：原地重命名空/未变/改扩展名/目录带点/扩展名标签与转移目标高亮判定。
+#   · 新增 `ui/browser/FileAreaScrollSensitivityTest`（2 条）：灵敏度 1.15x 与补位移方向/零值边界。
+#   · 新增 `ui/browser/ChangeHighlightTest`（4 条）：markChanged 仅当前目录并累加；操作重读保留、手动下拉/双栏刷新/reload/换目录清除。
+#   · 新增 `guard/Release071GuardTest`（4 条）：滚动灵敏度接线、无「进入」、原地重命名+点空白保存+扩展名弹窗、品牌色 #FF6900 与刷新清除/删除不登记。
+#   · `FileContextMenuTest` 首项断言改为「文件夹无进入，复制开头」；`DialogRenderStateTest` 移除旧重命名弹窗组；测试构造点补 `onEntriesChanged`；
+#     `SkeletonConsistencyGuardTest` 登记新 UI 文件 `browser/FileAreaScroll.kt`、`browser/InlineRename.kt`。
+# 实测：192 类 / 2128 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.72（变更名改用小米品牌蓝 + 原地重命名输入框按文字宽贴合且留呼吸空间）⇒ 2128 → **2130**（+1 类 / +2 条）──
+#   · 新增 `guard/Release072GuardTest`（2 条）：主题 primary #3482FF/#3D87FF 即小米品牌蓝、删除旧橙色令牌；
+#     原地输入框按 TextMeasurer 实测文字宽 + 左右各 10dp 收缩（最小 48dp、不超过行宽），BasicTextField 不再 fillMaxWidth。
+#   · `guard/Release071GuardTest` 同步：变更名颜色断言由旧橙色令牌改为 `colors.primary`。
+# 实测：193 类 / 2130 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.73（输入框只留很小空隙 + 重命名时可滚动不关闭 + 复制提示 2..4dp + 中间弹窗最小区域 280×360dp + 任务管理器变更动效 + 属性/底部面板 glass）⇒ 2130 → **2135**（+1 类 / +5 条）──
+#   · 新增 `guard/Release073GuardTest`（5 条）：输入框 3dp/2dp、重命名滑动不提交、NearGap=2dp（2..4dp）、
+#     TransferDetailMetrics 最小 280×360dp / 最大 400×560dp、任务列表 AnimatedContent+SizeTransform 与状态滑动淡换、
+#     属性 CuGlassDialog + CuSheetPopup/CuBottomSheet 转 GlassBottomSheet。
+#   · 更新 `Release071GuardTest` 根手势断言为 touchSlop 区分滑动/点击、up 才提交；`Release072GuardTest` 输入框极小留白断言；
+#     `Release069/070GuardTest` 与 `CuCopyPathHintPlacementTest` 同步 NearGap=2dp（2..4dp）。
+# 实测：194 类 / 2135 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.74（属性 glass 弹窗用真实 backdrop 且容器非纯黑；重命名输入框去掉强制高度让上下间隙对称）⇒ 2135 → **2137**（+1 类 / +2 条）──
+#   · 新增 `guard/Release074GuardTest`（2 条）：CuGlassDialog 请求 root backdrop token、传 host.backdrop、containerColor=surfaceContainerHigh（深色非纯黑）；
+#     原地重命名输入框不再 heightIn(min=30dp) 撑高，保持左右 3dp/上下 2dp 与按文字实测宽度收缩。
+#   · `CuGlassDialog` 增加 root backdrop host 租约；属性弹窗在浅/深色下均为真实 GlassDialog（深色实测面板 #252525，非 #000000）。
+# 实测：195 类 / 2137 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.75（属性弹窗补退场动画；设置授权分组三通道图标升级矢量高清）⇒ 2137 → **2139**（+1 类 / +2 条）──
+#   · 新增 `guard/Release075GuardTest`（2 条）：属性显隐 propertiesShow 与 target 分离，关闭只置 show=false，
+#     CuGlassDialog/GlassDialog 透传 onDismissFinished 播完退场才清 target；三条通道图标改为 drawable/*.xml 矢量并移除旧 PNG。
+#   · `Release065GuardTest` 更新为校验 vector XML（含 pathData、旧位图不存在）。
+# 实测：196 类 / 2139 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.76（Shizuku 授权通道图标归一化：等比缩放居中到 24x24 视口，修正偏左下/过小/发歪）⇒ 2139 → **2141**（+1 类 / +2 条）──
+#   · 新增 `guard/Release076GuardTest`（2 条）：vector 24x24 + group scaleX==scaleY≈0.3386、官方猫头边界变换后居中 12,12、宽 20 高 18.79 不越界；
+#     仅保留官方猫头剪影+眼睛镂空路径（去掉小尺寸下发歪的 45% 装饰六边形），无 bitmap/旧 xxhdpi PNG，统一 painterResource + tint。
+#   · `ic_grant_shizuku.xml` 回到各版熟悉的猫头剪影官方路径，用 `<group translate scale>` 归一化 108 视口原始边界（x4.85..63.91/y40.5..95.98）到 24 视口中心。
+# 实测：197 类 / 2141 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.77（传输详情弹窗左右留白+纵向重设计；所有底部弹窗/动作面板统一 glass）⇒ 2141 → **2143**（+1 类 / +2 条）──
+#   · 新增 `guard/Release077GuardTest`（2 条）：面板最大宽 360dp / 水平内边距 22dp / 内层撑满 360dp + SpaceBetween + 路径卡片；
+#     BrowserScreen/Overlays/Editor 全部 CuGlassDialog 且 onDismissFinished 透传；RemoteStoreActionsSheet 走 CuGlassBottomSheet、RemoteStoreHost 退场保留。
+#   · `TransferDetailMetrics`：PanelMaxWidth/ContentMaxWidth 400→360dp，ContentPaddingHorizontal 18→22dp、Vertical 16→20dp，LineGap 6→10dp，ProgressHeight 6→8dp，
+#     新增 HeaderIconBoxSize/PercentChip/ResultCard/PathCard 等令牌；`CuTransferDetailContent` 改为三段 SpaceBetween 布局，路径卡片圆角底内缩。
+#   · `CuDialog` 调用点全部迁到 `CuGlassDialog`（新建/排序/删除确认/扩展名确认/未知类型/本地切换 + 编辑器 4 弹窗）；`RemoteStoreActionsSheet` 玻璃化。
+# 实测：198 类 / 2143 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.78（修复完成态详情弹窗结果与路径卡片间大片空白；文件类型图标扩充 550+ 扩展名/20 大类）⇒ 2143 → **2148**（+1 类 / +5 条）──
+#   · 新增 `guard/Release078GuardTest`（5 条）：详情弹窗不再 SpaceBetween/不再强制撑满 360dp、块间固定 SectionGap + FooterTopPadding；
+#     FileTypeCatalog ≥500 扩展名且各大类互斥 + 抽查 60+ 扩展名分类；fileKind 扩展名→MIME→推断 MIME 优先级；
+#     MimeTypes 扩充 ≥200 且未知仍 null；fileTypeSymbol/fileTypeTint 统一走 fileKind 并覆盖全部 20 类。
+#   · `CuTransferDetailContent` 去掉内层 heightIn(min=360dp) 与 SpaceBetween，改为 spacedBy(SectionGap=12dp) + FooterTopPadding=2dp；
+#     完成后结果卡片与路径卡片紧邻，运行中底部提示贴近路径卡片。
+#   · 新增 `ui/components/FileTypeIcons.kt`：FileKind 20 类 + FileTypeCatalog（550 个扩展名，互斥）；`CuIcons.kt` 的 fileTypeSymbol/fileTypeTint 改由 fileKind 决定；
+#     `NativeFileRepository.MimeTypes` 从 36 扩到 254 个扩展名。
+# 实测：199 类 / 2148 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.79（任务进度改真实进度条；Toast 去阴影；侧栏设备存储显示已用/可用；文件图标审查+APK专属图标）⇒ 2148 → **2152**（+1 类 / +4 条）──
+#   · 新增 `guard/Release079GuardTest`（4 条）：任务面板/详情进度确定态 + 真实字节上报；CuToast 无阴影；storageUsageSummary；
+#     APK/Android 包用 Android 机器人矢量、其它包包装盒、网页地球、字体 A、数据库圆柱。
+#   · `FileTransfer.copyFile` 增加计数 InputStream + 80ms ticker 上报真实 bytesDone；单文件 runTransfer 不再标记 progressIndivisible；
+#     `CuTaskStatusBar` 行内进度条用 taskProgressFraction 确定值；`CuTransferDetailContent` 用 fraction ?: 0f。
+#   · `CuToastCard` 删除 dropShadow 与 CuToastTokens 阴影令牌；`SidebarScreen` 用 StatFs + Dispatchers.IO 并显示「XX 已用，XX 可用」。
+#   · 新增 5 个矢量 drawable：ic_file_android_package / ic_file_package / ic_file_web / ic_file_font / ic_file_database；`fileTypeIconRes` 接入列表与拖动副本。
+# 实测：200 类 / 2152 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.80（进度条更丝滑：32ms 原始字节采样 + 140ms LinearEasing 补间；任务面板/详情不显示数字百分比）⇒ 2152 → **2154**（+1 类 / +2 条）──
+#   · 新增 `guard/Release080GuardTest`（2 条）：PROGRESS_TICK_MILLIS=32 + 原始字节变化上报；任务/详情 animateFloatAsState 140ms 线性；
+#     taskProgressLabel 与详情内容均无数字百分比；更新 TaskStatusBarTest、TransferDetailPanelTest、Release077/079GuardTest。
+#   · `CuTaskStatusBar.taskProgressLabel(phase,currentName)` 不再拼 percent%；`CuTransferDetailPanel` 删除百分比胶囊与 PercentChip 令牌；
+#     `CuTransferDetailContent` 进度条用 animatedProgress（targetValue = (fraction ?: 0f)）。
+#   · `FileTransfer.copyFile` ticker 80→32ms 且每次采样只要字节变化就上报（原按整数百分比变化才报）。
+# 实测：201 类 / 2154 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.81（压缩包只读浏览：ZIP/RAR/TAR/7Z/GZ/BZ2/XZ；压缩包内面包屑/路径编辑/只读复制/拖放直复）⇒ 2154 → **2178**（+4 类 / +24 条）──
+#   · 新增 `core/ArchivePathsTest`（8）、`data/ArchiveReaderTest`（7）、`data/ArchiveRepositoryTransferTest`（4）、
+#     `ui/browser/ArchiveBrowseTest`（5）：虚拟路径编码/上级、各归档格式列目录与解压流、只读仓库能力、
+#     压缩包条目解压复制（FileTransfer/Launcher）与真实进度、压缩包导航/面包屑/仅复制菜单/拖放直复接线。
+#   · 新增 `core/ArchivePaths.kt`、`data/ArchiveReader.kt`、`data/ArchiveAwareFileRepository.kt`（含 ArchiveTransferEndpoint）；
+#     压缩包只读浏览接入仓库装配、导航上级、面包屑、路径编辑（只显示压缩包真实路径）、只读菜单与底栏禁用新建。
+# 实测：205 类 / 2178 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+
+# ── 0.1.82（详情弹窗快照刷新 + 左右边框固定；压缩包条目拖到文件夹弹两级纯复制面板）⇒ 2178 → **2184**（+1 类 / +6 条）──
+#   · 新增 `guard/Release082GuardTest`（3 条）：详情弹窗左右固定宽度/仅高度可变（含纯函数 transferDetailFixedWidth 常规/窄屏/极窄屏）、
+#     玻璃层 rememberUpdatedState 保证进度/完成快照持续刷新、压缩包条目拖到文件夹的两级纯复制面板接线与普通四项保留。
+#   · `ui/browser/ArchiveBrowseTest` +2 条：buildDropActionGroups(copyOnly=true) 只含「复制到文件夹」+「复制到目标栏当前目录」；
+#     DragOverlayState.openDropChoice copyOnly 标记透传（普通条目默认 false）；原直复接线守门改为按落点区分。
+#   · `data/ArchiveRepositoryTransferTest` +1 条：ArchiveTransferEndpoint.list 解析未知大小（bz2 11B）并复制得到真实进度。
+#   · `CuTransferDetailPanel`：CuTransferDetailSurface 经 rememberUpdatedState 传递 snapshot/show；CuTransferDetailContent 宽度固定
+#     （360dp，窄屏按安全边距收窄），高度仍 heightIn 随内容变化；`CuTransferDetailPanel` 修复快复制时玻璃面板停在“正在统计 0B”。
+#   · `CuDropActionMenu`：新增 copyOnly（buildDropActionGroups 纯函数），压缩包条目拖到文件夹上仍两级弹窗但只保留复制两项。
+# 实测：206 类 / 2184 条 / 0 失败 / 0 错误 / 39 skipped（--rerun-tasks 全量）。
+
+
+# ── 0.1.83（右滑多选/范围选择/底栏多选五键/多选堆叠拖动/顶栏右滑开侧栏；首次启动滑动与文件夹转场性能）⇒ 2184 → **2200**（+2 类 / +16 条）──
+#   · 新增 `ui/browser/SelectionFeatureTest`（12 条）：SelectionRules 分段蓝框/反选/同后缀含文件夹/范围选择/有序选中项、
+#     左右两栏选中互不影响、多选菜单仅复制/移动/删除、信息栏「已选 N 项」、顶栏右滑开侧栏纯判据、
+#     底栏多选 5 键源码守门、堆叠预览最多 5 层与数字角标、批量复制真实执行、多选删除确认回调。
+#   · 新增 `guard/Release083GuardTest`（4 条）：DirectoryPushHost 新页先组合一帧再动画、目录大小扫描滚动闸门
+#     （滚动时取消/停止后重试）、BrowserTopBar 非编辑态右滑开侧栏接线、行右滑位移+分组蓝框接线。
+#   · 修改 `BrowserState.kt`（swipeAnchorId / 右滑范围选择 / 底栏选择动作 / selectedEntries / 滚动状态）、
+#     `BrowserPane.kt`（行右滑位移与弹簧/分组边框/扫描闸门）、`BrowserBottomBar.kt`（多选 5 键）、
+#     `BrowserTopBar.kt`（右滑开侧栏）、`BrowserScreen.kt`（多选菜单/堆叠拖动/落点/删除确认/信息栏/扫描闸门）、
+#     `CrossPaneDragHost.kt`（选中项拖放与 paneAt/armSelection）、`FileContextMenu.kt`（forSelection / dangerousGroupForSelection，统一 transferGates/deleteGate）、
+#     `FileContextMenuHost.kt`（批量顺序复制/移动/删除）、`InfoBar.kt` / `InfoBarLabels.kt`（已选数量）、
+#     `Motion.kt`（DirectorySizeScrollPollMillis）、`DirectoryPushHost.kt`（预组合一帧）；新增 `SelectionRules.kt`、
+#     `SelectionDragPreview.kt`、`app/src/main/baseline-prof.txt`；`SkeletonConsistencyGuardTest` 登记新文件。
+#   · 既有测试适配：`TransferDetailPanelTest` / `FileContextMenuClickOrderTest` 加 selectedEntriesOf，`Release082GuardTest` 适配带 selectionEntries 的 openDropChoice。
+# 实测：208 类 / 2200 条 / 0 失败 / 0 错误 / 39 skipped（`--rerun-tasks` 全量）。
+
+# 0.1.84 选区与拖动预览，SelectionFeatureTest 新增 4 条，208 类 / 2204 条。
+# 覆盖一个图标宽度处反复滑入与滑回、撤销范围后恢复旧选择与锚点、过期撤销、
+# 一到五层及超出五项时的旋转卡片四角和角标边界。
+
+# 0.1.85 普通目录删除、路径编辑收键盘、任务面板和操作详情。210 类 / 2212 条。
+# 新增 ConfirmedDirectoryDeletionTest（6 条，非空、隐藏、链接、根目录、挂载与权限）
+# 和 OperationPanelTest（2 条，运行、完成、失败及取消状态）。
+
+# 0.1.86 属性同款 Glass 底部详情、飞入堆叠、同栏第二指点按追加和底栏双向过渡。
+# DragAdditionTest 新增 6 条，覆盖误触排除、跨栏隔离、落点、取消、预览上限、屏外项和飞行动画起止点。
+# 更新操作详情容器及底栏测试，211 类 / 2218 条。
+
+# 0.1.87 右滑限位、选区轮廓动画、拖放回位、可下拉的操作详情。211 类 / 2224 条。
+# SelectionFeatureTest +4（限位、扩选、合并拆分、五行选区全部组合），DragAdditionTest +2（回位状态与投放隔离）。
+
+# 0.1.88 目录返回定位、选中数动效、加密包和压缩任务。212 类 / 2234 条。
+# CompressionTest +10，覆盖 12 种输出、加密和目录加密、密码会话、文件替换、校验删除及位置恢复。
+
+# 0.1.89 目录自动刷新、压缩包元数据、文件名加密与操作面板。213 类 / 2240 条。
+# Archive089Test +4，BrowserContentRetentionTest +2。
+
+# 0.1.90 音频预览、按格式选择压缩等级、同步删除。215 类 / 2248 条。
+# AudioTagsTest +4、PackingLevelsTest +3、TransferDetailPanelTest +1。
+
+# 0.1.91 操作通知、APK 解析与图标导出、压缩和音频面板。216 类 / 2252 条。
+# ApkPreviewTest +4，覆盖同名冲突、写入失败保护、文件名清理及签名和加固标注。
+
+# 0.1.92 APK 信息页、权限和工具。216 类 / 2257 条。
+# ApkPreviewTest +5，覆盖资源文本导出、重复数据核对、同名安全写入、DEX 统计及 PNG 无损重压。
