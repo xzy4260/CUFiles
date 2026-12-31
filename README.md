@@ -18,7 +18,7 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 
 ## 上手
 
-在[最新发行版](https://github.com/xzy4260/CUFiles/releases/latest)的 Assets 中下载以 `.apk` 结尾的安装包。已有官方版本的用户可直接覆盖安装。需要核对下载文件时，可对照同目录的 `.sha256` 文件。
+在[最新发行版](https://github.com/xzy4260/CUFiles/releases/latest)的 Assets 中下载 `CUFiles-版本号.apk`。这是通用安装包，同时支持 `arm64-v8a`、`armeabi-v7a`、`x86` 和 `x86_64`，无需按设备选择。已有官方版本的用户可直接覆盖安装。需要核对下载文件时，可使用同目录的 `CUFiles-版本号.apk.sha256`。
 
 1. 在一栏打开源目录，在另一栏打开目标目录。
 2. 长按文件，点“复制到右栏”或“移动到左栏”。也可以把文件拖到另一栏。
@@ -63,7 +63,7 @@ python3 tools/build-font.py third_party/font/freetype-2.15.0.tar.xz third_party/
 
 [Android 工作流](.github/workflows/android.yml) 在推送到 `main`、推送 `v` 开头的标签或手动触发时运行。测试和构建成功后，[Release 工作流](.github/workflows/release.yml) 从该次运行下载未签名 APK，核验产物摘要与提交，在 GitHub 的独立发布环境中签名并上传安装包和 SHA-256 校验文件。
 
-在 **设置 → 关于** 点击版本号上方的构建代号，可打开这个 APK 对应的提交。发行版标签 `build-N` 中的 `N` 与 Android 工作流的运行序号一致。同一构建重跑时，标签追加尝试次数，例如 `build-12.2`，方便区分不同的安装包。
+发行版标题只显示应用版本号。点击发行说明中的 GitHub Actions 链接可查看对应的运行记录，也可以在 **设置 → 关于** 点击版本号上方的构建代号，打开这个 APK 对应的提交。
 
 本地包标记为“本地构建”。从 GitHub 克隆时，仓库链接会跟随 `origin`。从源码压缩包构建时，链接默认指向 [xzy4260/CUFiles](https://github.com/xzy4260/CUFiles)。如需指定其他仓库，可添加 Gradle 参数 `-Pcufiles.repository=OWNER/REPOSITORY`。
 

@@ -106,8 +106,8 @@ android {
         // `ui/AgreementText.kt` 的 `AgreementText.VERSION = "1.0"` 是**协议文本版本**，
         // 与 App 版本完全无关（`data/OnboardingStore` 用它判断"用户同意过的那一版协议
         // 是不是当前这一版"）。改它会强制全体用户重新走一遍协议页 —— 绝对不动。
-        versionCode = 110
-        versionName = "0.1.110"
+        versionCode = 111
+        versionName = "0.1.111"
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "ACTION_NUMBER", "\"$actionNumber\"")
         buildConfigField("String", "ACTION_SHA", "\"$actionSha\"")

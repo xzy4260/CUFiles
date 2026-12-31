@@ -29,14 +29,24 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           ./gradlew --no-daemon --no-parallel :app:testDebugUnitTest :app:assembleRelease
       - name: Verify build metadata
+        id: package
         run: |
+          set -euo pipefail
           file=app/build/generated/source/buildConfig/release/com/cufiles/BuildConfig.java
           grep -F "ACTION_NUMBER = \"$GITHUB_RUN_NUMBER\";" "$file"
           grep -F "ACTION_SHA = \"$GITHUB_SHA\";" "$file"
           grep -F "SOURCE_REPOSITORY = \"$GITHUB_REPOSITORY\";" "$file"
-          sha256sum app/build/outputs/apk/release/*-unsigned.apk
+          version=$(sed -nE 's/.* VERSION_NAME = "([0-9]+\.[0-9]+\.[0-9]+)";.*/\1/p' "$file")
+          test -n "$version"
+          name="CUFiles-$version-unsigned"
+          archive=$name
+          if (( GITHUB_RUN_ATTEMPT > 1 )); then archive+="-attempt-$GITHUB_RUN_ATTEMPT"; fi
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/$name.apk"
+          sha256sum "$RUNNER_TEMP/$name.apk"
+          echo "name=$archive" >> "$GITHUB_OUTPUT"
+          echo "path=$RUNNER_TEMP/$name.apk" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: CUFiles-${{ github.run_number }}-${{ github.sha }}-unsigned-attempt-${{ github.run_attempt }}
-          path: app/build/outputs/apk/release/*-unsigned.apk
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.path }}
           if-no-files-found: error
