@@ -8,7 +8,7 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 
 **Android 7.0 及以上** · Kotlin · Jetpack Compose · [Miuix](https://github.com/compose-miuix-ui/miuix) · [AGPL-3.0](LICENSE)
 
-[项目源码](https://github.com/xzy4260/CUFiles) · [构建记录](https://github.com/xzy4260/CUFiles/actions/workflows/android.yml) · [问题反馈](https://github.com/xzy4260/CUFiles/issues)
+[下载最新 APK](https://github.com/xzy4260/CUFiles/releases/latest) · [全部发行版](https://github.com/xzy4260/CUFiles/releases) · [构建记录](https://github.com/xzy4260/CUFiles/actions/workflows/android.yml) · [问题反馈](https://github.com/xzy4260/CUFiles/issues)
 
 <p align="center">
   <img src="docs/images/browser.png" alt="双栏文件管理" width="30%">
@@ -17,6 +17,8 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 </p>
 
 ## 上手
+
+在[最新发行版](https://github.com/xzy4260/CUFiles/releases/latest)的 Assets 中下载以 `.apk` 结尾的安装包。已有官方版本的用户可直接覆盖安装。需要核对下载文件时，可对照同目录的 `.sha256` 文件。
 
 1. 在一栏打开源目录，在另一栏打开目标目录。
 2. 长按文件，点“复制到右栏”或“移动到左栏”。也可以把文件拖到另一栏。
@@ -59,7 +61,9 @@ python3 tools/build-font.py third_party/font/freetype-2.15.0.tar.xz third_party/
 
 ## 构建与源码对应关系
 
-[Android 工作流](.github/workflows/android.yml) 在推送到 `main`、推送 `v` 开头的标签或手动触发时运行。GitHub Actions 构建的应用在 **设置 → 关于** 显示运行序号和提交短 SHA。点击构建代号可打开该次提交，点击“GitHub 仓库”可浏览完整项目。工作流产出未签名 APK，正式分发前需使用发布证书签名。
+[Android 工作流](.github/workflows/android.yml) 在推送到 `main`、推送 `v` 开头的标签或手动触发时运行。测试和构建成功后，[Release 工作流](.github/workflows/release.yml) 从该次运行下载未签名 APK，核验产物摘要与提交，在 GitHub 的独立发布环境中签名并上传安装包和 SHA-256 校验文件。
+
+在 **设置 → 关于** 点击版本号上方的构建代号，可打开这个 APK 对应的提交。发行版标签 `build-N` 中的 `N` 与 Android 工作流的运行序号一致。同一构建重跑时，标签追加尝试次数，例如 `build-12.2`，方便区分不同的安装包。
 
 本地包标记为“本地构建”。从 GitHub 克隆时，仓库链接会跟随 `origin`。从源码压缩包构建时，链接默认指向 [xzy4260/CUFiles](https://github.com/xzy4260/CUFiles)。如需指定其他仓库，可添加 Gradle 参数 `-Pcufiles.repository=OWNER/REPOSITORY`。
 

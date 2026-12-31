@@ -106,8 +106,8 @@ android {
         // `ui/AgreementText.kt` 的 `AgreementText.VERSION = "1.0"` 是**协议文本版本**，
         // 与 App 版本完全无关（`data/OnboardingStore` 用它判断"用户同意过的那一版协议
         // 是不是当前这一版"）。改它会强制全体用户重新走一遍协议页 —— 绝对不动。
-        versionCode = 109
-        versionName = "0.1.109"
+        versionCode = 110
+        versionName = "0.1.110"
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "ACTION_NUMBER", "\"$actionNumber\"")
         buildConfigField("String", "ACTION_SHA", "\"$actionSha\"")
@@ -128,7 +128,7 @@ android {
             //   `-dontobfuscate` 保证反射库类名不变）；
             // - 签名复用 debug keystore：与已安装的旧版本证书一致，可直接覆盖升级。
             //   debug 构建仍保留给单测 / 调试，不受影响。
-            // CI 导出未签名包，发布时在本机使用原证书签名。
+            // CI 只编译未签名包，独立的 Release 工作流使用发布环境中的原证书签名。
             if (!onActions) signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true

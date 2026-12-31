@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: [Android]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      android_run_id:
+        description: 'Successful Android run ID to publish from this repository'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event.workflow_run.id || inputs.android_run_id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: android-release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # Only use the release tooling on main. Never check out or execute code from the source run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/release
+            app/libs
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify source run and download its APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN_ID: ${{ github.event.workflow_run.id || inputs.android_run_id }}
+          EXPECTED_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 .github/release/prepare.py
+      - name: Sign verified Actions artifact
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          lib=app/libs/apksig-9.5.3.jar
+          echo "7ae2e5980c77d853e3513074ee7c822bbdcdcde1668889d17faa7fe8bc8aa821  $lib" | sha256sum -c -
+          java -cp "$lib" .github/release/SignApk.java "$RUNNER_TEMP/unsigned.apk" "$RUNNER_TEMP/$APK_NAME"
+      - name: Verify signature, alignment and contents, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/release/publish.sh
