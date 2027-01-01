@@ -104,13 +104,13 @@ internal object FileTypeCatalog {
         "zip", "zipx", "rar", "7z", "tar", "gz", "gzip", "bz2", "bzip2", "xz",
         "zst", "zstd", "lz", "lzma", "lzo", "lz4", "z", "tgz", "tbz", "tbz2",
         "txz", "tzst", "tlz", "cab", "arj", "ace", "arc", "lha", "lzh", "sit",
-        "sitx", "sea", "jar", "war", "ear", "sar", "aar", "apkm", "xpi", "crx",
+        "sitx", "sea", "jar", "war", "ear", "sar", "aar", "xpi", "crx",
         "iso", "img", "vhd", "vhdx", "vmdk", "vdi", "qcow", "qcow2",
         "wim", "esd", "swm", "pak", "nrg", "mds", "ccd",
     )
 
     val packageInstaller: Set<String> = setOf(
-        "apk", "xapk", "apks", "aab", "ipa", "hap", "app", "sis", "sisx",
+        "apk", "xapk", "apks", "apkm", "aab", "ipa", "hap", "app", "sis", "sisx",
         "jad", "cod", "alx", "axf", "bar",
         // 0.1.79：桌面/系统安装包也归入 PACKAGE（包装盒图标），不再混在压缩包。
         "exe", "com", "msi", "msp", "msu", "appx", "msix",
@@ -151,7 +151,7 @@ internal object FileTypeCatalog {
 
     val font: Set<String> = setOf(
         "ttf", "otf", "ttc", "otc", "woff", "woff2", "eot", "fon", "fnt", "pfb",
-        "pfm", "afm", "dfont", "sfnt", "vf", "pfa", "bdf", "pcf", "cff", "cid", "t1", "t42", "pfr",
+        "afm", "dfont", "sfnt", "vf", "pfa", "bdf", "pcf", "cff", "cid", "t1", "t42", "pfr",
     )
 
     val database: Set<String> = setOf(
@@ -248,7 +248,7 @@ internal object FileTypeCatalog {
 }
 
 /** Android 安装包扩展名（0.1.79：使用 Android 机器人专属图标，一眼可辨）。 */
-internal val AndroidPackageExtensions: Set<String> = setOf("apk", "xapk", "apks", "aab")
+internal val AndroidPackageExtensions: Set<String> = setOf("apk", "aab") + com.cufiles.data.splitApkExtensions
 
 /**
  * 0.1.79：部分类型改用专属矢量资源（比通用符号更直观）。

@@ -8,6 +8,48 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EditorInteractionTest {
+    @Test fun `markdown renders current unsaved text and leaves undo and selection intact`() {
+        val buffer = EditorBuffer("notes", TextFieldValue("# Saved", TextRange(2, 7)))
+        val page = EditorPageState(buffer)
+        page.insert("Draft")
+        page.previewing = true
+        val html = MarkdownPreview.render(buffer.text)
+        assertTrue(html.contains("<h1>Draft</h1>"))
+        assertFalse(html.contains("Saved"))
+        assertTrue(buffer.dirty)
+        page.previewing = false
+        page.undo()
+        assertEquals("# Saved", buffer.text)
+        assertEquals(TextRange(2, 7), buffer.selection)
+        assertFalse(buffer.dirty)
+    }
+
+    @Test fun `markdown tables fenced code and tasks render while raw scripts stay inert`() {
+        val html = MarkdownPreview.render("a | b\n---|---\n1 | 2\n\n- [x] done\n\n```html\n<i>ok</i>\n```\n\n<script>bad()</script>")
+        assertTrue(html.contains("<table>"))
+        assertTrue(html.contains("checkbox"))
+        assertTrue(html.contains("&lt;i&gt;ok&lt;/i&gt;"))
+        assertFalse(html.contains("<script>"))
+        assertEquals(PreviewFormat.MARKDOWN, previewFormat("MD"))
+        assertEquals(PreviewFormat.HTML, previewFormat("HtMl"))
+        assertNull(previewFormat("txt"))
+    }
+
+    @Test fun `preview resources stay inside the document folder and never resolve the original document`() {
+        val folder = java.nio.file.Files.createTempDirectory("preview").toFile()
+        try {
+            val root = folder.resolve("pages").apply { mkdir() }
+            val css = root.resolve("layout.css").apply { writeText("body{}") }
+            val other = folder.resolve("other.jpg").apply { writeBytes(byteArrayOf()) }
+            root.resolve("original.html").writeText("on disk")
+            assertEquals(css.canonicalFile, previewAsset(root, "layout.css"))
+            assertNull(previewAsset(root, "../other.jpg"))
+            assertNull(previewAsset(root, "original.html"))
+            java.nio.file.Files.createSymbolicLink(root.resolve("outside.jpg").toPath(), other.toPath())
+            assertNull(previewAsset(root, "outside.jpg"))
+        } finally { folder.deleteRecursively() }
+    }
+
     @Test fun `only explicit navigation reveals an offscreen line after the preview window moves`() {
         val viewport = 940
         val scroll = 23_200

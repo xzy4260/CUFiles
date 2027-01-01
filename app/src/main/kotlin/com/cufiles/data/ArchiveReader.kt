@@ -50,13 +50,13 @@ enum class ArchiveFormat(val label: String) {
 /** 压缩格式识别（0.1.81，纯字符串）。 */
 object ArchiveFormats {
 
-    private val zipExtensions = setOf("zip", "zipx", "jar", "war", "ear", "sar", "aar")
+    private val zipExtensions = setOf("zip", "zipx", "jar", "war", "ear", "sar", "aar") + splitApkExtensions
 
     /** 当前明确不支持读取、但属于「压缩包」的常见扩展名（点击时给出明确原因）。 */
     private val unsupportedExtensions = setOf(
         "cab", "img", "vhd", "vhdx", "vmdk", "vdi", "qcow", "qcow2",
         "wim", "esd", "swm", "arj", "ace", "arc", "lha", "lzh", "sit", "sitx", "sea",
-        "zst", "zstd", "lz4", "lz", "lzo", "z", "xpi", "crx", "apkm", "lzma",
+        "zst", "zstd", "lz4", "lz", "lzo", "z", "xpi", "crx", "lzma",
     )
 
     /** 根据文件名（含多段后缀）判断是否可读，并给出格式；不支持返回 `null`。 */

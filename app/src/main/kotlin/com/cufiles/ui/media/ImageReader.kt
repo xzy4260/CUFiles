@@ -86,6 +86,26 @@ private fun orient(bitmap: Bitmap, tags: ExifInterface?): Bitmap {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, true)
 }
 
+/** Decode one small frame for a file row. Never start an animation or allocate a viewer-sized bitmap. */
+internal fun imageThumbnail(file: File, extension: String, size: Int): Bitmap? {
+    val budget = size * size * 4
+    if (extension == "svg" || extension == "svgz") return readSvg(file, budget, mutableMapOf())
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, bounds.outHeight, budget) }
+        val frame = BitmapFactory.decodeFile(file.path, opts) ?: return null
+        val exif = if (bounds.outMimeType in setOf("image/jpeg", "image/heif", "image/webp", "image/png"))
+            runCatching { ExifInterface(file) }.getOrNull() else null
+        return orient(frame, exif)
+    }
+    val codec = extraDecoder(extension, file.inputStream().use { it.prefix(16) }) ?: return null
+    if (file.length() > 16L * 1024 * 1024) return null
+    return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use {
+        StillDecoder.decode(it.fd, codec, budget, IntArray(2))
+    }
+}
+
 internal fun readPhoto(source: PreparedMedia, resources: Resources): Photo {
     val file = requireNotNull(source.file)
     val ext = source.document.extension

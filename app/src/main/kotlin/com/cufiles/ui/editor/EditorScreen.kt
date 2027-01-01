@@ -21,6 +21,11 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -57,6 +62,10 @@ internal fun EditorScreen(
 ) {
     val colors = MiuixTheme.colorScheme
     val ime = rememberEditorIme()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val format = remember(entry.name) { previewFormat(entry.extension) }
+    val previewing = page?.previewing == true && format != null
     val searching = page?.find?.expanded == true
     val useBlur = Build.VERSION.SDK_INT >= 31 && !com.cufiles.data.AppSettings.lightRendering
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
@@ -79,61 +88,93 @@ internal fun EditorScreen(
                 if (inSearch && page != null) FindReplacePanel(page, onCloseSearch)
                 else {
                     DocumentToolbar(page, state.phase == EditorPhase.EDITABLE, state.save is SaveState.Saving,
-                        canSave, onBack, onSave)
+                        canSave, onBack, onSave, format, state.phase != EditorPhase.NEEDS_CHARSET) {
+                        keyboard?.hide()
+                        focus.clearFocus(force = true)
+                        page?.previewing = !previewing
+                    }
+                }
+            }
+        }
+        // Keep the text field, selection and scroll states mounted under the reveal.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().then(if (previewing) Modifier.clearAndSetSemantics {} else Modifier)) {
+                if (!searching) {
                     if (page != null && state.format != null) DocumentSummary(entry, page.buffer, state.format, onInfo)
                     else Spacer(Modifier.height(34.dp))
                 }
+                EditorWorkspace(page, state, ime, searching, onInfo, body)
             }
-        }
-        DocumentNotice(state, onInfo) { page?.conflictPrompt = true }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(Dimens.paneCardInset)
-            .layout { measurable, constraints ->
-                // 中间帧只调整卡片的可见范围。输入框、行号和选区继续使用同一份测量结果。
-                val full = constraints.maxHeight
-                val childHeight = (full - ime.reserved).coerceAtLeast(0)
-                val child = measurable.measure(constraints.copy(minHeight = childHeight, maxHeight = childHeight))
-                layout(child.width, full) { child.place(0, 0) }
-            }
-            .graphicsLayer {
-                clip = true
-                shape = EditorClip(ime.covered)
-            }.background(colors.surfaceContainer), contentAlignment = Alignment.Center) {
-            when {
-                page != null -> body(ime)
-                state.phase == EditorPhase.FAILED -> Text(state.error ?: "打开失败", color = colors.error, modifier = Modifier.padding(20.dp))
-                else -> {
-                    val show by produceState(false) {
-                        kotlinx.coroutines.delay(Motion.LoadingBarDelay)
-                        value = true
-                    }
-                    if (show) CircularProgressIndicator(size = 24.dp)
+            if (format != null && page != null) {
+                androidx.compose.animation.AnimatedVisibility(visible = previewing,
+                    enter = expandVertically(Motion.standard(Motion.PageEnter), expandFrom = Alignment.Top),
+                    exit = shrinkVertically(Motion.standard(Motion.ContentFade), shrinkTowards = Alignment.Top),
+                    label = "editorPreviewReveal") {
+                    EditorPreview(entry, format, page.buffer.text, state.phase == EditorPhase.PARTIAL_PREVIEW)
                 }
             }
-        }
-        // 打开时预留固定高度，避免符号栏从零展开导致正文在进场期间反复测量。
-        AnimatedVisibility(!searching && state.phase in KeyBarPhases,
-            modifier = Modifier.graphicsLayer { translationY = -ime.bottom.toFloat() },
-            enter = expandVertically(Motion.standard()) + fadeIn(Motion.standard()),
-            exit = shrinkVertically(Motion.standard(Motion.StateChange)) + fadeOut(Motion.standard(Motion.ItemExit))) {
-            ProgrammingKeys(page)
         }
     }
 }
 
 @Composable
-private fun DocumentToolbar(page: EditorPageState?, editable: Boolean, saving: Boolean, canSave: Boolean,
-                            back: () -> Unit, save: () -> Unit) {
+private fun ColumnScope.EditorWorkspace(page: EditorPageState?, state: EditorUiState, ime: EditorIme,
+    searching: Boolean, onInfo: () -> Unit, body: @Composable (EditorIme) -> Unit) {
     val colors = MiuixTheme.colorScheme
+    DocumentNotice(state, onInfo) { page?.conflictPrompt = true }
+    Box(Modifier.weight(1f).fillMaxWidth().padding(Dimens.paneCardInset)
+        .layout { measurable, constraints ->
+            // 中间帧只调整卡片的可见范围。输入框、行号和选区继续使用同一份测量结果。
+            val full = constraints.maxHeight
+            val childHeight = (full - ime.reserved).coerceAtLeast(0)
+            val child = measurable.measure(constraints.copy(minHeight = childHeight, maxHeight = childHeight))
+            layout(child.width, full) { child.place(0, 0) }
+        }
+        .graphicsLayer {
+            clip = true
+            shape = EditorClip(ime.covered)
+        }.background(colors.surfaceContainer), contentAlignment = Alignment.Center) {
+        when {
+            page != null -> body(ime)
+            state.phase == EditorPhase.FAILED -> Text(state.error ?: "打开失败", color = colors.error, modifier = Modifier.padding(20.dp))
+            else -> {
+                val show by produceState(false) {
+                    kotlinx.coroutines.delay(Motion.LoadingBarDelay)
+                    value = true
+                }
+                if (show) CircularProgressIndicator(size = 24.dp)
+            }
+        }
+    }
+    // 打开时预留固定高度，避免符号栏从零展开导致正文在进场期间反复测量。
+    AnimatedVisibility(!searching && state.phase in KeyBarPhases,
+        modifier = Modifier.graphicsLayer { translationY = -ime.bottom.toFloat() },
+        enter = expandVertically(Motion.standard()) + fadeIn(Motion.standard()),
+        exit = shrinkVertically(Motion.standard(Motion.StateChange)) + fadeOut(Motion.standard(Motion.ItemExit))) {
+        ProgrammingKeys(page)
+    }
+}
+
+@Composable
+private fun DocumentToolbar(page: EditorPageState?, editable: Boolean, saving: Boolean, canSave: Boolean,
+                            back: () -> Unit, save: () -> Unit, format: PreviewFormat?, ready: Boolean, togglePreview: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val narrow = format != null && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 394.dp }
     Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight).padding(horizontal = Dimens.paneCardInset),
         verticalAlignment = Alignment.CenterVertically) {
-        EditorAction(CuSymbols.back, "返回", onClick = back)
+        EditorAction(CuSymbols.back, "返回", compact = narrow, onClick = back)
         Text("文本编辑器", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold,
             color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 4.dp))
-        EditorAction(CuSymbols.undo, "上一步", editable && page?.canUndo == true) { page?.undo() }
-        EditorAction(CuSymbols.redo, "下一步", editable && page?.canRedo == true) { page?.redo() }
+        if (format != null) {
+            val active = page?.previewing == true
+            EditorAction(CuSymbols.eye, if (active) "退出预览" else "预览", page != null && ready,
+                compact = narrow, accented = active, active = active, onClick = togglePreview)
+        }
+        EditorAction(CuSymbols.undo, "上一步", editable && page?.canUndo == true, compact = narrow) { page?.undo() }
+        EditorAction(CuSymbols.redo, "下一步", editable && page?.canRedo == true, compact = narrow) { page?.redo() }
         if (saving) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(size = 19.dp) }
-        else EditorAction(CuSymbols.save, "保存", canSave, accented = true, onClick = save)
+        else EditorAction(CuSymbols.save, "保存", canSave, compact = narrow, accented = true, onClick = save)
         // AnimatedContent keeps the outgoing toolbar alive. Remove its popup and
         // anchor together as soon as search takes the slot, keeping row width stable.
         if (page?.find?.expanded == true) {
@@ -143,30 +184,33 @@ private fun DocumentToolbar(page: EditorPageState?, editable: Boolean, saving: B
                 add(DropdownItem(text = "搜索", onClick = { page.search(false) }))
                 add(DropdownItem(text = "自动换行", selected = page.wrap, onClick = page::toggleWrap))
                 if (editable) add(DropdownItem(text = "查找和替换", onClick = { page.search(true) }))
-                add(DropdownItem(text = "跳转到行", onClick = { page.gotoPrompt = true }))
-            })
+                add(DropdownItem(text = "跳转到行", onClick = { page.previewing = false; page.gotoPrompt = true }))
+            }, compact = narrow, description = "更多操作")
         }
     }
 }
 
 @Composable
 internal fun EditorAction(symbol: VariableSymbol, description: String, enabled: Boolean = true,
-                          rotation: Float = 0f, compact: Boolean = false, accented: Boolean = false, onClick: () -> Unit) {
+                          rotation: Float = 0f, compact: Boolean = false, accented: Boolean = false,
+                          active: Boolean? = null, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val alphaValue by animateFloatAsState(if (enabled) 1f else .4f, Motion.standard(Motion.ItemExit), label = "actionAvailability")
     val side = if (compact) 36.dp else 44.dp
     val tint by animateColorAsState(if (accented && enabled) colors.primary else colors.onSurface,
         Motion.standard(Motion.StateChange), label = "actionColor")
-    IconButton(onClick = onClick, modifier = Modifier.size(side), minWidth = side, minHeight = side, enabled = enabled) {
+    val selection = if (active == null) Modifier else Modifier.semantics { selected = active }
+    IconButton(onClick = onClick, modifier = Modifier.size(side).then(selection), minWidth = side, minHeight = side, enabled = enabled) {
+        if (active == true) Box(Modifier.size(side - 6.dp).background(colors.primaryContainer, RoundedCornerShape(12.dp)))
         CuIcon(symbol, description, modifier = Modifier.graphicsLayer { alpha = alphaValue }, rotation = rotation,
             tint = tint, size = if (compact) 17.dp else Dimens.bottomBarIconSize)
     }
 }
 
 @Composable
-internal fun EditorMore(items: List<DropdownItem>, compact: Boolean = false) {
+internal fun EditorMore(items: List<DropdownItem>, compact: Boolean = false, description: String = if (compact) "搜索选项" else "更多操作") {
     CuGlassTopBarMenu(entries = listOf(DropdownEntry(items = items)), modifier = Modifier.size(if (compact) 36.dp else 44.dp)) {
-        CuIcon(CuSymbols.more, if (compact) "搜索选项" else "更多操作", size = if (compact) 19.dp else Dimens.topBarIconSize)
+        CuIcon(CuSymbols.more, description, size = if (compact) 19.dp else Dimens.topBarIconSize)
     }
 }
 

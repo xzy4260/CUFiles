@@ -1222,7 +1222,8 @@ fun BrowserScreen(
                                     entry, state.pane(slot).entries, video = tool == BuiltIn.VIDEO))
                                 BuiltIn.APK -> apkEntry = entry
                                 BuiltIn.FONT -> openFont(entry)
-                                BuiltIn.BROWSE, BuiltIn.ARCHIVE -> state.openEntry(slot, entry)
+                                BuiltIn.BROWSE -> state.openEntry(slot, entry)
+                                BuiltIn.ARCHIVE -> state.openEntry(slot, entry, asArchive = true)
                                 BuiltIn.OTHER_PANE -> state.openEntry(slot.opposite, entry)
                                 null -> Unit
                             }

@@ -32,6 +32,7 @@ internal class EditorPageState(val buffer: EditorBuffer, private val prefs: Shar
     var gotoPrompt by mutableStateOf(false)
     var savePrompt by mutableStateOf(false)
     var infoOpen by mutableStateOf(false)
+    var previewing by mutableStateOf(false)
     var infoMounted by mutableStateOf(false)
     var saveMounted by mutableStateOf(false)
     var conflictMounted by mutableStateOf(false)
@@ -46,7 +47,7 @@ internal class EditorPageState(val buffer: EditorBuffer, private val prefs: Shar
     private var storedChars = 0
 
     fun toggleWrap() { wrap = !wrap; prefs?.edit()?.putBoolean("wrap", wrap)?.apply() }
-    fun search(replace: Boolean) { find.replacing = replace; find.expanded = true }
+    fun search(replace: Boolean) { previewing = false; find.replacing = replace; find.expanded = true }
     fun pushHistory(previous: TextFieldValue) {
         if (undo.lastOrNull()?.text == previous.text) return
         undo.addLast(previous.copy(composition = null))
@@ -162,6 +163,7 @@ fun EditorDestination(
         if (p.conflictPrompt) { p.conflictPrompt = false; return }
         if (p.leavePrompt != null) { p.leavePrompt = null; return }
         if (p.find.expanded) { closeSearch(); return }
+        if (p.previewing) { focus.clearFocus(); p.previewing = false; return }
         // Android 已经先处理了输入法的返回事件。焦点可能仍在编辑区，不再消耗一次返回。
         if (state.save is SaveState.Saving) { p.leaveAfterSave = true; return }
         focus.clearFocus()
@@ -187,7 +189,7 @@ fun EditorDestination(
                     onInfo = { focus.clearFocus(); page?.infoOpen = true }, onCloseSearch = { closeSearch() }) { ime ->
                     if (buffer != null && page != null) {
                         val language = remember(ref.displayName) { SyntaxLanguage.fromFileName(ref.displayName) }
-                        EditableBody(buffer, state.phase != EditorPhase.EDITABLE, page.wrap, language, page.requester, page.find,
+                        EditableBody(buffer, page.previewing || state.phase != EditorPhase.EDITABLE, page.wrap, language, page.requester, page.find,
                             interaction = page.inputInteraction, ime = ime, onBeforeTextChange = page::pushHistory)
                     }
                 }

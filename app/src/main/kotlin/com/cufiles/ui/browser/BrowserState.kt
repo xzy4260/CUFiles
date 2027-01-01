@@ -1348,7 +1348,9 @@ class BrowserState(
      * 进目录属于「新的一层从头开始」，因此**取消面包屑钉住**：面包屑回到
      * 「就是实际位置」的形态（用户第 ⑤ 条：点列表项进目录不该保留旧的完整路径）。
      */
-    fun openEntry(slot: Slot, entry: FileEntry) {
+    fun openEntry(slot: Slot, entry: FileEntry) = openEntry(slot, entry, asArchive = false)
+
+    fun openEntry(slot: Slot, entry: FileEntry, asArchive: Boolean) {
         activate(slot)
         if (entry.linkBroken) {
             onMessage("无法打开「${entry.name}」，链接目标已不存在")
@@ -1366,7 +1368,7 @@ class BrowserState(
                 else archivePrompt.beforeCopy(entry.path) { onPreviewFont.invoke(entry) }
                 return
             }
-            if (onPreviewApk != null && entry.extension.equals("apk", true)) {
+            if (!asArchive && onPreviewApk != null && com.cufiles.data.isApkFile(entry.extension)) {
                 if (entry.remote) onPreviewApk.invoke(entry)
                 else archivePrompt.beforeCopy(entry.path) { onPreviewApk.invoke(entry) }
                 return

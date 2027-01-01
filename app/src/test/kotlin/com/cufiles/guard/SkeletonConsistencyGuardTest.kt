@@ -744,6 +744,7 @@ class SkeletonConsistencyGuardTest {
         "browser/ArchivePanels.kt",
         // 文件浏览器上的单文件音频预览面板，复用 GlassBottomSheet、Slider 和 Switch。
         "browser/AudioPreview.kt",
+        "browser/FileThumbnails.kt",
         // APK 信息底部面板及其图标操作浮层。
         "browser/ApkPreview.kt",
         // 同一 APK 信息面板的工具与权限子页面，复用 Miuix Card、Button 和输入框。
@@ -891,6 +892,7 @@ class SkeletonConsistencyGuardTest {
         // `EditorTextMath.kt` **不含 Composable**（行列/查找/替换/离开决策的纯函数），
         //   登记它只为让"ui 文件全部登记"的清单完整。
         "editor/EditorScreen.kt", "editor/EditableBody.kt", "editor/EditorDestination.kt", "editor/EditorCaret.kt",
+        "editor/EditorPreview.kt",
         "editor/LongDocumentBody.kt", "editor/EditorIme.kt",
         // 0.1.27 t19：文件打开（统一路由 + 外部应用打开 + 受限暂存）
         "open/OpenWithOtherApp.kt", "open/RemoteStagingCache.kt",

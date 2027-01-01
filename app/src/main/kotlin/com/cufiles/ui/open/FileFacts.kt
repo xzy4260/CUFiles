@@ -67,8 +67,8 @@ internal data class FileFormat(val kind: FileKind, val mime: String, val extensi
         FileKind.DIRECTORY -> "文件夹"
         FileKind.UNKNOWN -> "未知格式"
     }
-    val apk get() = extension == "apk"
-    val archive get() = kind == FileKind.ARCHIVE && ArchiveFormats.isSupportedName("file.$extension")
+    val apk get() = com.cufiles.data.isApkFile(extension)
+    val archive get() = (kind == FileKind.ARCHIVE || extension in com.cufiles.data.splitApkExtensions) && ArchiveFormats.isSupportedName("file.$extension")
 }
 
 private val formats = mapOf(
@@ -133,8 +133,9 @@ internal fun identifyFile(name: String, provider: String?, intent: String?, head
         magic.startsWith("ustar", 257) -> "application/x-tar"
         magic.startsWith("\u001f\u008b") -> if (ext == "svgz" || declared == "image/svg+xml") "image/svg+xml" else "application/gzip"
         magic.startsWith("PK\u0003\u0004") || magic.startsWith("PK\u0005\u0006") -> when {
+            ext in com.cufiles.data.splitApkExtensions -> fallback
             ext == "apk" || declared == "application/vnd.android.package-archive" -> "application/vnd.android.package-archive"
-            ext in setOf("docx", "pptx", "xlsx", "docm", "pptm", "xlsm", "epub", "odt", "odp", "ods", "jar", "aar", "apks", "xapk", "cbz") -> fallback
+            ext in setOf("docx", "pptx", "xlsx", "docm", "pptm", "xlsm", "epub", "odt", "odp", "ods", "jar", "aar", "cbz") -> fallback
             else -> "application/zip"
         }
         else -> null
@@ -353,11 +354,17 @@ internal suspend fun inspectFile(context: Context, source: IncomingFile, info: I
                 direct = if (kind == FileKind.VIDEO) BuiltIn.VIDEO else media.direct
             }
             info.format.apk -> {
-                val apk = ApkInspector.inspect(context, source.materialize(info, "apk"))
+                val apk = com.cufiles.data.withApkFiles(source.materialize(info, ext), ext, context.cacheDir) {
+                    ApkInspector.inspect(context, it)
+                }
                 direct = BuiltIn.APK
                 preview = apk.icon
                 fields["应用名称"] = apk.label
                 fields["包名"] = apk.packageName
+                apk.split?.let {
+                    fields["分包格式"] = "${it.type} · ${it.names.size + 1} 个 APK"
+                    fields["主包"] = it.baseName
+                }
                 fields["版本"] = "${apk.version} (${apk.versionCode})"
                 fields["最低 / 目标 SDK"] = "${apk.minSdk} / ${apk.targetSdk}"
                 fields["声明权限"] = "${apk.permissions.size} 项"
@@ -421,6 +428,6 @@ internal suspend fun inspectFile(context: Context, source: IncomingFile, info: I
     } catch (e: CancellationException) { throw e } catch (e: Exception) {
         return FileFacts(fields, preview, if (e is FileProblem) e.message else "无法完整解析${info.format.label}，文件可能已损坏、加密或格式不符")
     }
-    if (info.matchesArchive()) direct = BuiltIn.ARCHIVE
+    if (direct == null && info.matchesArchive()) direct = BuiltIn.ARCHIVE
     return FileFacts(fields, preview, if (fields.isEmpty()) "未读取到更多格式信息" else null, direct)
 }

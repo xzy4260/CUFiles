@@ -52,8 +52,8 @@ android {
         minSdk = 24 // Miuix UI / Glass 0.9.5-rc07 支持 Android 7.0，模糊效果单独按能力启用。
         targetSdk = 37
         // 0.2.x 从 1 重新计数，versionCode 接续 0.1.111，每次迭代两者各加 1。
-        versionCode = 116
-        versionName = "0.2.5"
+        versionCode = 117
+        versionName = "0.2.6"
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "SOURCE_SHA", "\"$sourceSha\"")
         buildConfigField("String", "ACTION_NUMBER", "\"$actionNumber\"")
@@ -217,6 +217,7 @@ dependencies {
     // Zip4j (Apache 2.0), vendored for the offline build. See app/libs/README.md.
     implementation(files("libs/zip4j-2.12.0.jar"))
     implementation(files("libs/apksig-9.5.3.jar"))
+    implementation(fileTree("libs/markdown") { include("*.jar") })
     // Offline Media3, ExifInterface, AndroidSVG and Guava. See libs/viewer/SHA256SUMS.
     implementation(fileTree("libs/viewer") { include("*.aar", "*.jar") })
     // 0.1.81：RAR 只读浏览（RAR4/RAR5/7）；slf4j 复用既有 slf4j-api。

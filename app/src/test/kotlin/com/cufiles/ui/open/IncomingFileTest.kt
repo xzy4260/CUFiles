@@ -135,6 +135,18 @@ class IncomingFileTest {
         assertEquals(FileKind.EBOOK, identify("book.epub", bytes).kind)
     }
 
+    @Test fun `split APK containers keep both information and archive routes even when a provider says ZIP`() {
+        for (ext in listOf("APKS", "xapk", "ApKm")) {
+            val item = incoming("sample.$ext", "PK\u0003\u0004", "application/zip")
+            assertEquals(FileKind.PACKAGE, item.format.kind)
+            assertTrue(item.format.apk)
+            assertTrue(item.matchesArchive())
+            assertEquals(listOf(BuiltIn.APK, BuiltIn.ARCHIVE), builtIns(item.entry, item.format).take(2))
+            assertEquals(BuiltIn.APK, builtIns(item.entry).first())
+        }
+        assertFalse(identify("bundle.aab", "PK\u0003\u0004").apk)
+    }
+
     @Test fun `generic content is not assigned a made up known type`() {
         val unknown = identify("x.unknown", "\u0000\u0001\u0080\u00fe", "application/octet-stream")
         assertEquals(FileKind.UNKNOWN, unknown.kind)

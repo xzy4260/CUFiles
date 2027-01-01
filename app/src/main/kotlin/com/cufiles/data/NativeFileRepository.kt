@@ -1013,6 +1013,7 @@ object MimeTypes {
         "wim" to "application/x-ms-wim", "deb" to "application/x-debian-package", "rpm" to "application/x-rpm",
         "pkg" to "application/x-newton-compatible-pkg", "msi" to "application/x-msi", "appx" to "application/vnd.ms-appx",
         "msix" to "application/msix", "xapk" to "application/xapk-package-archive", "apks" to "application/vnd.android.package-archive",
+        "apkm" to "application/vnd.android.package-archive",
         "aab" to "application/x-authorware-bin", "ipa" to "application/octet-stream", "yaml" to "application/yaml",
         "yml" to "application/yaml", "toml" to "application/toml", "ini" to "text/plain",
         "conf" to "text/plain", "cfg" to "text/plain", "properties" to "text/plain",

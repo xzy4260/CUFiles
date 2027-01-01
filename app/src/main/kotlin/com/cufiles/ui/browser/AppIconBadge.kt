@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -26,6 +27,7 @@ import com.cufiles.data.FileEntry
 import com.cufiles.ui.Dimens
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
+import com.cufiles.ui.components.FileKind
 import com.cufiles.ui.components.fileTypeIconRes
 import com.cufiles.ui.components.fileTypeSymbol
 import com.cufiles.ui.components.fileTypeTint
@@ -47,7 +49,7 @@ import kotlin.math.roundToInt
 internal val ListItemAppIconSize: Dp = 24.dp
 
 /**
- * 列表行左侧的**条目图标**：应用数据目录显示应用自己的图标，其余照旧按类型着色。
+ * 列表左侧优先显示应用图标或文件预览，加载期间与无法解码时显示类型图标。
  *
  * ## 什么时候走「应用图标」这条路
  *
@@ -80,9 +82,9 @@ internal fun FileEntryIcon(
     size: Dp = Dimens.listItemIconSize,
 ) {
     val appPackage = entry.appPackage
-    // 绝大多数条目没有包名：直接画类型图标，连 remember / LaunchedEffect 都不建。
     if (appPackage == null) {
-        FileTypeGlyph(entry = entry, size = size)
+        val kind = if (size == Dimens.listItemIconSize) thumbnailKind(entry) else null
+        if (kind == null) FileTypeGlyph(entry, size) else FilePreviewIcon(entry, size, kind)
         return
     }
 
@@ -120,6 +122,29 @@ internal fun FileEntryIcon(
                     modifier = Modifier.size(appIconSize).squircleClip(appIconSize / 4),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FilePreviewIcon(entry: FileEntry, size: Dp, kind: FileKind) {
+    val context = LocalContext.current.applicationContext
+    val side = Dimens.listItemIconBoxSize
+    val pixels = with(LocalDensity.current) { side.roundToPx().coerceIn(24, 192) }
+    val key = remember(entry, pixels) { ThumbnailKey(entry.id, entry.path, entry.lastModified, entry.size, kind, pixels) }
+    var frame by remember(key) { mutableStateOf(FileThumbnails.cached(key)) }
+    LaunchedEffect(key) {
+        if (frame == null) {
+            kotlinx.coroutines.delay(if (entry.remote) 450 else 80)
+            frame = FileThumbnails.load(context, entry, key)
+        }
+    }
+    Box(Modifier.size(side), contentAlignment = Alignment.Center) {
+        Crossfade(frame, animationSpec = Motion.stateChange(), label = "fileThumbnail") { bitmap ->
+            if (bitmap == null) FileTypeGlyph(entry, size)
+            else Image(bitmap.asImageBitmap(), contentDescription = null,
+                contentScale = if (kind == FileKind.DOCUMENT) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.size(side).squircleClip(if (kind == FileKind.PACKAGE) 6.dp else 5.dp))
         }
     }
 }

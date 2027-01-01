@@ -111,14 +111,18 @@ private class PreviewSession(val entry: FileEntry) {
 
     suspend fun load(context: android.content.Context) {
         try {
-            info = withContext(Dispatchers.IO) {
+            signature = withContext(Dispatchers.IO) {
                 val folder = File(context.cacheDir, "open_staging").apply { mkdirs() }
                 val snapshot = File.createTempFile("apk-preview-", ".apk", folder)
                 file = snapshot
                 ApkInspector.snapshot(context, entry, snapshot)
-                ApkInspector.inspect(context, snapshot)
+                withApkFiles(snapshot, entry.extension, folder) { files ->
+                    val details = ApkInspector.inspect(context, files)
+                    withContext(Dispatchers.Main.immediate) { info = details }
+                    val result = ApkInspector.signing(context, files.base)
+                    if (files.split == null) result else result.copy(status = "主包 · ${result.status}")
+                }
             }
-            signature = withContext(Dispatchers.IO) { ApkInspector.signing(context, requireNotNull(file)) }
             awaitCancellation()
         } catch (e: CancellationException) {
             throw e
@@ -199,7 +203,7 @@ private fun ApkBody(session: PreviewSession, browser: BrowserState?, message: (S
     var conflict by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(ApkPage.INFO) }
     var radialMenu by remember { mutableStateOf(false) }
-    val tabs = rememberPagerState { ApkSection.entries.size }
+    val tabs = rememberPagerState { if (info?.split == null) ApkSection.PARTS.ordinal else ApkSection.entries.size }
     val sectionScroll = List(ApkSection.entries.size) { rememberScrollState() }
     val menuScroll = rememberScrollState()
     val permissionList = rememberLazyListState()
@@ -228,7 +232,7 @@ private fun ApkBody(session: PreviewSession, browser: BrowserState?, message: (S
         else { installing = false; message("未获得安装授权") }
     }
     fun install() {
-        if (installing) return
+        if (installing || info?.split != null) return
         installing = true
         if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
             try {
@@ -382,7 +386,7 @@ internal fun apkCardColors() = with(MiuixTheme.colorScheme) {
 }
 
 private enum class ApkSection(val label: String) {
-    SUMMARY("基本信息"), DETAILS("详细信息"), CERTIFICATES("签名证书")
+    SUMMARY("基本信息"), DETAILS("详细信息"), CERTIFICATES("签名证书"), PARTS("分包清单")
 }
 
 @Composable
@@ -408,19 +412,34 @@ private fun ColumnScope.ApkOverview(
         }
         CopyApkValue(info.packageName, "复制包名")
     }
-    CuInfoTabs(remember { ApkSection.entries.map { it.label } }, tabs, if (small) 38.dp else 44.dp)
+    CuInfoTabs(remember(info.split) {
+        if (info.split != null) listOf("概览", "详情", "证书", "分包")
+        else ApkSection.entries.take(ApkSection.PARTS.ordinal).map { it.label }
+    }, tabs, if (small) 38.dp else 44.dp)
     // 三页内容都很短，切到中间页时无需临时创建或销毁最远一页。
     val fling = PagerDefaults.flingBehavior(state = tabs, snapAnimationSpec = PagerNavigationSpringSpec)
     HorizontalPager(state = tabs, flingBehavior = fling, userScrollEnabled = false,
         pageNestedScrollConnection = PagerGestureNestedScrollConnection,
         modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = spacing).pagerGestureOverride(tabs, fling)
         .clip(RoundedCornerShape(Dimens.paneCardCornerRadius)),
-        verticalAlignment = Alignment.Top, pageSpacing = Dimens.screenHorizontalPadding, beyondViewportPageCount = ApkSection.entries.lastIndex,
+        verticalAlignment = Alignment.Top, pageSpacing = Dimens.screenHorizontalPadding, beyondViewportPageCount = 2,
         key = { ApkSection.entries[it].name }) { index ->
+        if (ApkSection.entries[index] == ApkSection.PARTS) {
+            val split = info.split ?: return@HorizontalPager
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { InfoCard { ApkRow("主包", split.baseName) } }
+                items(split.names.size) { i -> InfoCard { ApkRow("分包 ${i + 1}", split.names[i]) } }
+                if (split.skipped > 0) item {
+                    Text("另有 ${split.skipped} 个 APK 未计入本组", style = styles.footnote1, color = colors.onSurfaceVariantSummary)
+                }
+            }
+            return@HorizontalPager
+        }
         Column(Modifier.fillMaxSize().overScrollVertical().verticalScroll(sectionScroll[index], overscrollEffect = null), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (ApkSection.entries[index]) {
                 ApkSection.SUMMARY -> {
                     InfoCard {
+                        info.split?.let { ApkRow("分包格式", "${it.type} · ${it.names.size + 1} 个 APK") }
                         ApkRow("版本名称", info.version)
                         ApkRow("版本代码", info.versionCode.toString())
                         ApkRow("目标 SDK", info.targetSdk.toString())
@@ -441,7 +460,9 @@ private fun ColumnScope.ApkOverview(
                     InfoCard {
                         ApkRow("可调试", if (info.debuggable) "是" else "否")
                         ApkRow("DEX 文件", "${info.dexCount} 个")
-                        ApkRow("精确大小", remember(info.bytes) { String.format(java.util.Locale.ROOT, "%,d 字节", info.bytes) })
+                        ApkRow("精确大小", remember(info.bytes) {
+                            java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(info.bytes) + " 字节"
+                        })
                         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.onSurface.copy(alpha = .1f))
                         val abis = info.abis.joinToString("  ·  ").ifBlank { "未包含原生库" }
                         Text("处理器架构", modifier = Modifier.copyOnHold(abis), style = styles.body2, color = colors.onSurface.copy(alpha = .74f))
@@ -449,10 +470,14 @@ private fun ColumnScope.ApkOverview(
                     }
                 }
                 ApkSection.CERTIFICATES -> Certificates(signing)
+                ApkSection.PARTS -> Unit
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (info.split != null) {
+        Text("仅查看分包信息 · 签名核验范围为主包", style = styles.footnote1,
+            color = colors.onSurfaceVariantSummary, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp))
+    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = openTools, modifier = Modifier.weight(1f).onGloballyPositioned {
             buttonPosition(it.positionInWindow() + Offset(it.size.width / 2f, it.size.height / 2f))
         }) {

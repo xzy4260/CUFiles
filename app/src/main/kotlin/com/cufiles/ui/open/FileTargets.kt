@@ -61,7 +61,7 @@ internal fun builtIns(entry: FileEntry, format: FileFormat? = null): List<BuiltI
             if (format.apk) add(BuiltIn.APK)
             if (format.archive) add(BuiltIn.ARCHIVE)
         } else {
-            if (entry.extension.equals("apk", true)) add(BuiltIn.APK)
+            if (com.cufiles.data.isApkFile(entry.extension)) add(BuiltIn.APK)
             if (!entry.remote && !ArchivePaths.isVirtualPath(entry.path) && ArchiveFormats.isSupportedName(entry.name)) add(BuiltIn.ARCHIVE)
         }
         if (format?.kind == com.cufiles.ui.components.FileKind.AUDIO) add(BuiltIn.AUDIO)

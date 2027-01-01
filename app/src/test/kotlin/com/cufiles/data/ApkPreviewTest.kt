@@ -14,6 +14,21 @@ import org.junit.rules.TemporaryFolder
 class ApkPreviewTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    @Test fun `an unreadable split set cannot create paths from member names or retain temporary files`() = runBlocking {
+        val cache = tmp.newFolder("cache")
+        val file = tmp.newFile("broken.apks")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("../bad.apk")); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("base.apk")); zip.write(byteArrayOf(4, 5, 6)); zip.closeEntry()
+        }
+        try {
+            withApkFiles(file, "APKS", cache) { fail("must not accept an APK without a manifest") }
+            fail("expected missing main package")
+        } catch (_: java.io.IOException) { }
+        assertFalse(tmp.root.resolve("bad.apk").exists())
+        assertTrue(cache.listFiles()!!.isEmpty())
+    }
+
     @Test fun `duplicate prompt and coexistence never overwrite existing names`() {
         val folder = tmp.newFolder("Download")
         fun save(policy: IconConflict, value: Int) = IconExport.save(folder, "示例应用", policy) { it.write(value) }

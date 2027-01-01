@@ -30,6 +30,7 @@ internal data class ApkPreviewData(
     val label: String, val packageName: String, val version: String, val versionCode: Long,
     val bytes: Long, val minSdk: Int, val targetSdk: Int, val debuggable: Boolean, val permissions: List<String>,
     val icon: Bitmap?, val abis: List<String>, val protection: String, val dexCount: Int,
+    val split: SplitInfo? = null,
 )
 
 internal data class ApkSignature(
@@ -95,27 +96,50 @@ internal object ApkInspector {
     }
 
     @Suppress("DEPRECATION")
-    fun inspect(context: Context, file: File): ApkPreviewData {
-        val pm = context.packageManager
-        val info = pm.getPackageArchiveInfo(file.path, PackageManager.GET_PERMISSIONS)
+    private fun packageInfo(pm: PackageManager, files: ApkFiles, flags: Int): android.content.pm.PackageInfo {
+        val info = pm.getPackageArchiveInfo(files.base.path, flags)
             ?: throw IOException("无法解析 APK，请检查安装包是否完整")
         val app = info.applicationInfo ?: throw IOException("缺少应用清单")
-        app.sourceDir = file.path
-        app.publicSourceDir = file.path
+        app.sourceDir = files.base.path
+        app.publicSourceDir = files.base.path
+        if (files.parts.isNotEmpty()) {
+            app.splitSourceDirs = files.parts.map { it.path }.toTypedArray()
+            app.splitPublicSourceDirs = app.splitSourceDirs
+        }
+        return info
+    }
+
+    private fun icon(pm: PackageManager, app: ApplicationInfo, resources: android.content.res.Resources?, size: Int? = null): Bitmap? {
+        if (app.icon == 0) return null
+        return runCatching {
+            val density = if (size == null) DisplayMetrics.DENSITY_XXXHIGH else DisplayMetrics.DENSITY_MEDIUM
+            val drawable = resources?.getDrawableForDensity(app.icon, density, null) ?: app.loadIcon(pm)
+            renderIcon(drawable, size)
+        }.getOrNull()
+    }
+
+    fun thumbnail(context: Context, files: ApkFiles, size: Int): Bitmap? {
+        val pm = context.packageManager
+        val app = packageInfo(pm, files, 0).applicationInfo ?: return null
+        return icon(pm, app, runCatching { pm.getResourcesForApplication(app) }.getOrNull(), size)
+    }
+
+    @Suppress("DEPRECATION")
+    fun inspect(context: Context, files: ApkFiles): ApkPreviewData {
+        val pm = context.packageManager
+        val info = packageInfo(pm, files, PackageManager.GET_PERMISSIONS)
+        val app = requireNotNull(info.applicationInfo)
         val resources = runCatching { pm.getResourcesForApplication(app) }.getOrNull()
         val label = runCatching {
             val raw = app.nonLocalizedLabel ?: app.labelRes.takeIf { it != 0 }?.let { resources?.getText(it) } ?: app.loadLabel(pm)
             raw.toString().filterNot { it.isISOControl() }.trim().take(128)
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: info.packageName
-        val icon = if (app.icon == 0) null else runCatching {
-            val drawable = resources?.getDrawableForDensity(app.icon, DisplayMetrics.DENSITY_XXXHIGH, null) ?: app.loadIcon(pm)
-            renderIcon(drawable)
-        }.getOrNull()
+        val icon = icon(pm, app, resources)
         val abis = sortedSetOf<String>()
         val libraries = mutableSetOf<String>()
         var dex = 0
         val dexName = Regex("classes[0-9]*\\.dex")
-        ZipFile(file).use { zip ->
+        for (file in listOf(files.base) + files.parts) ZipFile(file).use { zip ->
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val path = entries.nextElement().name
@@ -129,9 +153,10 @@ internal object ApkInspector {
             }
         }
         return ApkPreviewData(label, info.packageName, info.versionName ?: "未声明",
-            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong(), file.length(),
+            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong(), files.totalBytes,
             app.minSdkVersion, app.targetSdkVersion, app.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
-            info.requestedPermissions.orEmpty().distinct(), icon, abis.toList(), protection(libraries, app.className), dex)
+            (info.requestedPermissions.orEmpty().toList() + files.permissions).distinct(), icon, abis.toList(),
+            protection(libraries, app.className), dex, files.split)
     }
 
     @Suppress("DEPRECATION")
@@ -154,8 +179,8 @@ internal object ApkInspector {
         }
     }
 
-    private fun renderIcon(drawable: Drawable): Bitmap {
-        val size = maxOf(drawable.intrinsicWidth, drawable.intrinsicHeight).coerceIn(192, 1024)
+    private fun renderIcon(drawable: Drawable, target: Int?): Bitmap {
+        val size = target ?: maxOf(drawable.intrinsicWidth, drawable.intrinsicHeight).coerceIn(192, 1024)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         drawable.setBounds(0, 0, size, size)
         drawable.draw(Canvas(bitmap))
