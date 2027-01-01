@@ -115,6 +115,7 @@ sealed interface Route {
      */
     data object Editor : Route
     data object FontViewer : Route
+    data object MediaViewer : Route
 
     /** 在流程中的位置，决定转场方向（大 → 小 表示返回）。 */
     val order: Int
@@ -128,6 +129,7 @@ sealed interface Route {
             // ⚠️ 必须是**没被用过的号**（见 [Editor] 的 KDoc：同号会让两个方向都判成前进）。
             Editor -> 6
             FontViewer -> 7
+            MediaViewer -> 9
         }
 
     /** 稳定的存储键，跨进程重启可还原。 */
@@ -141,6 +143,7 @@ sealed interface Route {
             About -> "about"
             Editor -> "editor"
             FontViewer -> "font-viewer"
+            MediaViewer -> "media-viewer"
         }
 
     companion object {
@@ -148,6 +151,7 @@ sealed interface Route {
         fun fromKey(key: String?): Route = when (key) {
             "editor" -> Editor
             "font-viewer" -> FontViewer
+            "media-viewer" -> MediaViewer
             "notices" -> Notices
             "grant" -> Grant
             "browser" -> Browser
@@ -513,6 +517,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     // 这与 `settingsScrollBehavior` / `sidebarOpen` 同一形态（都是"提到导航层"）。
     var editorDraft by remember { androidx.compose.runtime.mutableStateOf<EditorDraft?>(null) }
     var fontEntry by remember { androidx.compose.runtime.mutableStateOf<com.cufiles.data.FileEntry?>(null) }
+    var mediaRequest by remember { mutableStateOf<com.cufiles.ui.media.MediaRequest?>(null) }
 
     /**
      * 编辑器页的提示通道（0.1.67：从系统 Toast 换成应用统一「轻墨」CuToast）。
@@ -777,6 +782,10 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 Route.Notices -> com.cufiles.ui.guide.NoticesPage(onBack = { popOnce() }, onMessage = showAppMessage)
                 Route.Browser -> BrowserScreen(
                     fileOrigin = fileOrigin,
+                    onRequestOpenMedia = { request ->
+                        mediaRequest = request
+                        push(Route.MediaViewer)
+                    },
                     onRequestOpenFont = { entry ->
                         fontEntry = entry
                         push(Route.FontViewer)
@@ -866,6 +875,16 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                     onBack = { popOnce() },
                 )
 
+                Route.MediaViewer -> {
+                    val request = mediaRequest
+                    if (request == null) LaunchedEffect(Unit) { stack = NavBackStack.resetTo(stack, Route.Browser) }
+                    else {
+                        androidx.compose.runtime.DisposableEffect(request) {
+                            onDispose { if (mediaRequest === request) mediaRequest = null }
+                        }
+                        com.cufiles.ui.media.MediaViewer(request) { popOnce() }
+                    }
+                }
                 Route.FontViewer -> {
                     val entry = fontEntry
                     if (entry == null) LaunchedEffect(Unit) { stack = NavBackStack.resetTo(stack, Route.Browser) }

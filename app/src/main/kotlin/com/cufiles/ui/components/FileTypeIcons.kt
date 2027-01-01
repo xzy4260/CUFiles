@@ -48,6 +48,7 @@ internal object FileTypeCatalog {
         "raw", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2",
         "orf", "rw2", "raf", "pef", "srw", "3fr", "erf", "kdc", "mrw", "x3f",
         "tga", "pcx", "ppm", "pgm", "pbm", "pnm", "exr", "hdr", "qoi", "jp2", "j2k",
+        "pam", "pfm", "dds", "xbm", "xpm", "ras", "jpf", "jpc", "jpx",
     )
 
     val video: Set<String> = setOf(

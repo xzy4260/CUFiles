@@ -328,6 +328,16 @@ class HybridFileRepositoryTest {
     // ---------------- 其它方法也走降级链 ----------------
 
     @Test
+    fun `a name collision cannot trigger another create on a privileged channel`() = runBlocking {
+        val native = ScriptedRepository("native", onCreate = { _, _, _ -> FileResult.fail(FileOperationError.AlreadyExists) })
+        val shizuku = ScriptedRepository("shizuku")
+        val root = ScriptedRepository("root")
+        val result = hybrid(native, shizuku, root).create(location, "taken", directory = false)
+        assertEquals(FileOperationError.AlreadyExists, result.errorOrNull)
+        assertTrue(shizuku.calls.isEmpty() && root.calls.isEmpty())
+    }
+
+    @Test
     fun `create uses the chain too`() = runBlocking {
         val native = ScriptedRepository(
             "native",

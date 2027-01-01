@@ -189,6 +189,7 @@ fun BrowserScreen(
     /** 已探测的头部字节随条目交给编辑器，全文只读一次。 */
     onRequestOpenEditor: (com.cufiles.data.FileEntry, ByteArray?) -> Unit = { _, _ -> },
     onRequestOpenFont: (com.cufiles.data.FileEntry) -> Unit,
+    onRequestOpenMedia: (com.cufiles.ui.media.MediaRequest) -> Unit,
     // 1.4.0：由导航图传进来的导航器（见函数注释最后一段）。`null` = 本页自己建。
     navigator: DualPaneNavigator? = null,
     fileOrigin: com.cufiles.ui.FileOrigin? = null,
@@ -346,6 +347,7 @@ fun BrowserScreen(
     }
 
     val openFont by rememberUpdatedState(onRequestOpenFont)
+    val openMedia by rememberUpdatedState(onRequestOpenMedia)
     val state = remember(activeRepository) {
         BrowserState(
             navigator = navigator,
@@ -377,6 +379,7 @@ fun BrowserScreen(
             onPreviewAudio = { entry -> audioEntry = entry },
             onPreviewApk = { entry -> apkEntry = entry },
             onPreviewFont = { entry -> openFont(entry) },
+            onPreviewMedia = { entry, entries -> openMedia(com.cufiles.ui.media.MediaRequest.browser(entry, entries)) },
             onOpenUnknown = { entry -> showTargets(entry) },
         )
     }
@@ -620,11 +623,22 @@ fun BrowserScreen(
     val focusManager = LocalFocusManager.current
 
     // 弹窗显隐。
-    var newEntryVisible by remember { mutableStateOf(false) }
+    val newEntry = androidx.compose.runtime.saveable.rememberSaveable(saver = NewEntryDraft.Saver) { NewEntryDraft() }
+    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+    var restoreNewEntryFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(newEntry.target) {
+        if (newEntry.target != null) restoreNewEntryFocus = true
+        else if (restoreNewEntryFocus) {
+            restoreNewEntryFocus = false
+            if (inputMode.inputMode == androidx.compose.ui.input.InputMode.Keyboard) {
+                runCatching { newEntry.trigger.requestFocus() }
+            }
+        }
+    }
     var sortVisible by remember { mutableStateOf(false) }
     // 文件操作悬窗引出的三个弹窗（0.1.24 t5）。
     //
-    // 与 `newEntryVisible` **同一层**（本页局部状态）：它们是"这一次交互的临时 UI"，
+    // 与 `newEntry` 同一层（本页局部状态）：它们是这一次交互的临时 UI，
     // 不该活过页面重建 —— 重建后菜单本身也已经关了，留着确认框只会指向一个
     // 已经不存在的条目（那条已被刷新掉的 `FileEntry`）。
     // ── 0.1.35 t66：任务面板展开态（信息栏右半）────────────────────
@@ -658,10 +672,6 @@ fun BrowserScreen(
     var selectionHelpShow by remember { mutableStateOf(false) }
     // 0.1.77：底部弹窗全部换 GlassDialog；show 与 target 分开，退场动画播完才清 target。
     var deleteShow by remember { mutableStateOf(false) }
-    // 新建时"建在哪一栏的哪个目录"—— 长按某栏空白处建的目录必须落在**那一栏**，
-    // 而不是 `state.activeSlot`（用户可能长按了非激活栏）。
-    var newEntryParent by remember { mutableStateOf<Pair<Slot, FileLocation>?>(null) }
-    var newEntryDirectory by remember { mutableStateOf(true) }
 
     /** 结束原地重命名（无论保存/取消）：收起键盘、清掉焦点与命中矩形。 */
     fun finishInlineRename() {
@@ -770,9 +780,7 @@ fun BrowserScreen(
             }
 
             override fun onCreate(slot: Slot, parent: FileLocation, directory: Boolean) {
-                newEntryDirectory = directory
-                newEntryParent = slot to parent
-                newEntryVisible = true
+                newEntry.open(slot, parent, directory)
             }
         }
     }
@@ -956,6 +964,7 @@ fun BrowserScreen(
 
     BackHandler(enabled = true) {
         when {
+            newEntry.target != null -> newEntry.dismiss()
             sidebarVisible -> setSidebarOpen(false)
             state.searchVisible -> state.closeSearch()
             pathMode == PathBarMode.EDITING -> cancelEditing(pathMode, keyboardController, pathBarMachine) { pathMode = it }
@@ -1193,6 +1202,9 @@ fun BrowserScreen(
             // 顺序：先 glass 面板、再普通弹窗宿主 —— 与 Melox 的 `popupHost` 一致。
             popupHost = {
                 CuGlassMenuLayer(glassMenus)
+                if (newEntry.target != null) {
+                    NewEntryDialog(newEntry, onDismissFinished = newEntry::finished, onConfirm = { newEntry.submit(state) })
+                }
                 ArchivePasswordDialog(state.archivePrompt)
                 ArchivePasswordDialog(fileMenuPassword)
                 ArchivePasswordDialog(fileMenu.archivePrompt)
@@ -1206,7 +1218,8 @@ fun BrowserScreen(
                             when (tool) {
                                 BuiltIn.TEXT -> openInEditor(entry, knownHead = null)
                                 BuiltIn.AUDIO -> audioEntry = entry
-                                BuiltIn.IMAGE, BuiltIn.VIDEO -> showTargets(entry, slot)
+                                BuiltIn.IMAGE, BuiltIn.VIDEO -> openMedia(com.cufiles.ui.media.MediaRequest.browser(
+                                    entry, state.pane(slot).entries, video = tool == BuiltIn.VIDEO))
                                 BuiltIn.APK -> apkEntry = entry
                                 BuiltIn.FONT -> openFont(entry)
                                 BuiltIn.BROWSE, BuiltIn.ARCHIVE -> state.openEntry(slot, entry)
@@ -1388,6 +1401,7 @@ fun BrowserScreen(
             topBar = {
                 BrowserTopBar(
                     state = state,
+                    modifier = newEntry.background,
                     pathMode = pathMode,
                     pathText = pathTextState,
                     onBeginEdit = {
@@ -1520,10 +1534,10 @@ fun BrowserScreen(
             bottomBar = {
                 BrowserBottomBar(
                     state = state,
+                    modifier = newEntry.background,
+                    newEntryFocus = newEntry.trigger,
                     onNewEntry = {
-                        newEntryParent = state.activeSlot to state.current(state.activeSlot)
-                        newEntryDirectory = true
-                        newEntryVisible = true
+                        newEntry.open(state.activeSlot, state.current(state.activeSlot), true)
                     },
                     // ── 0.1.34 t60：面板打开期间整条底栏 inert（视觉保留、触摸不响应）──
                     //
@@ -1578,6 +1592,7 @@ fun BrowserScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(scaffoldPadding)
+                        .then(newEntry.background)
                         // 内容区自己铺灰底：顶/底栏的白条到此为止，卡片从这里开始浮。
                         .background(colors.background),
                 ) {
@@ -1815,28 +1830,6 @@ fun BrowserScreen(
             }
 
             // ---------------- Overlay：全部挂在 Scaffold content 槽内 ----------------
-
-            NewEntryDialog(
-                show = newEntryVisible,
-                slotLabel = state.slotLabel(newEntryParent?.first ?: state.activeSlot),
-                initialDirectory = newEntryDirectory,
-                onDismiss = { newEntryVisible = false },
-                onDismissFinished = { if (!newEntryVisible) newEntryParent = null },
-                onConfirm = { name, directory ->
-                    // 长按某栏空白处发起的新建 ⇒ 落在**那一栏的当前目录**；
-                    // 从底栏/顶栏发起（`newEntryParent == null`）⇒ 沿用既有语义
-                    // （`state.createEntry` 作用于激活栏）。两条路径行为一致，
-                    // 区别只在"目标目录从哪来"。
-                    val target = newEntryParent
-                    if (target != null) {
-                        state.createEntry(name, directory, target.first, target.second)
-                    } else {
-                        state.createEntry(name, directory)
-                    }
-                    newEntryParent = null
-                    newEntryVisible = false
-                },
-            )
 
             // ── 文件操作悬窗的三个弹窗（0.1.24 t3：把"只写不读"的三个变量接上）──
             //

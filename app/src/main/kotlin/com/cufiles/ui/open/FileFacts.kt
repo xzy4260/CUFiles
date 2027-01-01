@@ -75,6 +75,9 @@ private val formats = mapOf(
     "font/ttf" to "ttf", "font/otf" to "otf", "font/collection" to "ttc", "font/woff" to "woff", "font/woff2" to "woff2",
     "image/png" to "png", "image/jpeg" to "jpg", "image/webp" to "webp", "image/gif" to "gif",
     "image/heic" to "heic", "image/avif" to "avif", "audio/wav" to "wav", "audio/x-wav" to "wav",
+    "image/tiff" to "tiff", "image/svg+xml" to "svg", "image/bmp" to "bmp", "image/x-icon" to "ico",
+    "image/vnd.adobe.photoshop" to "psd", "image/qoi" to "qoi", "image/jp2" to "jp2",
+    "video/x-msvideo" to "avi", "video/x-flv" to "flv", "video/mp2t" to "m2ts", "video/ogg" to "ogv",
     "audio/mpeg" to "mp3", "audio/mp4" to "m4a", "audio/flac" to "flac", "audio/ogg" to "ogg",
     "video/mp4" to "mp4", "video/webm" to "webm", "video/x-matroska" to "mkv", "video/quicktime" to "mov",
     "application/pdf" to "pdf", "application/zip" to "zip", "application/x-7z-compressed" to "7z",
@@ -95,13 +98,27 @@ internal fun identifyFile(name: String, provider: String?, intent: String?, head
         magic.startsWith("\u00ff\u00d8\u00ff") -> "image/jpeg"
         magic.startsWith("GIF87a") || magic.startsWith("GIF89a") -> "image/gif"
         magic.startsWith("RIFF") && magic.startsWith("WEBP", 8) -> "image/webp"
+        magic.startsWith("II*\u0000") || magic.startsWith("MM\u0000*") ->
+            if (ext in setOf("cr2", "nef", "dng", "arw", "pef", "srw", "rw2")) fallback else "image/tiff"
+        magic.startsWith("8BPS") -> "image/vnd.adobe.photoshop"
+        magic.startsWith("qoif") -> "image/qoi"
+        magic.startsWith("jP  \r\n\u0087\n", 4) -> "image/jp2"
+        magic.startsWith("\u0000\u0000\u0001\u0000") && head.size > 22 && head[5] == 0.toByte() && head[4] != 0.toByte() -> "image/x-icon"
+        Regex("(?i)^(?:\\s|<\\?xml[^>]*>)*<svg(?:\\s|>)").containsMatchIn(magic) -> "image/svg+xml"
+        magic.startsWith("\u001aE\u00df\u00a3") -> when {
+            fallback?.startsWith("audio/") == true -> fallback
+            magic.contains("webm", true) -> "video/webm"
+            else -> "video/x-matroska"
+        }
+        magic.startsWith("FLV\u0001") -> "video/x-flv"
+        head.size > 376 && head[0] == 0x47.toByte() && head[188] == head[0] && head[376] == head[0] -> "video/mp2t"
         magic.startsWith("RIFF") && magic.startsWith("WAVE", 8) -> "audio/wav"
         magic.startsWith("fLaC") -> "audio/flac"
         magic.startsWith("ID3") -> "audio/mpeg"
         magic.startsWith("\u00ff\u00fb") || magic.startsWith("\u00ff\u00f3") -> "audio/mpeg"
         magic.startsWith("BM") && head.size > 26 && head[6].toInt() == 0 && head[7].toInt() == 0 -> "image/bmp"
         magic.startsWith("RIFF") && magic.startsWith("AVI ", 8) -> "video/x-msvideo"
-        magic.startsWith("OggS") -> if (fallback?.startsWith("video/") == true) fallback else "audio/ogg"
+        magic.startsWith("OggS") -> if (magic.contains("theora") || fallback?.startsWith("video/") == true) "video/ogg" else "audio/ogg"
         magic.startsWith("ftyp", 4) -> when (magic.substring(8).take(4)) {
             "M4A ", "M4B " -> "audio/mp4"
             "avif", "avis" -> "image/avif"
@@ -114,7 +131,7 @@ internal fun identifyFile(name: String, provider: String?, intent: String?, head
         magic.startsWith("7z\u00bc\u00af'\u001c") -> "application/x-7z-compressed"
         magic.startsWith("Rar!\u001a\u0007") -> "application/vnd.rar"
         magic.startsWith("ustar", 257) -> "application/x-tar"
-        magic.startsWith("\u001f\u008b") -> "application/gzip"
+        magic.startsWith("\u001f\u008b") -> if (ext == "svgz" || declared == "image/svg+xml") "image/svg+xml" else "application/gzip"
         magic.startsWith("PK\u0003\u0004") || magic.startsWith("PK\u0005\u0006") -> when {
             ext == "apk" || declared == "application/vnd.android.package-archive" -> "application/vnd.android.package-archive"
             ext in setOf("docx", "pptx", "xlsx", "docm", "pptm", "xlsm", "epub", "odt", "odp", "ods", "jar", "aar", "apks", "xapk", "cbz") -> fallback
@@ -326,14 +343,14 @@ internal suspend fun inspectFile(context: Context, source: IncomingFile, info: I
                 } catch (_: LinkageError) { throw FileProblem("此设备无法加载字体引擎") }
                 finally { dir.deleteRecursively() }
             }
-            kind == FileKind.IMAGE && ext != "svg" -> {
-                preview = previewImage(source, fields)
-                if (preview != null) direct = BuiltIn.IMAGE
+            kind == FileKind.IMAGE -> {
+                direct = BuiltIn.IMAGE
+                if (ext !in setOf("svg", "svgz")) preview = previewImage(source, fields)
             }
             kind == FileKind.AUDIO || kind == FileKind.VIDEO -> {
                 val media = mediaFacts(context, source, info, fields)
                 preview = media.art
-                direct = media.direct
+                direct = if (kind == FileKind.VIDEO) BuiltIn.VIDEO else media.direct
             }
             info.format.apk -> {
                 val apk = ApkInspector.inspect(context, source.materialize(info, "apk"))

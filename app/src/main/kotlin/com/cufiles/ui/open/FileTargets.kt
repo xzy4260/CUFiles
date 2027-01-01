@@ -54,9 +54,10 @@ internal fun builtIns(entry: FileEntry, format: FileFormat? = null): List<BuiltI
     } else {
         if (format?.kind == com.cufiles.ui.components.FileKind.FONT ||
             format == null && com.cufiles.ui.font.fontCandidate(entry)) add(BuiltIn.FONT)
+        val kind = format?.kind ?: com.cufiles.ui.components.fileKind(entry)
+        if (kind == com.cufiles.ui.components.FileKind.IMAGE) add(BuiltIn.IMAGE)
+        if (kind == com.cufiles.ui.components.FileKind.VIDEO) add(BuiltIn.VIDEO)
         if (format != null) {
-            if (format.kind == com.cufiles.ui.components.FileKind.IMAGE && format.extension != "svg") add(BuiltIn.IMAGE)
-            if (format.kind == com.cufiles.ui.components.FileKind.VIDEO) add(BuiltIn.VIDEO)
             if (format.apk) add(BuiltIn.APK)
             if (format.archive) add(BuiltIn.ARCHIVE)
         } else {
@@ -66,6 +67,11 @@ internal fun builtIns(entry: FileEntry, format: FileFormat? = null): List<BuiltI
         if (format?.kind == com.cufiles.ui.components.FileKind.AUDIO) add(BuiltIn.AUDIO)
         add(BuiltIn.TEXT)
         if (BuiltIn.AUDIO !in this) add(BuiltIn.AUDIO)
+        if (entry.extension.equals("ts", true) && BuiltIn.VIDEO !in this) add(BuiltIn.VIDEO)
+        if (kind == com.cufiles.ui.components.FileKind.UNKNOWN) {
+            add(BuiltIn.IMAGE)
+            add(BuiltIn.VIDEO)
+        }
     }
 }
 

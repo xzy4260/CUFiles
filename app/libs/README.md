@@ -14,3 +14,16 @@
 - [Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/9.5.3/apksig-9.5.3.jar)
 - Apache 2.0, see `apksig-LICENSE.txt`
 - SHA-256 `7ae2e5980c77d853e3513074ee7c822bbdcdcde1668889d17faa7fe8bc8aa821`
+
+## Read-only media viewers
+
+`viewer/` contains unmodified Android libraries for offline builds. Exact checksums are in [viewer/SHA256SUMS](viewer/SHA256SUMS). Verify them with `sha256sum -c SHA256SUMS` from that directory. These dependencies are licensed under Apache 2.0, see [the license text](../src/main/assets/licenses/Viewer-Apache-2.0.txt).
+
+| Components | Versions | Repository |
+| --- | --- | --- |
+| AndroidX Media3 common, container, database, datasource, decoder, extractor, exoplayer | 1.11.2 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/media3/) |
+| AndroidX ExifInterface | 1.4.2 | [Google Maven](https://dl.google.com/dl/android/maven2/androidx/exifinterface/exifinterface/1.4.2/exifinterface-1.4.2.aar) |
+| AndroidSVG | 1.4 | [Maven Central](https://repo.maven.apache.org/maven2/com/caverock/androidsvg-aar/1.4/) |
+| Guava and failureaccess | 33.3.1-android and 1.0.2 | [Maven Central](https://repo.maven.apache.org/maven2/com/google/guava/) |
+
+See also [FFmpeg](../../third_party/ffmpeg/README.md) for the native image and audio libraries.

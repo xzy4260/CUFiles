@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -120,6 +122,7 @@ fun BrowserBottomBar(
     state: BrowserState,
     onNewEntry: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    newEntryFocus: FocusRequester? = null,
     /**
      * 同步双箭头是否可用。
      *
@@ -302,7 +305,8 @@ fun BrowserBottomBar(
             normal.forEachIndexed { index, normalAction ->
                 val selectionAction = multiple[index]
                 val activeAction = if (selecting) selectionAction else normalAction
-                BarActionButton(activeAction) {
+                val trigger = if (index == 2 && !selecting && newEntryFocus != null) Modifier.focusRequester(newEntryFocus) else Modifier
+                BarActionButton(activeAction, trigger) {
                     val normalTint = when {
                         normalAction.enabled -> colors.onSurface
                         onNewEntry == null -> colors.disabledOnSecondaryVariant
@@ -376,11 +380,11 @@ private fun Modifier.barIconTransition(progress: State<Float>, index: Int, incom
     }
 
 @Composable
-private fun BarActionButton(action: BarAction, icon: @Composable () -> Unit) {
+private fun BarActionButton(action: BarAction, modifier: Modifier, icon: @Composable () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val enabled = action.enabled
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(Dimens.bottomBarButtonSize)
             .pressable(
                 interactionSource = interactionSource,

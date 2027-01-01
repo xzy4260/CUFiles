@@ -547,6 +547,7 @@ class BrowserState(
     private val onPreviewAudio: ((FileEntry) -> Unit)? = null,
     private val onPreviewApk: ((FileEntry) -> Unit)? = null,
     private val onPreviewFont: ((FileEntry) -> Unit)? = null,
+    private val onPreviewMedia: ((FileEntry, List<FileEntry>) -> Unit)? = null,
 ) {
 
     /**
@@ -1354,6 +1355,12 @@ class BrowserState(
             return
         }
         if (!entry.isDirectory) {
+            if (onPreviewMedia != null && com.cufiles.ui.media.mediaKind(entry) != null) {
+                val entries = pane(slot).entries
+                if (entry.remote) onPreviewMedia.invoke(entry, entries)
+                else archivePrompt.beforeCopy(entry.path) { onPreviewMedia.invoke(entry, entries) }
+                return
+            }
             if (onPreviewFont != null && com.cufiles.ui.font.fontCandidate(entry)) {
                 if (entry.remote) onPreviewFont.invoke(entry)
                 else archivePrompt.beforeCopy(entry.path) { onPreviewFont.invoke(entry) }
@@ -1982,7 +1989,8 @@ class BrowserState(
      * 成功后**主动清空搜索词**：否则新建的条目很可能不匹配当前关键词，
      * 列表看起来毫无变化，用户会以为创建失败（这是实机自测踩到的真实问题）。
      */
-    fun createEntry(name: String, directory: Boolean, slot: Slot = navigator.activePane, parent: FileLocation = current(slot)) {
+    fun createEntry(name: String, directory: Boolean, slot: Slot = navigator.activePane,
+                    parent: FileLocation = current(slot), onResult: ((String?) -> Unit)? = null) {
         scope.launch {
             val result = try {
                 com.cufiles.data.FileNotices.perform(if (directory) "正在新建文件夹" else "正在新建文件", name,
@@ -2010,9 +2018,17 @@ class BrowserState(
                         if (affected != slot || !clearFilter) load(affected)
                         // 清除搜索词本身会更改 loadKey，交给该栏的 LaunchedEffect 读取一次。
                     }
+                    onResult?.invoke(null)
                     onMessage("已创建「" + created + "」")
                 }
-                is FileResult.Failed -> onMessage(result.error.userMessage())
+                is FileResult.Failed -> {
+                    val reason = when (result.error) {
+                        FileOperationError.AlreadyExists -> "此目录已有同名文件或文件夹，请换一个名称"
+                        is FileOperationError.IoFailure -> "创建失败，请检查目录写入权限和剩余空间"
+                        else -> result.error.userMessage()
+                    }
+                    if (onResult != null) onResult(reason) else onMessage(reason)
+                }
             }
         }
     }

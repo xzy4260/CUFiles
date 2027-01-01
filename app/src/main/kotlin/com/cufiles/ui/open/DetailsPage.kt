@@ -94,8 +94,9 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
                             } else {
                                 val image = format.kind == FileKind.IMAGE
                                 val area = if (image || format.kind == FileKind.VIDEO) Modifier.size(160.dp, 100.dp) else Modifier.size(86.dp)
-                                Image(bitmap.asImageBitmap(), if (image) "查看图片" else null,
-                                    modifier = area.squircleClip(18.dp).then(if (image) Modifier.clickable(enabled = !busy, role = Role.Button, onClick = preview) else Modifier),
+                                val video = format.kind == FileKind.VIDEO
+                                Image(bitmap.asImageBitmap(), if (image) "查看图片" else if (video) "播放视频" else null,
+                                    modifier = area.squircleClip(18.dp).then(if (image || video) Modifier.clickable(enabled = !busy, role = Role.Button, onClick = preview) else Modifier),
                                     contentScale = ContentScale.Crop)
                             }
                             Spacer(Modifier.height(14.dp))

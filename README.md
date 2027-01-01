@@ -35,9 +35,19 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 | 压缩包 | 浏览、解压 ZIP、7Z、RAR、TAR 等格式，创建压缩包 |
 | 文本与代码 | 查看行号和语法着色，搜索替换、撤销重做、转换编码与换行符，恢复草稿 |
 | 字体 | 预览多语言文字，调整可变轴，查找 Unicode 字符，编辑字体信息并另存副本 |
+| 图片 | 双指缩放、双击放大或还原、拖动查看细节、左右滑动切图，查看尺寸、色彩空间、拍摄参数和 EXIF |
+| 视频 | 播放、拖动进度、倍速、静音、切换内嵌音轨和文字字幕，查看容器、编码、帧率、声道和位深 |
 | 打开和分享 | 在其他应用中选择 CUFiles 查看文件详情、定位目录或保存副本。可使用内置工具预览媒体、查看 APK 信息，或交给其他应用打开 |
 
 本地文件在设备上处理。连接网络存储时，数据会发送到你配置的服务器。通过系统文件选择器提供给其他应用的文件和目录仅授予读取权限。可在 **设置 → 使用声明与隐私** 中查看说明。
+
+## 图片和视频
+
+在双栏点开图片或视频，或从外部文件详情页进入同一个查看器。点画面可隐藏控制栏，点右上角信息按钮可查看并选取元数据。双击视频左右两侧可后退或前进 10 秒。查看器只读取源文件。远程文件和压缩包条目需要先准备本机临时副本。
+
+- 图片使用 Android 图像解码器、AndroidSVG 和 FFmpeg。常见格式包括 JPEG、PNG、GIF、WebP、BMP、SVG、SVGZ、TIFF、PSD 合成图、QOI、TGA、PCX、JPEG 2000 和部分 Netpbm 格式。HEIF、AVIF、动图和部分相机原始格式取决于系统支持。无法解码的部分 RAW 文件可显示内嵌预览。大图按内存预算采样，符合条件的 JPEG、PNG、WebP 可在放大时加载局部细节。
+- 视频使用 AndroidX Media3，支持 MP4、MOV、M4V、MKV、WebM、3GP、FLV、MPEG-PS、MPEG-TS 和部分 AVI。封装格式与音视频编码是两个独立条件，实际播放能力取决于设备的解码器。若 `.ts` 被识别为 TypeScript，可从打开方式中选择视频播放器。
+- [媒体扩展接口](app/src/main/kotlin/com/cufiles/ui/media/MediaSource.kt) 提供 `MediaDocument`、`MediaProperties` 和 `MediaTrack`。在应用内通过 `LocalMediaInfoProviders` 注册 `MediaInfoProvider`，即可在信息面板中添加字段组。提供者从 `openStream()` 获取新的只读流，使用后应关闭。未知属性为 `null`。目前仅支持显式集成的进程内提供者，未实现外部插件加载和编辑功能。
 
 ## 构建
 
@@ -53,7 +63,7 @@ sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "build-tools;36.0.0"
 
 调试包在 `app/build/outputs/apk/debug/`。首次构建需要联网下载 Gradle、AndroidX 等依赖。部分网络集成测试需要独立的测试服务器，未配置时会跳过。
 
-项目在 `gradle/local-repo/` 和 `app/libs/` 中保留固定版本的组件，并包含四种 ABI 的原生库。如果要修改原生代码，请在 Linux x86-64 上将 `ANDROID_NDK_HOME` 指向 NDK r28c。音频库的重建步骤见 [FFmpeg 构建说明](third_party/ffmpeg/README.md)。字体库可用 Python 3.12 或更高版本和仓库中的源码包重建。
+项目在 `gradle/local-repo/` 和 `app/libs/` 中保留固定版本的组件，并包含四种 ABI 的原生库。如果要修改原生代码，请在 Linux x86-64 上将 `ANDROID_NDK_HOME` 指向 NDK r28c。音频和图片库的重建步骤见 [FFmpeg 构建说明](third_party/ffmpeg/README.md)。字体库可用 Python 3.12 或更高版本和仓库中的源码包重建。
 
 ```sh
 python3 tools/build-font.py third_party/font/freetype-2.15.0.tar.xz third_party/font/brotli-1.2.1.tar.gz

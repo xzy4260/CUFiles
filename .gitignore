@@ -55,6 +55,7 @@ __pycache__/
 /tools/*
 !/tools/build-audio.sh
 !/tools/build-font.py
+!/tools/build-image.sh
 !/tools/picker-test/
 !/tools/check-test-results.sh
 !/tools/test-baseline.txt

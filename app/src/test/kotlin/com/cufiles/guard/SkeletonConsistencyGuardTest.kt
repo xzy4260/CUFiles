@@ -716,6 +716,7 @@ class SkeletonConsistencyGuardTest {
         "guide/FirstRun.kt", "guide/GuideStep.kt", "guide/GuideArt.kt",
         // ── browser ──
         "browser/AppIconBadge.kt", "browser/BrowserBottomBar.kt",
+        "browser/NewEntryDraft.kt", // 文件名、目标目录及弹窗焦点的页级状态
         "browser/BrowserContentRetention.kt", "browser/BrowserOverlays.kt",
         "browser/BrowserPane.kt", "browser/BrowserScreen.kt",
         "browser/BrowserScrollMemory.kt", "browser/BrowserState.kt",
@@ -901,6 +902,9 @@ class SkeletonConsistencyGuardTest {
         "open/DetailsPage.kt", "open/FileDetailsActivity.kt", "open/IncomingFile.kt", "open/FileFacts.kt",
         // 字体查看器独立页面、样张和字符表，以及字体源和表解析。
         "font/FontViewer.kt", "font/FontPreview.kt", "font/CharacterPage.kt", "font/FontSource.kt", "font/OpenType.kt",
+        // 只读查看器、解码、播放状态和独立的信息提供者接口。
+        "media/MediaSource.kt", "media/MediaInfo.kt", "media/MediaViewer.kt",
+        "media/ImageReader.kt", "media/PhotoView.kt", "media/VideoSession.kt",
         "editor/FindReplacePanel.kt", "editor/EditorTextMath.kt", "editor/EditorInfoSheet.kt",
         "components/CuInfoTabs.kt",
         "components/ProjectLinks.kt", // 关于与使用声明中的构建和仓库链接

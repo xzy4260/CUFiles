@@ -55,6 +55,8 @@ def verify_abis(archive):
     # Check both the library names and their ELF class/machine, not just the folder names.
     targets = {'armeabi-v7a': (1, 40), 'arm64-v8a': (2, 183), 'x86': (1, 3), 'x86_64': (2, 62)}
     required = {'libcufiles_audio.so', 'libcufiles_font.so', 'libandroidx.graphics.path.so'}
+    if any(path.endswith('/libcufiles_image.so') for path in archive.namelist()):
+        required.add('libcufiles_image.so')
     for abi, (elf_class, machine) in targets.items():
         for lib in sorted(required):
             path = f'lib/{abi}/{lib}'

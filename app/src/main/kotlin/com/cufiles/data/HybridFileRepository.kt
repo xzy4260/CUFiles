@@ -581,6 +581,11 @@ class HybridFileRepository(
      * 只会更困惑。他要的是一个**动作**：去检查授权器设置。
      * 三级的细节写进 [PrivilegeLog]（`adb logcat -s CUFilesPrivilege:W` 可查）。
      */
+    // Changing the access channel cannot fix an invalid or occupied name. Preserve that result
+    // so creation and rename can ask for another name without retrying a privileged write.
+    private fun FileResult<*>.nameConflict() = errorOrNull == FileOperationError.AlreadyExists ||
+        errorOrNull == FileOperationError.InvalidName
+
     private suspend fun <T> runChain(
         operation: String,
         call: suspend (FileRepository, HybridStep) -> FileResult<T>,
@@ -596,6 +601,7 @@ class HybridFileRepository(
                 return FileResult.fail(allFailed())
             }
             val result = safeCall(operation, rootRepo, HybridStep.ROOT_ONLY, call)
+            if (result.nameConflict()) return result
             if (result.isFailure) {
                 PrivilegeLog.warn(TAG, "$operation：仅 Root 模式失败（不降级）")
                 return FileResult.fail(allFailed())
@@ -610,7 +616,7 @@ class HybridFileRepository(
         // NativeFileRepository 返回 PermissionDenied，正好触发降级。
         if (nativeAvailable()) {
             val result = safeCall(operation, nativeRepo, HybridStep.NATIVE, call)
-            if (result.isOk) return result
+            if (result.isOk || result.nameConflict()) return result
             // ── 1.7.2 修订：`Unsupported` 是**结论**，不是"这条通道失败了" ──────
             //
             // `Unsupported` 的语义是"这条操作在这里没有意义"：
@@ -646,7 +652,7 @@ class HybridFileRepository(
         when (shizukuPermission()) {
             ShizukuAccess.Granted -> {
                 val result = safeCall(operation, shizukuRepo, HybridStep.SHIZUKU, call)
-                if (result.isOk) return result
+                if (result.isOk || result.nameConflict()) return result
                 val error = result.errorOrNull ?: FileOperationError.IoFailure(null)
                 onFallback(HybridStep.SHIZUKU, error)
                 PrivilegeLog.debug(TAG, "$operation：Shizuku 失败（${error.userMessage()}），尝试 Root")
@@ -658,7 +664,7 @@ class HybridFileRepository(
                 // 旧实现直接跳过，导致冷启动/attach 窗口内 `Android/data` 明明有 Shizuku
                 // 也被判成「读取失败」，与用户「按 原生→Shizuku→Root 顺序」的要求不符。
                 val result = safeCall(operation, shizukuRepo, HybridStep.SHIZUKU, call)
-                if (result.isOk) return result
+                if (result.isOk || result.nameConflict()) return result
                 val error = result.errorOrNull ?: FileOperationError.IoFailure(null)
                 PrivilegeLog.debug(
                     TAG,
@@ -679,7 +685,7 @@ class HybridFileRepository(
         // **不会**在每次列目录时 fork 一个 `su`（那样每个目录 200~800ms）。
         if (rootAvailable()) {
             val result = safeCall(operation, rootRepo, HybridStep.ROOT, call)
-            if (result.isOk) return result
+            if (result.isOk || result.nameConflict()) return result
             val error = result.errorOrNull ?: FileOperationError.IoFailure(null)
             onFallback(HybridStep.ROOT, error)
             PrivilegeLog.warn(TAG, "$operation：Root 也失败（${error.userMessage()}），全链路失败")

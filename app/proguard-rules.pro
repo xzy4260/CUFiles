@@ -11,6 +11,14 @@
 
 # apksig reads ASN.1 models through annotated fields and no-arg constructors.
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault,Signature,InnerClasses,EnclosingMethod
+
+# Read-only viewer extension contract. Keep property accessors available to host-provided modules.
+-keep public class com.cufiles.ui.media.MediaDocument { public *; }
+-keep public class com.cufiles.ui.media.MediaProperties { public *; }
+-keep public class com.cufiles.ui.media.MediaTrack { public *; }
+-keep public class com.cufiles.ui.media.MediaInfoGroup { public *; }
+-keep public interface com.cufiles.ui.media.MediaInfoProvider { public *; }
+-keep public enum com.cufiles.ui.media.MediaKind { public *; }
 -keep @interface com.android.apksig.internal.asn1.Asn1Class
 -keep @interface com.android.apksig.internal.asn1.Asn1Field
 -keep @com.android.apksig.internal.asn1.Asn1Class class * { *; }

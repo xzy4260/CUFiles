@@ -1,34 +1,18 @@
 package com.cufiles.ui.open
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.widget.MediaController
-import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowCompat
 import com.cufiles.applyHighestRefreshRateMode
 import com.cufiles.core.ArchivePaths
 import com.cufiles.core.FileLocation
@@ -78,8 +62,7 @@ private sealed interface Destination {
     data class Editor(val file: FileEntry) : Destination
     data class Font(val file: FileEntry) : Destination
     data object SaveAs : Destination
-    data object Photo : Destination
-    data object Video : Destination
+    data class Media(val request: com.cufiles.ui.media.MediaRequest) : Destination
 }
 
 @Composable
@@ -154,8 +137,11 @@ private fun DetailsHost(source: IncomingFile?, exit: () -> Unit) {
         if (preparing != null || destination != null || sheet != null || audio != null || apk != null) return
         when (choice) {
             BuiltIn.ARCHIVE -> folder(true)
-            BuiltIn.IMAGE -> if (facts?.preview != null) destination = Destination.Photo else message("未能解码图片，请尝试其他应用")
-            BuiltIn.VIDEO -> destination = Destination.Video
+            BuiltIn.IMAGE, BuiltIn.VIDEO -> {
+                val incoming = info ?: return
+                destination = Destination.Media(com.cufiles.ui.media.MediaRequest.external(
+                    source ?: return, incoming, choice == BuiltIn.VIDEO))
+            }
             BuiltIn.AUDIO, BuiltIn.APK, BuiltIn.TEXT, BuiltIn.FONT -> runAction { origin, incoming ->
                 val file = incoming.file ?: origin.materialize(incoming)
                 val entry = incoming.entry.copy(path = file.path, id = file.path)
@@ -169,7 +155,7 @@ private fun DetailsHost(source: IncomingFile?, exit: () -> Unit) {
             else -> Unit
         }
     }
-    BackHandler(enabled = destination == null || destination == Destination.Photo || destination == Destination.Video) { back() }
+    BackHandler(enabled = destination == null) { back() }
     when (val route = destination) {
         is Destination.Folder -> AppNavHost(fileOrigin = route.origin)
         is Destination.Font -> com.cufiles.ui.font.FontViewer(route.file, onBack = ::back)
@@ -190,8 +176,7 @@ private fun DetailsHost(source: IncomingFile?, exit: () -> Unit) {
                 if (!ref.readOnly) { info = null; facts = null; attempt++ }
             }, onMessage = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() })
         }
-        Destination.Photo, Destination.Video -> MediaScreen(if (route == Destination.Photo) facts?.preview else null,
-            source!!.uri, onBack = ::back)
+        is Destination.Media -> com.cufiles.ui.media.MediaViewer(route.request, onBack = ::back)
         null -> {
             val host = rememberCuGlassMenuBackdropHost()
             val menus = remember { mutableStateMapOf<Any, CuGlassMenuEntry>() }
@@ -222,51 +207,12 @@ private fun DetailsHost(source: IncomingFile?, exit: () -> Unit) {
                                 if (preparing == null && sheet == null && current != null) destination = Destination.SaveAs
                             },
                             choose = { if (sheet == null && preparing == null) sheet = it },
-                            preview = { tool(BuiltIn.IMAGE) }, digests = digests, expanded = expanded,
+                            preview = { tool(if (current?.format?.kind == FileKind.VIDEO) BuiltIn.VIDEO else BuiltIn.IMAGE) }, digests = digests, expanded = expanded,
                             toggle = { expanded = !expanded },
                             calculate = { runAction { origin, _ -> digests = origin.checksums() } })
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MediaScreen(photo: android.graphics.Bitmap?, uri: Uri, onBack: () -> Unit) {
-    val view = LocalView.current
-    val activity = androidx.activity.compose.LocalActivity.current
-    val light = !androidx.compose.foundation.isSystemInDarkTheme()
-    DisposableEffect(view) {
-        val bars = activity?.let { WindowCompat.getInsetsController(it.window, view) }
-        bars?.isAppearanceLightStatusBars = false
-        onDispose { bars?.isAppearanceLightStatusBars = light }
-    }
-    Box(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding(), contentAlignment = Alignment.Center) {
-        if (photo != null) {
-            var scale by remember { mutableFloatStateOf(1f) }
-            var shift by remember { mutableStateOf(Offset.Zero) }
-            Image(photo.asImageBitmap(), "图片预览", Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, 5f)
-                    val maxX = size.width * (scale - 1) / 2
-                    val maxY = size.height * (scale - 1) / 2
-                    shift = Offset((shift.x + pan.x).coerceIn(-maxX, maxX), (shift.y + pan.y).coerceIn(-maxY, maxY))
-                }
-            }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = shift.x; translationY = shift.y })
-        } else {
-            var failed by remember { mutableStateOf(false) }
-            if (failed) Text("视频无法播放，请尝试其他应用", color = Color.White)
-            else AndroidView(factory = { ctx -> VideoView(ctx).apply {
-                setMediaController(MediaController(ctx))
-                setOnErrorListener { _, _, _ -> failed = true; true }
-                setVideoURI(uri)
-                start()
-            } }, modifier = Modifier.fillMaxWidth(), onRelease = { it.stopPlayback() })
-        }
-        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-            backgroundColor = Color.Black.copy(alpha = .54f), cornerRadius = 24.dp) {
-            CuIcon(CuSymbols.back, "返回文件详情", tint = Color.White)
         }
     }
 }
