@@ -13,8 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -132,15 +130,13 @@ internal class PreviewFindState {
 @Composable
 internal fun PreviewFindBar(find: PreviewFindState) {
     val focus = LocalFocusManager.current
-    val requester = remember { FocusRequester() }
     val colors = MiuixTheme.colorScheme
-    LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
     Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight).padding(horizontal = Dimens.paneCardInset),
         verticalAlignment = Alignment.CenterVertically) {
-        InputField(query = find.query, onQueryChange = find::search, expanded = false, onExpandedChange = {},
+        // Miuix disables collapsed fields on older Android versions. The search bar is already open.
+        InputField(query = find.query, onQueryChange = find::search, expanded = find.open, onExpandedChange = {},
             label = "在预览中搜索", onSearch = { focus.clearFocus(); find.next(true) }, color = colors.surfaceContainer,
-            leadingIcon = { Spacer(Modifier.width(Dimens.cardInsidePadding)) },
-            modifier = Modifier.weight(1f).height(41.dp).focusRequester(requester)
+            modifier = Modifier.weight(1f).height(41.dp)
                 .semantics { contentDescription = "在预览中搜索" })
         if (find.query.isNotEmpty()) Text("${find.current}/${find.count}", style = MiuixTheme.textStyles.footnote1,
             color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 7.dp))

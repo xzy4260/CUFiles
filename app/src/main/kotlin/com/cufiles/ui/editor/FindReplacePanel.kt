@@ -23,6 +23,7 @@ import java.util.regex.PatternSyntaxException
 import kotlinx.coroutines.*
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.hasFocusReassignBug
 
 internal data class SearchFlags(val regex: Boolean = false, val whole: Boolean = false, val case: Boolean = false)
 
@@ -159,7 +160,9 @@ internal fun FindReplacePanel(page: EditorPageState, onClose: () -> Unit) {
     LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
     Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.paneCardInset)) {
         Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight), verticalAlignment = Alignment.CenterVertically) {
-            InputField(query = find.query, onQueryChange = find::editQuery, expanded = false, onExpandedChange = {},
+            // On API 24–27 Miuix disables a collapsed input, even when it is in a visible toolbar.
+            InputField(query = find.query, onQueryChange = find::editQuery,
+                expanded = hasFocusReassignBug && find.expanded, onExpandedChange = {},
                 label = "搜索文本", onSearch = { go(0) }, color = colors.surfaceContainer,
                 leadingIcon = { Spacer(Modifier.width(Dimens.cardInsidePadding)) },
                 modifier = Modifier.weight(1f).padding(start = 6.dp).height(41.dp).focusRequester(requester).semantics { contentDescription = "搜索文本" })
@@ -184,7 +187,8 @@ internal fun FindReplacePanel(page: EditorPageState, onClose: () -> Unit) {
                 style = MiuixTheme.textStyles.footnote1, modifier = Modifier.padding(start = 9.dp, end = 6.dp))
         }
         if (find.replacing) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            InputField(find.replacement, { find.replacement = it; if (find.current != null) find.error = null }, onSearch = { page.replace(false) }, expanded = false,
+            InputField(find.replacement, { find.replacement = it; if (find.current != null) find.error = null },
+                onSearch = { page.replace(false) }, expanded = hasFocusReassignBug && find.replacing,
                 onExpandedChange = {}, label = "替换为", leadingIcon = { Spacer(Modifier.width(16.dp)) }, modifier = Modifier.weight(1f).height(38.dp))
             Button(onClick = { page.replace(false) }, enabled = find.current != null, minHeight = 36.dp, insideMargin = PaddingValues(8.dp)) { Text("替换") }
             Button(onClick = { page.replace(true) }, enabled = find.current != null, minHeight = 36.dp, insideMargin = PaddingValues(8.dp)) { Text("全部") }
