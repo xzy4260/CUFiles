@@ -283,11 +283,11 @@ class UiPolishTokensTest {
         assertTrue("LoadingBarDelay=${delay}ms 太长，慢读取迟迟没有反馈", delay <= 400L)
     }
 
-    /** 两栏之间的 gutter 与卡片间距保持原样 —— "紧凑"不等于"把两张卡粘在一起"。 */
     @Test
-    fun `pane card inset is untouched so the two cards stay distinguishable`() {
-        assertEquals("paneCardInset 不应被改动", 6f, Dimens.paneCardInset.value, 0.01f)
-        assertEquals("paneDividerWidth 不应被改动", 1f, Dimens.paneDividerWidth.value, 0.01f)
+    fun `pane gap is narrower than two outer margins and keeps the cards distinct`() {
+        assertEquals(6f, Dimens.paneCardInset.value, 0.01f)
+        assertEquals(8f, Dimens.paneGutter.value, 0.01f)
+        assertTrue(Dimens.paneGutter < Dimens.paneCardInset * 2)
     }
 
     // ---------------------------------------------------------- 0.1.60 进一步紧凑

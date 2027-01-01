@@ -667,12 +667,12 @@ fun BrowserPane(
                 // 0.1.59 性能：这里原来每个布局回调都拼一次字符串并写 logcat。
                 // 拖放登记已稳定，诊断日志删除（`DragDiag` 只在手势事件里保留）。
             }
-            // 每栏是一张**浮在浅灰页面底上的白色圆角卡片**（MIUI 设置页的基本单元）：
-            // 先留出 8dp 的卡间距让灰底露出来，再裁圆角、再铺卡片底色。
-            // 顺序不能换：clip 必须在 background 之前，否则圆角外会漏出一圈直角颜色。
+            // 只收窄靠中间的一侧。投放区域仍覆盖整栏，拖动跨过中缝时可连续命中。
             .padding(
-                horizontal = Dimens.paneCardInset,
-                vertical = Dimens.paneCardInset,
+                start = if (slot == Slot.LEFT) Dimens.paneCardInset else Dimens.paneGutter / 2,
+                end = if (slot == Slot.RIGHT) Dimens.paneCardInset else Dimens.paneGutter / 2,
+                top = Dimens.paneCardInset,
+                bottom = Dimens.paneCardInset,
             )
             .clip(RoundedCornerShape(Dimens.paneCardCornerRadius))
             .drawBehind { drawRect(containerColor.value) }

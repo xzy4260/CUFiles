@@ -222,6 +222,10 @@ object Dimens {
      */
     val bottomBarHeight = 50.dp
 
+    /** 底栏与文件卡片外侧对齐，圆角略大于文件卡片。 */
+    val bottomBarCornerRadius = 20.dp
+    val bottomBarElevation = 2.dp
+
     /** 底栏同步按钮的圆形直径。 */
     val bottomBarSyncButtonSize = 38.dp
 
@@ -251,7 +255,7 @@ object Dimens {
      */
     val bottomBarIconSize = 22.dp
 
-    /** 底栏同步双箭头画布的宽度（等比缩：26dp → 24dp，保持 54:42 的参考图比例）。 */
+    /** 底栏同步双箭头的画布边长。 */
     val bottomBarSyncArrowsWidth = 24.dp
 
     /** 底栏按钮之间的水平间距（`SpaceEvenly` 下不作为布局参数，保留给文档与单测）。 */
@@ -259,22 +263,14 @@ object Dimens {
 
     // ---------------- 双栏 ----------------
 
-    /**
-     * 每栏作为一张卡片时，卡片与屏幕边缘 / 另一栏之间的间距。
-     *
-     * MIUI 的「灰底 + 白卡片」靠的正是这圈灰：卡片之间不留缝，灰底就露不出来，
-     * 层级也就没了。6dp 是实测下来既看得出是两张卡、又不浪费双栏宝贵宽度的值。
-     */
+    /** 文件卡片的外侧和上下边距，单栏选择器四边也使用此值。 */
     val paneCardInset = 6.dp
 
     /** 每栏卡片的圆角（Miuix [top.yukonga.miuix.kmp.basic.CardDefaults.CornerRadius] 同为 16dp）。 */
     val paneCardCornerRadius = 16.dp
 
-    /** 两栏之间的分隔线宽度。 */
-    val paneDividerWidth = 1.dp
-
-    /** 两栏之间的 gutter（分隔线两侧的留白）。 */
-    val paneGutter = 0.dp
+    /** 双栏中间的总留白，由两张卡片各承担一半。 */
+    val paneGutter = 8.dp
 
     /** 竖屏时上下两栏之间的间距。 */
     val paneStackSpacing = 8.dp

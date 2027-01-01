@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -94,7 +93,6 @@ import com.cufiles.data.PrivilegeLog
 import com.cufiles.data.ShizukuBinderBridge
 import com.cufiles.data.ShizukuPermission
 import com.cufiles.data.StoragePaths
-import com.cufiles.ui.Dimens
 import com.cufiles.ui.ExitConfirmation
 import com.cufiles.ui.Motion
 import kotlinx.coroutines.isActive
@@ -128,7 +126,6 @@ import com.cufiles.ui.components.CuTaskPanelHost
 import com.cufiles.ui.components.CuTaskStatusBar
 import com.cufiles.ui.components.toCuRemoteOpenPhase
 import com.cufiles.ui.glass.CuGlassDialog
-import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 
@@ -146,7 +143,7 @@ import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
  *  ├ topBar      : 侧栏 · 勾 · 面包屑⇄路径栏 · 笔⇄叉 · 小悬窗       ← 单行
  *  ├ bottomBar   : 回退 · 前进 · ＋ · 同步双箭头 · 上级              ← 只作用于激活槽
  *  ├ snackbarHost: 文件「暂不支持打开」/ 同步结果 / 新建结果
- *  └ content     : 左栏 │ 竖直分隔线 │ 右栏                          ← 各自 PullToRefresh
+ *  └ content     : 左右等宽文件卡片，各自支持 PullToRefresh
  * ```
  *
  * **状态真值源**：所有导航（当前目录、back / forward、同步）都委托
@@ -2118,14 +2115,6 @@ fun BrowserScreen(
 }
 
 /**
- * 双栏核心区：**左栏 │ 竖直分隔线 │ 右栏**，永远左右并排。
- *
- * 需求明确要求「左右双栏 + 中间 VerticalDivider」，因此这里不做窄屏上下堆叠的
- * 自适应——两栏各占 50% 宽度，`paneMinWidth` 仅作为内容内边距的收缩依据。
- * 栏切换的过渡由栏自身的底色/位移动画承担，这里不再叠加整栏转场，
- * 避免「换个焦点整块内容重排」的廉价感。
- */
-/**
  * 「长按 500ms」与「移动超阈值」**谁先到**的三态结果（0.1.31 t50）。
  *
  * ## 为什么不用 `null` 承载"提前结束"
@@ -2202,8 +2191,6 @@ private fun DualPaneBody(
     onInlineRenameCommit: (() -> Unit)? = null,
     onInlineRenameBounds: ((Rect?) -> Unit)? = null,
 ) {
-    val colors = MiuixTheme.colorScheme
-
     // ── 0.1.27 t20：跨栏拖放的**唯一手势所有者**（包住左右两栏的稳定 Box）───
     //
     // ## 为什么必须在这一层
@@ -2651,12 +2638,6 @@ private fun DualPaneBody(
             inlineRenameState = inlineRenameState,
             onInlineRenameCommit = onInlineRenameCommit,
             onInlineRenameBounds = onInlineRenameBounds,
-        )
-        VerticalDivider(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(Dimens.paneDividerWidth),
-            color = colors.dividerLine,
         )
         BrowserPane(
             slot = Slot.RIGHT,

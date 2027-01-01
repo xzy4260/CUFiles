@@ -17,17 +17,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,48 +41,10 @@ import com.cufiles.ui.Dimens
 import com.cufiles.ui.Motion
 import com.cufiles.ui.browser.cuPressFeedback
 import com.cufiles.ui.components.CuSymbols
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.pressable
 
-/**
- * 浏览器底栏。
- *
- * 五个动作**全部只作用于激活槽**，并且在底栏宽度内**等距分布**：
- * ```
- * [回退]  [前进]  [＋新建]  [同步]  [上级]
- * ```
- *
- * **为什么改成等距**：早先的实现用 `SpaceBetween` + 左右各一个 `Row` 分组，结果是
- * 「回退 / 前进」挤成一簇、「同步 / 上级」挤成一簇，只有＋号前后空出一大片 —— 五枚
- * 按钮读起来是「2 + 1 + 2」三段，而不是一条连贯的操作条。现在五枚按钮**直接是同一个
- * Row 的五个子项**，由 `Arrangement.SpaceEvenly` 在它们之间（**含两端**）插入等宽间隙，
- * 因此屏幕上量出来的六个间隙完全一致。
- *
- * 每枚按钮的**触控**边长统一为 [Dimens.bottomBarButtonSize]（**48dp**），
- * 里面画的图标是 [Dimens.bottomBarIconSize]（**22dp**）。1.1.0 用户第 ③ 条
- * 「底栏高度降低一点点，内部按钮也对应缩小一点点」落地的就是这两条：
- *
- * - **高度**：[Dimens.bottomBarHeight] 56dp → 50dp；
- * - **视觉尺寸**：图标 24dp → 22dp、同步双箭头 26dp → 24dp（等比，造型不变）；
- * - **热区**：44dp → 48dp（这是**变大**的方向，故意的 —— 44dp 本来就在
- *   WCAG 2.5.5 的 48dp 线下，而"按钮缩小"指的是图标，不是可点范围）。
- *
- * ## 五键等距没有被破坏（实测）
- *
- * 五枚盒子是同一个 Row 的平级子项 + `SpaceEvenly`，间隙
- * `(W − 5 × box) / 6`，在 1080px 宽上：
- * ```
- * 改前 盒 44dp = 115.5px → 间隙 (1080 − 577.5)/6 = 83.75px，中心距 199.25px
- * 改后 盒 48dp = 126.0px → 间隙 (1080 − 630.0)/6 = 75.00px，中心距 201.00px
- * ```
- * 六个间隙依旧**完全相等**（`SpaceEvenly` 保证），中心距只差 1.75px（0.9%），
- * 肉眼读不出"间距变了"。实测 `uiautomator dump` 的五个 `content-desc` 盒子见
- * docs/T3-UI-FINE-TUNE.md §3。
- *
- * 视觉上「＋」用主色实心圆突出，但它**不参与任何特殊布局**——突出来自填充色，而不是
- * 额外的外边距，所以不会破坏等距。
- */
 /**
  * 底栏某枚按钮**现在能不能点** —— 纯函数，由渲染与测试**共用**（0.1.34 t60）。
  *
@@ -146,8 +112,8 @@ internal fun selectionBarActionEnabled(inert: Boolean, functional: Boolean = tru
     !inert && functional
 
 /**
- * @param state 浏览器状态。
- * @param onNewEntry 点「＋」：打开新建弹窗。
+ * 底栏与文件卡片外侧对齐。普通模式和多选模式共用五个等距的 48dp 触控区域，
+ * 切换时只变换图标，全部操作都作用于当前激活栏。
  */
 @Composable
 fun BrowserBottomBar(
@@ -279,19 +245,6 @@ fun BrowserBottomBar(
         animationSpec = Motion.panelToggle(),
         label = "syncRightShift",
     )
-    // 字重也跟着走：高亮侧更实、另一侧更轻，是非颜色维度上的第二重提示，
-    // 让人在灰度/低对比配色下也能一眼看出「往哪边同步」。
-    val leftWeight by animateFloatAsState(
-        targetValue = if (highlightRight) SyncArrowDimWeight else SyncArrowLitWeight,
-        animationSpec = Motion.stateChange(),
-        label = "syncLeftWeight",
-    )
-    val rightWeight by animateFloatAsState(
-        targetValue = if (highlightRight) SyncArrowLitWeight else SyncArrowDimWeight,
-        animationSpec = Motion.stateChange(),
-        label = "syncRightWeight",
-    )
-
     // 激活栏才决定当前模式。改变选择数量不会重播，切换栏和滑回撤销可直接反向。
     val selecting = activePane.hasSelection
     val progress = animateFloatAsState(
@@ -331,27 +284,17 @@ fun BrowserBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // **底栏容器背景必须保留**（用户第 ③ 条）：列表滚到底时内容会从底栏后面
-            // 经过，没有这层不透明底色就会"透出来"。
-            //
-            // 0.7.0 撤销全站 glass 后，这里从
-            // `background(glassBarContainerColor(colors.surface)) + glassBarSurface(...)`
-            // 简化成直接的 `colors.surface`：
-            // - `glassBarContainerColor` 在无 glass 环境时**恒等于** 传入的 fallback，
-            //   而 `LocalGlassEnvironment` 全工程没有任何地方 provides 非默认值，
-            //   所以那层调用只是恒等转发；
-            // - `glassBarSurface` 已退化为 `= this` 空操作（且带 `@Deprecated(WARNING)`，
-            //   留着会产生编译警告）。
-            // 直接写容器色，语义相同、不再有死代码与警告。
-            .background(colors.surface),
+            // 铺满安全区，避免列表从圆角外透出。仅操作行绘制平滑圆角。
+            .background(colors.background)
+            .navigationBarsPadding()
+            .padding(horizontal = Dimens.paneCardInset),
     ) {
-        HorizontalDivider(color = colors.dividerLine)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // Scaffold 挂了 bottomBar 后不再注入底部安全区，必须自己补。
-                .navigationBarsPadding()
-                .height(Dimens.bottomBarHeight),
+                .height(Dimens.bottomBarHeight)
+                .shadow(Dimens.bottomBarElevation, RoundedCornerShape(Dimens.bottomBarCornerRadius), clip = false)
+                .squircleSurface(colors.surfaceContainer, Dimens.bottomBarCornerRadius),
             verticalAlignment = Alignment.CenterVertically,
             // 五枚按钮是同一个 Row 的平级子项：SpaceEvenly 让六个间隙（含两端）等宽。
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -386,7 +329,7 @@ fun BrowserBottomBar(
                             if (normalAction.symbol == null) {
                                 SyncArrows(
                                     leftAlpha, rightAlpha, leftColor, rightColor, leftShift, rightShift,
-                                    leftWeight, rightWeight, normalAction.enabled,
+                                    normalAction.enabled,
                                 )
                             } else {
                                 CuIcon(normalAction.symbol, null, tint = normalTint, size = Dimens.bottomBarIconSize)
@@ -405,84 +348,6 @@ fun BrowserBottomBar(
         }
     }
 }
-
-/**
- * 双箭头画布的宽度。
- *
- * **几何数值全部来自对 `111.jpg`（315×315）的逐像素测量**，不是估的：
- * - 上方箭头（`→`，暗）：bbox x 152..184（宽 33）、y 135..157（高 23）
- *   - 三角头竖边在 x=173，顶点在 x=184 → 头宽 12；箭杆 x 152..172 → 长 21
- *   - 箭杆纵向只占 y 144..149（6px 厚），上下各留 9px 给三角头的斜边
- * - 下方箭头（`←`，亮）：bbox x 131..162（宽 32）、y 153..176（高 24）
- *   - 三角头竖边在 x=142，顶点在 x=131 → 头宽 12；箭杆 x 143..162 → 长 20
- * - 两枚盒子的**相对位移**：dx = 131−152 = −21px、dy = 153−135 = +18px
- * - 合并后整体 bbox：x 131..184（宽 54）、y 135..176（高 42）
- *
- * 两枚箭头本该完全同形（镜像），测出来 33 与 32、21 与 20 的 1px 差是 JPEG 压缩与
- * 阈值分割的噪声，因此**统一取 33 / 21**，让两枚在像素上严格互为镜像。
- *
- * 于是「设计单位」就直接取参考图的像素：整体 54×42，单枚 33×23。绘制时用
- * `size.width / 54` 求单位长度，任何尺寸下比例都与参考图逐像素一致。
- *
- * **26dp → 24dp（1.1.0，用户第 ③ 条「内部按钮也对应缩小一点点」）**：
- * 只改画布宽度、**不改任何设计单位**（`DesignWidth = 54` / `ArrowWidth = 33` /
- * `LeftArrowOriginY = 18` 等全部原样），所以两枚箭头的**造型与错位比例逐像素不变** ——
- * 缩小的只是整体缩放系数 `unit = size.width / 54`（由 0.481dp/单位 变成
- * 0.444dp/单位，−7.7%），与旁边 22dp 的图标同一档。
- *
- * 落位：24dp 画布落在 48dp 的方形热区（[Dimens.bottomBarButtonSize]）内，
- * 左右各余 12dp、上下各余约 13.3dp，留白仍足够容纳高亮侧那 1.5dp 的"探出"位移。
- */
-private val SyncArrowsWidth = Dimens.bottomBarSyncArrowsWidth
-
-/**
- * 双箭头画布的高度。
- *
- * 严格跟随参考图 54:42 的宽高比 —— 写死成 20dp 会把两枚箭头压扁
- * （54/42 = 1.2857，而 26/20 = 1.3）。
- */
-private val SyncArrowsHeight = SyncArrowsWidth * (DesignHeight / DesignWidth)
-
-/** 参考图整体 bbox 在设计单位下的宽度（像素数）。 */
-private const val DesignWidth = 54f
-
-/** 参考图整体 bbox 在设计单位下的高度（像素数）。 */
-private const val DesignHeight = 42f
-
-/** 单枚箭头盒子的宽（设计单位）：33 = 箭杆 21 + 三角头 12。 */
-private const val ArrowWidth = 33f
-
-/** 单枚箭头盒子的高（设计单位）。 */
-private const val ArrowHeight = 23f
-
-/** 箭杆长度（设计单位）：从盒子左缘到三角头竖边。 */
-private const val ArrowShaftLength = 21f
-
-/** 箭杆半厚（设计单位）：实测箭杆 6px 厚。 */
-private const val ArrowShaftHalf = 3f
-
-/** 指右箭头（`→`）的盒子在整体画布中的左上角偏移，来自上面的相对位移测量。 */
-private const val RightArrowOriginX = 21f
-private const val RightArrowOriginY = 0f
-
-/** 指左箭头（`←`）的盒子在整体画布中的左上角偏移，来自上面的相对位移测量。 */
-private const val LeftArrowOriginX = 0f
-private const val LeftArrowOriginY = 18f
-
-/** 高亮侧箭头的可变字重：更实一点。 */
-private const val SyncArrowLitWeight = 620f
-
-/** 非高亮侧箭头的可变字重：更轻一点。 */
-private const val SyncArrowDimWeight = 340f
-
-/**
- * 字重最轻 / 最重时，箭杆厚度的倍率。
- *
- * 只取 ±10%：既能在灰度（关掉颜色对比）下看出哪一侧被点亮，又不会偏离参考图
- * 「两枚一样粗」的观感。参考图两枚都是 6px，±10% 是 ±0.6px，肉眼只读得出"更实一点"。
- */
-private const val SyncArrowWeightThin = 0.9f
-private const val SyncArrowWeightThick = 1.1f
 
 /** 高亮侧箭头沿自己方向的"探出"量（dp）：把方向感做进位移里。 */
 private const val SyncArrowProbe = 1.5f
@@ -546,120 +411,41 @@ private fun SyncArrows(
     rightColor: Color,
     leftShift: Float,
     rightShift: Float,
-    leftWeight: Float,
-    rightWeight: Float,
     enabled: Boolean,
 ) {
     val disabledTint = MiuixTheme.colorScheme.disabledOnSecondaryVariant
-    Canvas(
-        modifier = Modifier.size(
-            width = SyncArrowsWidth,
-            height = SyncArrowsHeight,
-        ),
-    ) {
-        // 设计单位 → 像素：宽度方向的缩放即可代表全部（画布宽高比与参考图一致）。
-        val unit = size.width / DesignWidth
-        // 先画下方那枚（指左），后画上方那枚（指右）：两枚在视觉上不重叠，
-        // 但固定绘制顺序可以避免任何抗锯齿叠色的意外。
-        // 禁用时两枚箭头**都**换成禁用色、且清掉方向高亮的差异
-        // （禁用态下"内容往哪边流"这件事不存在，留着半亮半暗会像"还是能点"）。
-        // 位移也归零：禁用时箭头不该还在"往自己方向探"。
-        drawArrow(
-            originX = LeftArrowOriginX,
-            originY = LeftArrowOriginY,
-            unit = unit,
-            pointingRight = false,
-            color = if (enabled) leftColor else disabledTint,
-            opacity = if (enabled) leftAlpha else 1f,
-            shiftDp = if (enabled) leftShift else 0f,
-            weight = if (enabled) leftWeight else SyncArrowDimWeight,
-        )
-        drawArrow(
-            originX = RightArrowOriginX,
-            originY = RightArrowOriginY,
-            unit = unit,
-            pointingRight = true,
-            color = if (enabled) rightColor else disabledTint,
-            opacity = if (enabled) rightAlpha else 1f,
-            shiftDp = if (enabled) rightShift else 0f,
-            weight = if (enabled) rightWeight else SyncArrowDimWeight,
-        )
+    val arrow = remember { Path() }
+    Canvas(Modifier.size(Dimens.bottomBarSyncArrowsWidth)) {
+        drawArrow(arrow, false, if (enabled) leftColor else disabledTint,
+            if (enabled) leftAlpha else 1f, if (enabled) leftShift else 0f)
+        drawArrow(arrow, true, if (enabled) rightColor else disabledTint,
+            if (enabled) rightAlpha else 1f, if (enabled) rightShift else 0f)
     }
 }
 
-/**
- * 画一枚「箭杆 + 三角头」的左右箭头。
- *
- * 形状按 `111.jpg` 实测：单枚 33×23（设计单位），箭杆占左侧 21、厚 6，
- * 三角头占右侧 12 且纵向撑满 23。指左那枚是严格的水平镜像。
- *
- * @param originX 箭头盒子在画布中的左上角 X（设计单位）。
- * @param originY 箭头盒子在画布中的左上角 Y（设计单位）。
- * @param unit 一个设计单位对应的像素数。
- * @param pointingRight `true` 画指向右的（`→`），`false` 画指向左的（`←`）。
- * @param color 着色，来自 `MiuixTheme.colorScheme`。
- * @param opacity 0f–1f 的图层不透明度（高亮侧 1f、另一侧 0.45f）。
- * @param shiftDp 沿箭头方向的位移（dp），高亮侧朝自己的方向"探出"一点；
- *   调用方对左箭头传负值、右箭头传正值，因此这里统一按"屏幕 X 方向"相加即可。
- * @param weight 可变字重（150–700），映射成箭杆粗细，作为颜色之外的第二重提示。
- */
+/** 两箭头共用 24 × 24 坐标系。箭杆和箭头一起描边，半透明时交点不会加深。 */
 private fun DrawScope.drawArrow(
-    originX: Float,
-    originY: Float,
-    unit: Float,
+    path: Path,
     pointingRight: Boolean,
     color: Color,
     opacity: Float,
     shiftDp: Float,
-    weight: Float,
 ) {
-    val resolved = color.copy(alpha = color.alpha * opacity.coerceIn(0f, 1f))
-    // 箭头朝哪边，就往哪边探 1.5dp —— 与上一版 `translationX = shift * density` 等价。
-    val travel = shiftDp * density
-    // 字重映射到箭杆厚度：340 → 0.9×，620 → 1.1×，中点 480 → 1×。
-    val weightFraction = ((weight - SyncArrowDimWeight) / (SyncArrowLitWeight - SyncArrowDimWeight))
-        .coerceIn(0f, 1f)
-    val halfThickness = ArrowShaftHalf * unit *
-        (SyncArrowWeightThin + (SyncArrowWeightThick - SyncArrowWeightThin) * weightFraction)
-
-    val boxLeft = originX * unit + travel
-    val boxTop = originY * unit
-    val boxWidth = ArrowWidth * unit
-    val boxHeight = ArrowHeight * unit
-    val centerY = boxTop + boxHeight / 2f
-
-    if (pointingRight) {
-        // 箭杆：从盒子左缘到三角形底边。
-        drawRect(
-            color = resolved,
-            topLeft = Offset(boxLeft, centerY - halfThickness),
-            size = Size(ArrowShaftLength * unit, halfThickness * 2f),
-        )
-        // 三角头：底边贴箭杆末端，顶点落在盒子右缘中线。
-        drawPath(
-            path = Path().apply {
-                moveTo(boxLeft + ArrowShaftLength * unit, boxTop)
-                lineTo(boxLeft + boxWidth, centerY)
-                lineTo(boxLeft + ArrowShaftLength * unit, boxTop + boxHeight)
-                close()
-            },
-            color = resolved,
-        )
-    } else {
-        // 指左是水平镜像：箭杆贴盒子右缘，三角头顶点落在盒子左缘中线。
-        drawRect(
-            color = resolved,
-            topLeft = Offset(boxLeft + boxWidth - ArrowShaftLength * unit, centerY - halfThickness),
-            size = Size(ArrowShaftLength * unit, halfThickness * 2f),
-        )
-        drawPath(
-            path = Path().apply {
-                moveTo(boxLeft + boxWidth - ArrowShaftLength * unit, boxTop)
-                lineTo(boxLeft, centerY)
-                lineTo(boxLeft + boxWidth - ArrowShaftLength * unit, boxTop + boxHeight)
-                close()
-            },
-            color = resolved,
-        )
-    }
+    val unit = size.width / 24f
+    val direction = if (pointingRight) 1f else -1f
+    val y = center.y - direction * 4f * unit
+    val tip = center.x + direction * 8.5f * unit + shiftDp * density
+    val wing = tip - direction * 4f * unit
+    path.reset()
+    path.moveTo(tip - direction * 16f * unit, y)
+    path.lineTo(tip, y)
+    path.moveTo(wing, y - 4f * unit)
+    path.lineTo(tip, y)
+    path.lineTo(wing, y + 4f * unit)
+    drawPath(
+        path = path,
+        color = color,
+        alpha = opacity.coerceIn(0f, 1f),
+        style = Stroke(width = (1.55f + 0.4f * opacity) * unit, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
 }
