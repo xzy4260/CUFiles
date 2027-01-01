@@ -127,8 +127,6 @@ internal data class AudioTags(
         // Inspect the source stream, not the filename, user tags, or resampled playback output.
         private fun highResolution(codec: String?, rate: Long, bits: Long): Boolean {
             if (codec == null) return false
-            // FFmpeg reports DSD in packed bytes per second per channel.
-            if (codec.startsWith("dsd_") || codec == "dst") return rate >= 352_800
             if (rate < 88_200 || bits < 24) return false
             return codec in lossless || codec.startsWith("pcm_s") || codec.startsWith("pcm_u") ||
                 codec.startsWith("pcm_f") || codec == "pcm_bluray" || codec == "pcm_dvd"
@@ -139,6 +137,11 @@ internal data class AudioTags(
                 .associate { it[0].lowercase(Locale.ROOT) to it[1].trim() }
             fun number(key: String) = tags[key]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
             val duration = number("@ms").coerceAtMost(Int.MAX_VALUE.toLong())
+            val source = tags["@codec"]?.lowercase(Locale.ROOT)
+            val dsd = source?.startsWith("dsd_") == true || source == "dst"
+            // FFmpeg's DSF and DSDIFF demuxers report the rate of packed bytes per channel.
+            val rate = number("@hz") * if (dsd) 8 else 1
+            val bits = if (dsd) 1L else number("@bits")
             val embedded = tags.filterKeys { it.startsWith("lyrics") || it in setOf("unsyncedlyrics", "syncedlyrics", "lrc", "lyric", "unsynced lyrics") }
                 .values.map { Lyrics.parse(it, duration) }
             val other = sidecar?.let { Lyrics.parse(it, duration) }
@@ -146,12 +149,16 @@ internal data class AudioTags(
                 ?: embedded.firstOrNull { it.lines.isNotEmpty() } ?: other ?: Lyrics(emptyList())
             val details = buildList {
                 val format = name.substringAfterLast('.', "").uppercase(Locale.ROOT)
-                val codec = tags["@codec"]?.uppercase(Locale.ROOT)?.removePrefix("PCM_")?.replace('_', ' ')
+                val codec = when {
+                    !dsd -> source?.uppercase(Locale.ROOT)?.removePrefix("PCM_")?.replace('_', ' ')
+                    rate > 0 && rate % 44_100L == 0L -> "DSD${rate / 44_100L}"
+                    else -> "DSD"
+                }
                 add("编码" to listOfNotNull(format.takeIf { it.isNotBlank() }, codec).distinct().joinToString(" · "))
-                number("@hz").takeIf { it > 0 }?.let { add("采样率" to "${it} Hz") }
+                if (rate > 0) add("采样率" to "$rate Hz")
                 number("@bps").takeIf { it > 0 }?.let { add("比特率" to "${(it + 500) / 1000} kbps") }
                 number("@channels").takeIf { it > 0 }?.let { add("声道" to when (it) { 1L -> "单声道"; 2L -> "立体声"; else -> "$it 声道" }) }
-                number("@bits").takeIf { it > 0 }?.let { add("位深" to "$it bit") }
+                if (bits > 0) add("位深" to "$bits bit")
                 for ((key, label) in listOf("date" to "日期", "genre" to "流派", "track" to "曲目", "disc" to "碟号",
                     "album_artist" to "专辑艺术家", "composer" to "作曲", "lyricist" to "作词", "copyright" to "版权", "comment" to "备注")) {
                     tags[key]?.let { add(label to it.take(512)) }
@@ -159,7 +166,7 @@ internal data class AudioTags(
             }
             return AudioTags(tags["title"]?.take(256) ?: name, (tags["artist"] ?: tags["album_artist"])?.take(256),
                 tags["album"]?.take(256), duration, details, lyrics,
-                highResolution(tags["@codec"]?.lowercase(Locale.ROOT), number("@hz"), number("@bits")))
+                if (dsd) rate >= 2_822_400 else highResolution(source, rate, bits))
         }
     }
 }
