@@ -121,6 +121,7 @@ class PaneUiState {
      */
     var scrolling: Boolean by mutableStateOf(false)
         private set
+    internal var scrolled by mutableStateOf(false)
 
     fun updateScrolling(value: Boolean) {
         if (scrolling != value) scrolling = value
@@ -1558,6 +1559,13 @@ class BrowserState(
      * 这些都不是「点面包屑」，所以不能保留钉住路径 —— 用户输入一条新路径时，
      * 面包屑必须直接显示新路径，而不是继续展示旧的完整路径。
      */
+    internal fun openProvider(slot: Slot) {
+        val target = current(slot) as? FileLocation.SafUri ?: return
+        val failed = pane(slot)
+        if (failed.location != target || failed.error?.cause !is com.cufiles.data.ProviderUnavailable) return
+        onOpenTree?.invoke(TreeOpen(slot, target, launchProvider = true))
+    }
+
     internal fun treeRecordsChanged(removed: Set<Long> = emptySet()) {
         val records = (repository as? com.cufiles.data.TreeRepository)?.trees?.records?.value.orEmpty()
         for (slot in Slot.entries) {

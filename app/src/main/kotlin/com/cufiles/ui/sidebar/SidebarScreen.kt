@@ -7,8 +7,6 @@ import android.content.pm.PackageManager
 import android.os.StatFs
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -58,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.cufiles.core.FileLocation
 import com.cufiles.core.Paths
 import com.cufiles.core.SizeText
-import com.cufiles.core.Slot
 import com.cufiles.data.TreeRecord
 import com.cufiles.data.remote.RemoteConfig
 import com.cufiles.data.remote.RemoteConnection
@@ -72,16 +68,24 @@ import com.cufiles.ui.glass.CuGlassMenuTriggerState
 import com.cufiles.ui.glass.rememberCuGlassMenuTriggerState
 import com.cufiles.ui.remote.CuProtocolMorphMenu
 import com.cufiles.ui.remote.RemoteProtocolPickerPopup
+import com.cufiles.ui.remote.StorageIcon
+import com.cufiles.ui.glass.cuGlassMenuBackdrop
+import com.cufiles.ui.glass.rememberCuGlassMenuBackdropHost
+import com.cufiles.ui.glass.LocalCuGlassMenuBackdropHost
+import com.cufiles.ui.glass.rememberScrollHeader
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.saveable.rememberSaveable
+import top.yukonga.miuix.kmp.icon.symbol.HtmlViewer
 import com.cufiles.ui.remote.protocolMorphMenuAvailable
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AllSdCardData
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -114,7 +118,7 @@ import kotlinx.coroutines.withContext
  *
  * `layout/DialogMotionKt` / `layout/SheetMotionKt` 只提供对话框与底部面板的弹簧，
  * 没有"从左侧水平位移"的入口。所以侧栏本体按 MIUI 的观感自绘，**但每一块内容都用
- * miuix 组件**（`GlassCard` 分组卡 + `Card`/`BasicComponent` 行 + `HorizontalDivider`
+ * miuix 组件**（`Card` 分组卡 + `BasicComponent` 行 + `HorizontalDivider`
  * + `Text` 排版 + `MiuixTheme.colorScheme` 令牌），只有"面板形状 / 位移 / 遮罩"
  * 这三样库里确实没有的东西是自绘的。
  *
@@ -130,9 +134,8 @@ import kotlinx.coroutines.withContext
  * │ │ ──────────────────────── │ │
  * │ │ 💾 设备存储 /storage/…    │ │ ← 第二项：/storage/emulated/0
  * │ └──────────────────────────┘ │
- * │ 更多分组（收藏夹/卷挂载/标签）… │ ← 扩展位（用户："先这样，后面补充"）
+ * │ 网络存储、后台连接、工具        │
  * │                              │
- * │ 位置将作用于左栏              │ ← 目标槽提示（侧栏里看不到顶栏 L/R 徽标）
  * └──────────────────────────────┘ ← 导航栏安全区
  * ```
  *
@@ -191,7 +194,6 @@ import kotlinx.coroutines.withContext
  *   否则用户会以为已经跳到新页面、找不到"还能关掉"这件事。
  *
  * @param show 是否展开。
- * @param activeSlot 当前激活槽（侧栏的导航动作作用于它，与底栏五个动作同一口径）。
  * @param onDismiss 关闭请求（遮罩点击 / 由调用方的返回键处理调用）。**不再有
  *   「拖动关闭」这一路** —— 面板弹出后不接受任何拖拽，见上面「交互」一节。
  * @param onNavigate 选中一个位置；**由调用方决定作用于哪个槽**（本组件只上报目标）。
@@ -199,6 +201,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun CuSidebar(
+    onHtmlPreview: () -> Unit,
     treeRecords: List<TreeRecord>,
     onPickTree: () -> Unit,
     onOpenTree: (TreeRecord) -> Unit,
@@ -206,7 +209,6 @@ fun CuSidebar(
     onEditTree: (TreeRecord) -> Unit,
     onDeleteTree: (TreeRecord) -> Unit,
     show: Boolean,
-    activeSlot: Slot,
     onDismiss: () -> Unit,
     onNavigate: (FileLocation) -> Unit,
     onOpenSettings: () -> Unit,
@@ -335,6 +337,7 @@ fun CuSidebar(
     val sidebarMenus = remember { androidx.compose.runtime.snapshots.SnapshotStateMap<Any, com.cufiles.ui.glass.CuGlassMenuEntry>() }
 
     val addTrigger = rememberCuGlassMenuTriggerState()
+    val menuBackdrop = rememberCuGlassMenuBackdropHost()
     var protocolMenuVisible by remember { mutableStateOf(false) }
     // 加号在 window 里的矩形 —— **只给退化路径当起点**（glass 可用时用不到）。
     var addAnchorBounds by remember { mutableStateOf(Rect.Zero) }
@@ -351,6 +354,7 @@ fun CuSidebar(
     Box(modifier = modifier.fillMaxSize()) {
     CompositionLocalProvider(
         com.cufiles.ui.glass.LocalCuGlassMenus provides sidebarMenus,
+        LocalCuGlassMenuBackdropHost provides menuBackdrop,
     ) {
         // ── 遮罩 ────────────────────────────────────────────────────────────
         //
@@ -439,9 +443,11 @@ fun CuSidebar(
                     )
                     .shadow(elevation = SidebarPanelElevation, shape = shape, clip = false)
                     .clip(shape)
-                    .background(colors.surface),
+                    .cuGlassMenuBackdrop(menuBackdrop)
+                    .background(colors.background),
             ) {
                 SidebarContent(
+                    onHtmlPreview = onHtmlPreview,
                     treeRecords = treeRecords,
                     onOpenTree = onOpenTree,
                     onTreeActions = onTreeActions,
@@ -451,7 +457,6 @@ fun CuSidebar(
                     openPhaseOf = openPhaseOf,
                     openFailureOf = openFailureOf,
                     onRetryRemote = onRetryRemote,
-                    activeSlot = activeSlot,
                     onDismiss = onDismiss,
                     onNavigate = onNavigate,
                     onOpenSettings = onOpenSettings,
@@ -463,7 +468,6 @@ fun CuSidebar(
                     onDeleteRemoteStore = onDeleteRemoteStore,
                     onOpenBackgroundConnection = onOpenBackgroundConnection,
                     onDisconnectRemoteStore = onDisconnectRemoteStore,
-                    onPickProtocol = onPickProtocol,
                     addTrigger = addTrigger,
                     protocolMenuVisible = protocolMenuVisible,
                     onProtocolMenuVisibleChange = { protocolMenuVisible = it },
@@ -555,12 +559,12 @@ internal fun sidebarPanelWidth(screenWidthDp: Int): Dp {
 /** 面板内容：软件名 + 版本号 / 设置入口 / 折叠分组「本地」/ 扩展位 / 目标槽提示。 */
 @Composable
 private fun SidebarContent(
+    onHtmlPreview: () -> Unit,
     treeRecords: List<TreeRecord>,
     onOpenTree: (TreeRecord) -> Unit,
     onTreeActions: (TreeRecord) -> Unit,
     onEditTree: (TreeRecord) -> Unit,
     onDeleteTree: (TreeRecord) -> Unit,
-    activeSlot: Slot,
     onDismiss: () -> Unit,
     onNavigate: (FileLocation) -> Unit,
     onOpenSettings: () -> Unit,
@@ -572,7 +576,6 @@ private fun SidebarContent(
     onDeleteRemoteStore: (RemoteConfig) -> Unit,
     onOpenBackgroundConnection: (RemoteConfig) -> Unit,
     onDisconnectRemoteStore: (RemoteConfig) -> Unit,
-    onPickProtocol: (RemoteProtocol, Rect) -> Unit,
     /** 协议浮层的触发按钮状态（**由 [CuSidebar] 持有**，见那里的说明）。 */
     addTrigger: CuGlassMenuTriggerState,
     /** 协议浮层是否展开。 */
@@ -594,11 +597,12 @@ private fun SidebarContent(
 ) {
     val colors = MiuixTheme.colorScheme
     // 「网络」分组：与「本地」一样**默认展开**（它是用户新加的存储，第一眼要看得见）。
-    var networkExpanded by remember { mutableStateOf(true) }
+    var networkExpanded by rememberSaveable { mutableStateOf(true) }
     // 折叠分组的展开态：**默认展开**。用户要"折叠分组「本地」里面第一个是根目录"，
     // 首次打开就该看得见那两项；折叠是"用户自己收起来"的手势，
     // 不是"默认藏起来等你去发现"。
-    var localExpanded by remember { mutableStateOf(true) }
+    var localExpanded by rememberSaveable { mutableStateOf(true) }
+    var toolsExpanded by rememberSaveable { mutableStateOf(true) }
     // 0.1.79：设备存储副标题从灰色路径改为「已用 / 可用」容量摘要（StatFs 读盘放 IO，
     // 不阻塞首帧；侧栏每次重新组合/打开时统计一次）。
     val storageSummary by produceState(initialValue = "正在统计存储空间…") {
@@ -611,189 +615,13 @@ private fun SidebarContent(
     }
     // 展开 → `ChevronForward` 转 90° = `⌄`（"点我收起"）；
     // 收起 → 转 0° = `>`（"点我展开"）。与 `CuSymbols.upRotation` 同一套口径。
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (localExpanded) 90f else 0f,
-        animationSpec = Motion.stateChange(),
-        label = "sidebarGroupChevron",
-    )
-
-    // 面板本体要一个**全屏** BoxScope 才能摆协议浮层：`GlassPopup` 按 window 坐标
-    // 绝对定位，若直接挂在 `SidebarContent` 的 Column 里，坐标会被 Column 的
-    // 起点（= 面板左上角）平移一次，浮层会跑到面板外面去。所以这里包一层
-    // `fillMaxSize` 的 Box，把浮层作为它的**最后一个**子节点（绘制在最上面）。
-    Box(modifier = Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        // ── 表头：软件名 + 版本号（左） / 设置（右） ───────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = SidebarHeaderHorizontalPadding,
-                    // 右边距收掉一个图标内缩量：`CuIconAction` 的 48dp 盒里图标居中，
-                    // 每侧自带 12dp 留白；若右边距也用 20dp，图标墨迹会离右沿 32dp，
-                    // 比左边文字离左沿（20dp）松一半。收 8dp 后两侧视觉边距一致。
-                    end = SidebarHeaderHorizontalPadding - SidebarHeaderIconInset,
-                    top = SidebarHeaderTopPadding,
-                    bottom = SidebarHeaderBottomPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = SidebarAppName,
-                style = MiuixTheme.textStyles.title3,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
-            )
-            Spacer(Modifier.width(SidebarNameVersionGap))
-            // 版本号紧跟软件名（用户原话"后面跟上版本号"），但**降一档字号与颜色**：
-            // 它不是标题的一部分，而是标题的注脚。取 `onSurfaceVariantSummary`
-            // 而不是 `onSurface`，深浅两套下都能读出层级差。
-            Text(
-                text = appVersionName(),
-                fontSize = SidebarVersionFontSize,
-                color = colors.onSurfaceVariantSummary,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            // ── 1.5.0 用户第 ⑩ 条：设置按钮**左侧**新增「加号」 ──────────────
-            //
-            // 用户原话：*「设置按钮左侧新增加号，点击的动效与右上角按钮一致」*。
-            //
-            // ## 0.1.21（用户第 ① 条，**第三次反馈**）：不是"参数对齐"，是"同一份代码"
-            //
-            // 用户原话：
-            //
-            // > 「侧栏右上角的加号点击动画有问题，是从设置按钮开始的动画，并且动画行为仍与
-            // > 主界面右上角三个点不太一致，请**能照搬就全部照搬**，反正效果必须完全一致」
-            //
-            // 1.5.0~1.7.2 的写法是"加号用 `CuIconAction`（一套按压反馈），浮层用
-            // 库 `GlassPopup`（只插值位置、没有形变），再塞一枚 `Box{trackWindowBounds}`
-            // 量出来的 `Rect` 当锚点"。四件事各自都错一点，用户看到的两个现象
-            // （从设置按钮长出来 / 不像三点）正是这四条的合成结果：
-            //
-            // | | 三点（正确） | 加号（1.7.2） |
-            // |---|---|---|
-            // | 触发按钮 | `CuGlassMenuTrigger`：按压 alpha 0.6 + SinkFeedback + 无圆底 | `CuIconAction`（另一套） |
-            // | 形变起点 | `rememberGlassPopupAnchor()` 挂在按钮自己身上 | 外部 `Rect`，只当摆放坐标 |
-            // | 面板 | `GlassTransformPopup`（尺寸+中心+圆角三轴 + 图标搬运） | `GlassPopup`（**只在动位置**） |
-            // | 绘制层 | root 层（window 坐标只解释一次） | 侧栏面板**内部**（被 clip + translationX 再解释一次） |
-            //
-            // 第四条就是"从设置按钮开始"：面板按 window 坐标定位，但画在侧栏面板的
-            // 裁剪区里、而侧栏自己还有横向位移 ⇒ 落点整体偏到了隔壁那个按钮上。
-            //
-            // 所以这里改成**逐字复用**三点的两件东西：触发按钮 [CuGlassMenuTrigger]
-            // 与 root 层面板（[CuGlassMenuRegistrar] + [CuGlassMorphPanel]，见下面的
-            // `CuProtocolMorphMenu`）。没有再写任何一行动画代码。
-            //
-            // 顺序：`… [＋] [⚙]`。加号必须**在设置左边**（用户原话），
-            // 所以先声明加号、后声明设置 —— Row 按声明顺序从左到右摆放。
-            CuGlassMenuTrigger(
-                state = addTrigger,
-                expanded = protocolMenuVisible,
-                onExpandedChange = onProtocolMenuVisibleChange,
-                modifier = Modifier.trackWindowBounds(onAddButtonBounds),
-                // 触达盒 = 48dp，与设置按钮（`CuIconAction` 的 48dp 盒、内部 24dp 图标）
-                // **逐字同档**。实测（uiautomator，1080×2400 / density 2.625）：
-                //
-                // ```
-                // 加号 clickable Box  bounds [558,173][684,299]  126px = 48dp  中心 x=621.5
-                // 加号图标语义节点   bounds [590,205][653,268]   63px = 24dp
-                // 齿轮图标语义节点   bounds [716,205][779,268]   63px = 24dp  中心 x=747.5
-                // ```
-                //
-                // 两个图标中心距 **126px = 48dp**，两个 48dp 盒在 **x≈684 正好相接**
-                // （`621.5 + 63` 与 `747.5 - 63` 都等于 684.5）。
-                //
-                // ⚠️ 那条 63px 是**图标语义节点的墨迹**，不是触达盒 —— `contentDescription`
-                // 挂在 `CuIcon` 上（内层节点），所以 dump 里带 desc 的那个框永远是 24dp。
-                // 真正的 48dp 触达盒是不带 desc 的那条 `clickable=true` 节点。
-                // **别再拿带 desc 的 63px 当触达盒**（那会得出"触达盒 24dp、低于可访问性下限"
-                // 的错误结论）。
-                size = SidebarHeaderActionSize,
-                content = {
-                    // 图标 24dp，与设置按钮同档。
-                    CuIcon(
-                        symbol = SidebarNetworkSymbols.add,
-                        contentDescription = "添加存储",
-                        size = SidebarHeaderIconSize,
-                        tint = colors.onSurface,
-                    )
-                },
-            )
-            // 设置入口：复用顶栏那枚 `CuIconAction`（**纯图标、没有圆形玻璃遮罩**）。
-            // 用户 1.2.0 明确要求"不要那个按钮的玻璃遮罩效果"，而 `GlassIconButton`
-            // 的按压遮罩在库内无法关闭（逐行核实见 `ui/glass/GlassMenu.kt`），
-            // 所以这里不能用它。
-            CuIconAction(
-                symbol = SidebarSymbols.settings,
-                contentDescription = "设置",
-                onClick = onOpenSettings,
-                tint = colors.onSurface,
-                size = SidebarHeaderActionSize,
-                iconSize = SidebarHeaderIconSize,
-            )
-        }
-
-        // ── 分组区（可滚动：将来加更多分组时不会顶穿面板） ─────────────────────
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .overScrollVertical().verticalScroll(rememberScrollState(), overscrollEffect = null),
-        ) {
-            // 分组头：整行可点，左侧组名、右侧箭头随展开态旋转。
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        role = Role.Button,
-                        onClickLabel = if (localExpanded) "收起本地存储分组" else "展开本地存储分组",
-                        onClick = { localExpanded = !localExpanded },
-                    )
-                    .padding(
-                        horizontal = SidebarGroupHeaderHorizontalPadding,
-                        vertical = SidebarGroupHeaderVerticalPadding,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "本地存储",
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.weight(1f),
-                )
-                CuIcon(
-                    symbol = SidebarSymbols.expand,
-                    contentDescription = null,
-                    size = SidebarGroupChevronSize,
-                    tint = colors.onSurfaceVariantSummary,
-                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
-                )
-            }
-
-            // 分组内容：一张 `GlassCard`（miuix-glass 的玻璃面卡片）包住两行，
-            // 行间用 `HorizontalDivider` 分隔 —— 这正是 MIUI 设置页的分组单元形态。
-            //
-            // ## 为什么用 `GlassCard`，以及它的成本到底是什么
-            //
-            // 用户 1.2.0 要求"多用 glass 组件"。`GlassCard` 的实现（逐字节核对
-            // `GlassCard.kt`）只是把 `Card` 的配色换成 `GlassCardDefaults.colors()`
-            // —— 那些颜色由 `background` / `secondaryContainer` / `onSurfaceContainer`
-            // 三个令牌按主题明暗 lerp 出来，是**半透明的实色**。
-            // 它**不建 backdrop、不跑 RuntimeShader、不录屏**，所以：
-            // - 没有 miuix-blur 的离屏录制开销；
-            // - 不会踩"玻璃采样到自己"的鬼影（那是需要 `Backdrop` 参数的
-            //   `glassPanel` / `glassSurface` 才有的问题）。
-            // 在这个位置它就是"一张更轻的卡片"，正是"多用 glass 但不要按钮玻璃遮罩"
-            // 这条要求下最合适的落点。
+    val scroll = rememberScrollState()
+    val header = rememberScrollHeader(scroll.canScrollBackward)
+    val headHeight = SidebarHeaderTopPadding + SidebarHeaderActionSize + SidebarHeaderBottomPadding
+    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().then(header.content()).overScrollVertical()
+            .verticalScroll(scroll, overscrollEffect = null).padding(top = headHeight)) {
+            SidebarGroupHeader("本地存储", localExpanded, { localExpanded = !localExpanded })
             AnimatedVisibility(
                 visible = localExpanded,
                 enter = expandVertically(Motion.standard(Motion.StateChange)) +
@@ -806,8 +634,9 @@ private fun SidebarContent(
                         .fillMaxWidth()
                         .padding(horizontal = SidebarGroupHorizontalPadding),
                 ) {
-                    GlassCard(
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.defaultColors(color = colors.surfaceContainer, contentColor = colors.onSurface),
                         cornerRadius = SidebarGroupCornerRadius,
                         insideMargin = PaddingValues(0.dp),
                     ) {
@@ -839,7 +668,7 @@ private fun SidebarContent(
                             SidebarSwipeActions("tree:${record.number}", treeSwipes, 0,
                                 onClick = { onOpenTree(record) }, onEdit = { onEditTree(record) },
                                 onDelete = { onDeleteTree(record) }) { modifier, click ->
-                                SidebarLocationRow(SidebarSymbols.storage, record.title,
+                                SidebarLocationRow(SidebarSymbols.root, record.title,
                                     "${record.location.displayPath} · ${record.original}", click,
                                     modifier = modifier, onLongClick = { onTreeActions(record) })
                             }
@@ -887,41 +716,78 @@ private fun SidebarContent(
                 onOpen = { config -> onOpenBackgroundConnection(config) },
                 onDisconnect = { config -> onDisconnectRemoteStore(config) },
             )
+            Spacer(Modifier.height(SidebarSectionSpacing))
+            SidebarGroupHeader("工具", toolsExpanded, { toolsExpanded = !toolsExpanded })
+            AnimatedVisibility(visible = toolsExpanded,
+                enter = expandVertically(Motion.standard(Motion.StateChange)) + fadeIn(Motion.standard(Motion.ContentFade)),
+                exit = shrinkVertically(Motion.standard(Motion.StateChange)) + fadeOut(Motion.standard(Motion.ItemExit))) {
+                Card(modifier = Modifier.fillMaxWidth().padding(horizontal = SidebarGroupHorizontalPadding),
+                    cornerRadius = SidebarGroupCornerRadius, insideMargin = PaddingValues(0.dp),
+                    colors = CardDefaults.defaultColors(color = colors.surfaceContainer, contentColor = colors.onSurface)) {
+                    SidebarLocationRow(MiuixIcons.Symbol.HtmlViewer, "单文件 HTML 预览", null, onHtmlPreview)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
 
-            // ── 扩展位：**0.1.21 起整段删除**（用户第 ⑤ 条）─────────────────
-            //
-            // 用户原话：
-            //
-            // > 「侧拉栏**取消**显示『更多分组将在后续版本』的文字字样」
-            //
-            // 原来这里是「更多分组（收藏夹 / 卷挂载 / 标签）将在后续版本接入」。
-            // 它的本意是"告诉用户后面还会有这些分组"，但实际读起来是**一行与当前
-            // 上下文无关的灰字挂在整个抽屉底部**，而且它承诺的东西一个都还不能用 ——
-            // 与同一个文件里早就写下的那条纪律冲突：
-            //
-            // > 「这里刻意**不放任何假按钮 / 灰化条目**：没做的东西就不该看起来像能做。」
-            //
-            // 所以整段（连同那个 `Spacer`）删掉：分组区因此多出
-            // `SidebarSectionSpacing + 一行 footnote2` 的高度，抽屉底部不再有灰字。
         }
-
-        // ── 底部：**1.5.0 已经什么都不画了** ────────────────────────────────
-        //
-        // 用户原话（第 ⑩ 条）：*「侧栏左下角字样删除」*。
-        //
-        // 删掉的是 1.2.0~1.4.0 那一行「位置将作用于左栏 / 右栏」。它当初存在
-        // 是因为"抽屉里看不到顶栏的 L / R 徽标，所以写一句话说明动作作用于哪一栏"。
-        // 但它在实机上读起来是**一行与上下文无关的灰字挂在整个抽屉的左下角**，
-        // 而它承载的信息（作用于哪一栏）已经由两处承担：
-        // 1. 顶栏那枚 L / R 徽标（点它就能换栏，是**可操作**的同一信息）；
-        // 2. 每一条导航动作**点完就关抽屉、并把那一栏切过去** —— 用户看结果即可。
-        //
-        // 所以这里保留一段**零高度**的收尾（不写任何 Text）：布局上与删除前
-        // 相差的就是那一行的高度（`2 × SidebarSectionSpacing + 一行字`），
-        // 分组区因此多出这点空间 —— 也正是"删掉它"的直接收益。
-        Spacer(Modifier.height(0.dp))
-    }
-
+        header.Bar {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = SidebarHeaderHorizontalPadding,
+                        end = SidebarHeaderHorizontalPadding - SidebarHeaderIconInset,
+                        top = SidebarHeaderTopPadding,
+                        bottom = SidebarHeaderBottomPadding,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val config = LocalConfiguration.current
+                if (config.screenWidthDp >= 360 && config.fontScale < 1.2f) {
+                    Image(painterResource(com.cufiles.R.drawable.ic_about_logo), null, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(9.dp))
+                }
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        maxLines = 1,
+                        text = SidebarAppName,
+                        style = MiuixTheme.textStyles.title3,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                    )
+                    Spacer(Modifier.width(SidebarNameVersionGap))
+                    Text(
+                        text = appVersionName(),
+                        fontSize = SidebarVersionFontSize,
+                        color = colors.onSurfaceVariantSummary,
+                        maxLines = 1,
+                    )
+                }
+                CuGlassMenuTrigger(
+                    state = addTrigger,
+                    expanded = protocolMenuVisible,
+                    onExpandedChange = onProtocolMenuVisibleChange,
+                    modifier = Modifier.trackWindowBounds(onAddButtonBounds),
+                    size = SidebarHeaderActionSize,
+                    content = {
+                        CuIcon(
+                            symbol = SidebarNetworkSymbols.add,
+                            contentDescription = "添加存储",
+                            size = SidebarHeaderIconSize,
+                            tint = colors.onSurface,
+                        )
+                    },
+                )
+                CuIconAction(
+                    symbol = SidebarSymbols.settings,
+                    contentDescription = "设置",
+                    onClick = onOpenSettings,
+                    tint = colors.onSurface,
+                    size = SidebarHeaderActionSize,
+                    iconSize = SidebarHeaderIconSize,
+                )
+            }
+        }
     }
 }
 
@@ -931,7 +797,6 @@ private fun SidebarContent(
  * 直接用 miuix 的 `Card` + `BasicComponent`（与列表行同一套骨架）：
  * - 外层 `Card` 负责按压反馈（`PressFeedbackType.Sink`，Miuix 官方的按压缩放）
  *   与点击；`color = Color.Transparent` 让分组卡片自己的底色透上来 ——
- *   否则会在 `GlassCard` 里再套一张不透明卡，玻璃面就白铺了；
  * - `BasicComponent` 负责 56dp 最小行高、图标与文本的中线对齐、摘要的第二行位置。
  *
  * 摘要（路径）**单行**：`BasicComponent` 的 String 重载本来就不折行，
@@ -941,7 +806,7 @@ private fun SidebarContent(
 private fun SidebarLocationRow(
     symbol: VariableSymbol,
     title: String,
-    summary: String,
+    summary: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
@@ -955,7 +820,7 @@ private fun SidebarLocationRow(
             contentColor = colors.onSurfaceContainer,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
-        showIndication = false,
+        showIndication = true,
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
@@ -963,12 +828,7 @@ private fun SidebarLocationRow(
             title = title,
             summary = summary,
             startAction = {
-                CuIcon(
-                    symbol = symbol,
-                    contentDescription = null,
-                    size = SidebarRowIconSize,
-                    tint = colors.primary,
-                )
+                StorageIcon(symbol, SidebarRowIconSize)
             },
             insideMargin = PaddingValues(
                 horizontal = SidebarRowHorizontalPadding,
@@ -977,9 +837,6 @@ private fun SidebarLocationRow(
         )
     }
 }
-
-/** 槽位中文名（侧栏自用，避免把 `ui/browser` 的文案依赖带进来）。 */
-private fun slotLabel(slot: Slot): String = if (slot == Slot.LEFT) "左栏" else "右栏"
 
 /**
  * 读本应用的 `versionName`。
@@ -1040,17 +897,6 @@ private object SidebarSymbols {
     /** 「设备存储」：Miuix `AllSdCardData`（存储卡）—— 与"根目录"区分开。 */
     val storage: VariableSymbol = MiuixIcons.Symbol.AllSdCardData
 
-    /**
-     * 「展开 / 收起」：Miuix `ChevronForward`（`>`）。
-     *
-     * **为什么不用 `ExpandMore1`**：实测（`sidebar-v2-broken-icons.png`）它渲染成
-     * 一个**断裂的缺角方框**，完全读不出是箭头。`ChevronForward` 在本工程里
-     * 已经用了很久（面包屑分隔符 `BreadcrumbBar`、底栏前进键），渲染正常。
-     *
-     * 旋转口径：展开时 **90°**（`>` 转成 `⌄`，标准"点我收起"），收起时 **0°**（`>`，
-     * 标准"点我展开"）—— 与 `CuSymbols.upRotation = 90f` 的既定做法同一套。
-     */
-    val expand: VariableSymbol = MiuixIcons.Symbol.ChevronForward
 }
 
 // ------------------------------------------------------------------ 尺寸 / 常量
@@ -1097,7 +943,7 @@ private const val SidebarMinScrimDp = 56f
 private val SidebarPanelElevation = 8.dp
 
 /** 面板右侧两角的圆角。 */
-private val SidebarPanelCornerRadius = 22.dp
+private val SidebarPanelCornerRadius = 26.dp
 
 /** 表头水平内边距。 */
 private val SidebarHeaderHorizontalPadding = 20.dp
@@ -1106,25 +952,19 @@ private val SidebarHeaderHorizontalPadding = 20.dp
 private val SidebarHeaderIconInset = 8.dp
 
 /** 表头顶部内边距（状态栏安全区之下的第一段留白）。 */
-private val SidebarHeaderTopPadding = 14.dp
+private val SidebarHeaderTopPadding = 10.dp
 
 /** 表头底部内边距（把"表头"与"分组"分成两块）。 */
-private val SidebarHeaderBottomPadding = 18.dp
+private val SidebarHeaderBottomPadding = 10.dp
 
-/** 分组头的水平内边距（与表头同一条竖线）。 */
-private val SidebarGroupHeaderHorizontalPadding = 20.dp
+/** 分组卡片沿用设置页的水平边距。 */
+internal val SidebarGroupHorizontalPadding = 12.dp
 
-/** 分组头的竖向内边距。 */
-private val SidebarGroupHeaderVerticalPadding = 8.dp
+/** 分组卡片圆角。 */
+internal val SidebarGroupCornerRadius = 20.dp
 
-/** 分组卡片两侧的水平内边距（比分组头多缩进 4dp，形成"标题挂在卡片左上"的层次）。 */
-private val SidebarGroupHorizontalPadding = 16.dp
-
-/** 分组卡片圆角（小于面板的 22dp，形成两层）。 */
-private val SidebarGroupCornerRadius = 16.dp
-
-/** 分组内分隔线距左沿的距离（与行内图标列对齐，不压到图标左边界）。 */
-private val SidebarDividerInset = 16.dp
+/** 分隔线与行标题对齐。 */
+private val SidebarDividerInset = 58.dp
 
 /** 行内水平内边距。 */
 private val SidebarRowHorizontalPadding = 16.dp
@@ -1133,7 +973,7 @@ private val SidebarRowHorizontalPadding = 16.dp
 private val SidebarRowVerticalPadding = 10.dp
 
 /** 行内图标边长。 */
-private val SidebarRowIconSize = 22.dp
+internal val SidebarRowIconSize = 30.dp
 
 /** 表头动作按钮的触达边长（≥48dp 可访问性下限）。 */
 private val SidebarHeaderActionSize = 48.dp
@@ -1141,17 +981,14 @@ private val SidebarHeaderActionSize = 48.dp
 /** 表头动作按钮的图标边长。 */
 private val SidebarHeaderIconSize = 24.dp
 
-/** 分组箭头的边长。 */
-private val SidebarGroupChevronSize = 18.dp
-
 /** 软件名与版本号之间的水平间距。 */
 private val SidebarNameVersionGap = 7.dp
 
 /** 版本号字号（比 `footnote2` 再小半档：它是注脚，不该与组名同权重）。 */
-private val SidebarVersionFontSize = 11.sp
+private val SidebarVersionFontSize = 12.sp
 
 /** 区块之间的竖向间距。 */
-private val SidebarSectionSpacing = 18.dp
+private val SidebarSectionSpacing = 12.dp
 
 /** 侧栏表头的软件名（与 `res/values/strings.xml` 的 `app_name` 同值）。 */
 private const val SidebarAppName = "CUFiles"

@@ -289,15 +289,12 @@ private fun Statement(step: GuideStep, onMessage: (String) -> Unit) {
 @Composable
 internal fun NoticesPage(onBack: () -> Unit, onMessage: (String) -> Unit) {
     BackHandler(onBack = onBack)
-    Scaffold(containerColor = MiuixTheme.colorScheme.background, topBar = {
-        SmallTopAppBar(title = "使用声明与隐私", navigationIcon = {
-            IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
-        })
-    }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.cufiles.ui.glass.ReadingScaffold("使用声明与隐私", onBack, list.canScrollBackward) { top ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             SelectionContainer {
                 LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().overScrollVertical(), overscrollEffect = null,
-                    contentPadding = PaddingValues(bottom = 22.dp)) {
+                    state = list, contentPadding = PaddingValues(top = top, bottom = 22.dp)) {
                     for (step in GuideStep.entries.filter { it.sections.isNotEmpty() }) item(step.name) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(step.title, style = MiuixTheme.textStyles.title3, modifier = Modifier.fillMaxWidth()

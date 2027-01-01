@@ -112,6 +112,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 @Composable
 fun RemoteCredentialForm(
     handle: RemoteFormHandle,
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(bottom = 8.dp),
     onDismiss: () -> Unit = {},
@@ -133,6 +134,7 @@ fun RemoteCredentialForm(
 
     Column(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)

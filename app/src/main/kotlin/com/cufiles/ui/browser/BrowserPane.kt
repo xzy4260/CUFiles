@@ -965,6 +965,9 @@ private fun PaneList(
     }
     // 0.1.83：右滑多选的手势状态（一次只位移一行；状态挂在本页，换页自然重置）。
     val swipeSelectState = remember(listState) { RowSwipeSelectState() }
+    LaunchedEffect(listState, contentReady, pane) {
+        if (contentReady) snapshotFlow { listState.canScrollBackward }.collect { pane.scrolled = it }
+    }
     val created = state.pendingCreated(slot, location)
     LaunchedEffect(listState, created, pane.listingRevision, pane.loading, contentReady) {
         if (created == null || !contentReady || pane.loading || state.current(slot) != location) return@LaunchedEffect
@@ -1183,6 +1186,8 @@ private fun PaneList(
                 PaneEmptyState(
                     error = if (pageIsCurrent) pane.error else null,
                     keyword = state.keywordFor(slot),
+                    onOpenProvider = if (pageIsCurrent && location is FileLocation.SafUri &&
+                        pane.error?.cause is com.cufiles.data.ProviderUnavailable) ({ state.openProvider(slot) }) else null,
                     // 权限失败时的自救入口：用户不能被困死在"两栏 0 项"里。
                     onRequestPermission = state::requestNativePermission,
                 )
@@ -2741,6 +2746,7 @@ private val fileSubtitleCache = object : LinkedHashMap<String, String>(64, 0.75f
 private fun PaneEmptyState(
     error: FileOperationError?,
     keyword: String,
+    onOpenProvider: (() -> Unit)? = null,
     onRequestPermission: () -> Unit = {},
 ) {
     val colors = MiuixTheme.colorScheme
@@ -2772,6 +2778,13 @@ private fun PaneEmptyState(
             textAlign = TextAlign.Center,
         )
         when {
+            onOpenProvider != null -> {
+                Spacer(Modifier.height(4.dp))
+                Button(onClick = onOpenProvider, colors = ButtonDefaults.buttonColorsPrimary(),
+                    minWidth = 0.dp, minHeight = 40.dp, insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("打开软件", style = textStyles.button)
+                }
+            }
             permissionDenied -> {
                 Text(
                     text = "授予「所有文件访问权限」后即可浏览",

@@ -71,7 +71,7 @@ internal fun filterCharacters(points: IntArray, group: String, query: String): I
 }
 
 @Composable
-internal fun CharacterPage(face: FontFace, type: FontType?) {
+internal fun CharacterPage(face: FontFace, type: FontType?, scroll: LazyGridState) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val colors = MiuixTheme.colorScheme
@@ -80,7 +80,6 @@ internal fun CharacterPage(face: FontFace, type: FontType?) {
     val query = search.text.toString()
     var group by rememberSaveable(face.index) { mutableStateOf("全部") }
     var selected by remember { mutableStateOf<Int?>(null) }
-    val scroll = rememberLazyGridState()
     val data by produceState(face.points, group, query, face) {
         value = withContext(Dispatchers.Default) { filterCharacters(face.points, group, query) }
     }

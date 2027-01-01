@@ -7,22 +7,14 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.cufiles.core.FileLocation
 import com.cufiles.core.Slot
 import com.cufiles.data.TreeRecord
 import com.cufiles.data.TreeStorage
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.cufiles.ui.glass.CuGlassMenuBackdropHost
 import kotlinx.coroutines.*
-import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Suppress("DEPRECATION")
 private fun systemTreePicker(context: Context): Intent {
@@ -37,13 +29,24 @@ private fun systemTreePicker(context: Context): Intent {
     return intent.setClassName(activity.packageName, activity.name)
 }
 
-data class TreeOpen(val slot: Slot, val target: FileLocation.SafUri, val names: List<String> = emptyList(), val history: Int = 0)
+data class TreeOpen(val slot: Slot, val target: FileLocation.SafUri, val names: List<String> = emptyList(),
+                    val history: Int = 0, val launchProvider: Boolean = false)
+
+internal sealed interface SidebarDialog {
+    data class Actions(val record: TreeRecord) : SidebarDialog
+    data class Rename(val record: TreeRecord) : SidebarDialog
+    data class Delete(val records: List<TreeRecord>) : SidebarDialog
+    data class Start(val intent: Intent) : SidebarDialog
+    data class Html(val draft: String) : SidebarDialog
+}
 
 internal class TreeActions {
     var pending by mutableStateOf<TreeOpen?>(null)
-    var edit by mutableStateOf<TreeRecord?>(null)
-    var actions by mutableStateOf<TreeRecord?>(null)
-    var delete by mutableStateOf<List<TreeRecord>>(emptyList())
+    var dialog by mutableStateOf<SidebarDialog?>(null)
+        private set
+    fun show(request: SidebarDialog) { dialog = request }
+    fun remove(records: List<TreeRecord>) { if (records.isNotEmpty()) show(SidebarDialog.Delete(records)) }
+    fun clear() { dialog = null }
     fun open(slot: Slot, target: FileLocation.SafUri) { pending = TreeOpen(slot, target) }
 }
 
@@ -63,7 +66,7 @@ internal fun rememberTreePicker(trees: TreeStorage, ui: TreeActions, state: Brow
                     state.treeRecordsChanged()
                     ui.open(slot, record.location)
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { message("添加本体存储失败：${e.message ?: "未取得持久访问权限"}") }
+                catch (e: Exception) { message("添加本地存储失败：${e.message ?: "未取得持久访问权限"}") }
             }
         }
     }
@@ -75,21 +78,31 @@ internal fun rememberTreePicker(trees: TreeStorage, ui: TreeActions, state: Brow
 
 @Composable
 internal fun TreeStorageHost(trees: TreeStorage, ui: TreeActions, state: BrowserState,
-                             message: (String) -> Unit, dismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
+                             message: (String) -> Unit, backdrop: CuGlassMenuBackdropHost?,
+                             onPreviewHtml: (String) -> Unit, dismiss: () -> Unit) {
     val pending = ui.pending
-    var prompt by remember(pending) { mutableStateOf<Intent?>(null) }
     var launched by remember(pending) { mutableStateOf(false) }
     var retry by remember(pending) { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { retry = true }
+    fun launch(intent: Intent) {
+        try { launched = true; launcher.launch(intent) }
+        catch (_: Exception) { ui.pending = null; message("无法启动提供方应用，已保留当前目录") }
+    }
     LaunchedEffect(pending, retry) {
         if (pending == null || (launched && !retry)) return@LaunchedEffect
         val target = pending.target
         val before = state.current(pending.slot)
+        if (pending.launchProvider && retry) {
+            // Error recovery stays in the failed pane, including its search and history.
+            ui.pending = null
+            if (before == target) state.refreshPane(pending.slot)
+            return@LaunchedEffect
+        }
         try {
             val record = trees.record(target)
-            if (!retry && withContext(Dispatchers.IO) { trees.stopped(record) }) {
-                prompt = trees.launchIntent(record) ?: error("提供方应用尚未启动，请先手动打开该应用")
+            if (!retry && (pending.launchProvider || withContext(Dispatchers.IO) { trees.stopped(record) })) {
+                val intent = trees.launchIntent(record) ?: error("找不到提供方的启动入口，请先手动打开该应用")
+                if (pending.launchProvider) launch(intent) else ui.show(SidebarDialog.Start(intent))
                 return@LaunchedEffect
             }
             val resolved = try {
@@ -102,7 +115,7 @@ internal fun TreeStorageHost(trees: TreeStorage, ui: TreeActions, state: Browser
             catch (e: SecurityException) { throw IllegalStateException("授权已失效，请重新选择该文件夹", e) }
             catch (e: Exception) {
                 if (retry || pending.names.isNotEmpty()) throw e
-                prompt = trees.launchIntent(record) ?: throw e
+                ui.show(SidebarDialog.Start(trees.launchIntent(record) ?: throw e))
                 return@LaunchedEffect
             }
             if (ui.pending == pending && state.current(pending.slot) == before) {
@@ -118,89 +131,11 @@ internal fun TreeStorageHost(trees: TreeStorage, ui: TreeActions, state: Browser
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { ui.pending = null; dismiss(); message("打开失败：${e.message ?: "文件提供方未响应"}") }
     }
-    prompt?.let { intent ->
-        fun cancel() { ui.pending = null; dismiss(); message("打开失败：已取消启动提供方") }
-        TreeDialog("启动提供方应用？", "该文件夹的提供方尚未启动或暂时无法访问。启动后返回 CUFiles 可继续打开。", ::cancel) {
-            TreeButtons("启动", ::cancel) {
-                try { launched = true; prompt = null; launcher.launch(intent) }
-                catch (_: Exception) { ui.pending = null; message("无法启动提供方应用，已保留当前目录") }
-            }
+    ui.dialog?.let { request ->
+        key(request) {
+            SidebarDialogHost(request, backdrop, ui, trees, state, message, onPreviewHtml,
+                onStart = ::launch,
+                onCancelStart = { ui.pending = null; dismiss(); message("打开失败：已取消启动提供方") })
         }
-    }
-    ui.actions?.let { record ->
-        TreeDialog(record.title, record.location.displayPath, { ui.actions = null }) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(modifier = Modifier.weight(1f), onClick = { ui.actions = null; ui.delete = listOf(record) }) {
-                    Text("删除", color = MiuixTheme.colorScheme.error)
-                }
-                Button(modifier = Modifier.weight(1f), onClick = { ui.actions = null; ui.edit = record }) { Text("编辑") }
-            }
-        }
-    }
-    ui.edit?.let { record ->
-        var name by remember(record) { mutableStateOf(record.title) }
-        var error by remember(record) { mutableStateOf<String?>(null) }
-        fun save() {
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) { trees.rename(record, name) }
-                    ui.edit = null
-                    state.treeRecordsChanged()
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { error = "重命名失败：${e.message ?: "无法保存记录"}" }
-            }
-        }
-        TreeDialog("重命名记录", "仅修改侧栏名称，原文件夹和编号保持不变。", { ui.edit = null }) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                InputField(name, { name = it.take(128); error = null }, onSearch = { save() }, expanded = true,
-                    onExpandedChange = {}, label = "记录名称", leadingIcon = { Spacer(Modifier.width(16.dp)) },
-                    modifier = Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = "记录名称" })
-                error?.let { Text(it, color = MiuixTheme.colorScheme.error) }
-                TreeButtons("确定", { ui.edit = null }, ::save)
-            }
-        }
-    }
-    if (ui.delete.isNotEmpty()) {
-        val records = ui.delete
-        val label = if (records.size == 1) "「${records.first().title}」" else "这 ${records.size} 条"
-        TreeDialog("删除${label}记录？", "仅删除记录并移除侧栏入口，不会删除原文件夹及其中的文件。", { ui.delete = emptyList() }) {
-            TreeButtons("仅删除记录", { ui.delete = emptyList() }) {
-                ui.delete = emptyList()
-                scope.launch {
-                    val removed = mutableSetOf<Long>()
-                    try {
-                        for (record in records) { withContext(Dispatchers.IO) { trees.remove(record) }; removed += record.number }
-                        message("已删除记录，原文件夹已保留")
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { message("删除记录失败") }
-                    finally { state.treeRecordsChanged(removed) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TreeDialog(title: String, summary: String, cancel: () -> Unit, body: @Composable () -> Unit) {
-    // The drawer is a sibling above Scaffold.popupHost. A separate window covers either entry point.
-    Dialog(onDismissRequest = cancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val colors = MiuixTheme.colorScheme
-        Card(modifier = Modifier.padding(20.dp).widthIn(max = 420.dp).fillMaxWidth(),
-            colors = CardDefaults.defaultColors(color = colors.surfaceVariant, contentColor = colors.onSurface),
-            cornerRadius = 28.dp, insideMargin = PaddingValues(22.dp)) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(title, style = MiuixTheme.textStyles.title3, maxLines = 2)
-                Text(summary, style = MiuixTheme.textStyles.body2, color = colors.onSurfaceVariantSummary)
-                body()
-            }
-        }
-    }
-}
-
-@Composable
-private fun TreeButtons(label: String, cancel: () -> Unit, confirm: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(modifier = Modifier.weight(1f), onClick = cancel) { Text("取消") }
-        Button(modifier = Modifier.weight(1f), onClick = confirm, colors = ButtonDefaults.buttonColorsPrimary()) { Text(label) }
     }
 }

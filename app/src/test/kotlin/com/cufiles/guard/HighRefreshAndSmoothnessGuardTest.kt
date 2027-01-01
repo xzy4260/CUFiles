@@ -93,7 +93,8 @@ class HighRefreshAndSmoothnessGuardTest {
 
     @Test
     fun `sidebar group header drops the no-op alpha layer`() {
-        val src = stripComments(read("app/src/main/kotlin/com/cufiles/ui/sidebar/SidebarScreen.kt"))
+        val src = stripComments(read("app/src/main/kotlin/com/cufiles/ui/sidebar/SidebarScreen.kt") +
+            read("app/src/main/kotlin/com/cufiles/ui/sidebar/SidebarNetwork.kt"))
         assertFalse(
             "分组头不得再挂 .graphicsLayer { alpha = 1f } 这种无意义图层",
             Regex("""\.graphicsLayer\s*\{\s*alpha\s*=\s*1f\s*}""").containsMatchIn(src),

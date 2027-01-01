@@ -33,6 +33,7 @@ internal class EditorPageState(val buffer: EditorBuffer, private val prefs: Shar
     var savePrompt by mutableStateOf(false)
     var infoOpen by mutableStateOf(false)
     var previewing by mutableStateOf(false)
+    var textScrolled by mutableStateOf(false)
     val previewFind = PreviewFindState()
     var infoMounted by mutableStateOf(false)
     var saveMounted by mutableStateOf(false)
@@ -195,7 +196,8 @@ fun EditorDestination(
                     if (buffer != null && page != null) {
                         val language = remember(ref.displayName) { SyntaxLanguage.fromFileName(ref.displayName) }
                         EditableBody(buffer, page.previewing || state.phase != EditorPhase.EDITABLE, page.wrap, language, page.requester, page.find,
-                            interaction = page.inputInteraction, ime = ime, onBeforeTextChange = page::pushHistory)
+                            interaction = page.inputInteraction, ime = ime, onBeforeTextChange = page::pushHistory,
+                            onScrolled = { page.textScrolled = it })
                     }
                 }
             }

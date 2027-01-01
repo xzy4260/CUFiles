@@ -2,19 +2,21 @@ package com.cufiles.ui.remote
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cufiles.data.remote.RemoteConfig
+import com.cufiles.ui.Dimens
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
 import top.yukonga.miuix.kmp.basic.Button
@@ -87,8 +89,14 @@ fun RemoteCredentialDialog(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                SmallTopAppBar(
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            val bar = com.cufiles.ui.glass.rememberScrollHeader(list.canScrollBackward)
+            RemoteCredentialForm(handle = handle, listState = list,
+                modifier = Modifier.fillMaxSize().then(bar.content()),
+                contentPadding = PaddingValues(top = Dimens.topBarHeight, bottom = 32.dp), onDismiss = onDismiss)
+            bar.Bar {
+                SmallTopAppBar(color = Color.Transparent, defaultWindowInsetsPadding = false,
+                    modifier = Modifier.height(Dimens.topBarHeight),
                     title = handle.title,
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
@@ -105,12 +113,6 @@ fun RemoteCredentialDialog(
                             Text(text = "保存", style = MiuixTheme.textStyles.button)
                         }
                     },
-                )
-                RemoteCredentialForm(
-                    handle = handle,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                    onDismiss = onDismiss,
                 )
             }
         }

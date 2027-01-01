@@ -113,6 +113,26 @@ class BrowserStateTest {
 
     private fun initialHome(): FileLocation = loc(root)
 
+    @Test
+    fun `provider recovery targets the failed nested folder even when the other pane is active`() {
+        val folder = com.cufiles.data.TreeRecord(7, "content://sample/tree/r", "r", "Demo").location
+            .child("opaque:9", "Notes")
+        val opens = mutableListOf<TreeOpen>()
+        val state = BrowserState(DualPaneNavigator(initialHome(), folder, Slot.LEFT), FakeRepository(),
+            CoroutineScope(Dispatchers.Unconfined), onMessage = {}, onOpenTree = { opens += it })
+        val right = state.pane(Slot.RIGHT)
+        right.setError(folder, FileOperationError.IoFailure(com.cufiles.data.ProviderUnavailable()))
+        state.openProvider(Slot.RIGHT)
+        state.openProvider(Slot.LEFT)
+        right.setResult(folder, emptyList())
+        state.openProvider(Slot.RIGHT)
+        right.setError(folder, FileOperationError.PermissionDenied)
+        state.openProvider(Slot.RIGHT)
+        assertEquals(listOf(TreeOpen(Slot.RIGHT, folder, launchProvider = true)), opens)
+        assertEquals(Slot.LEFT, state.activeSlot)
+        assertEquals(folder, state.current(Slot.RIGHT))
+    }
+
     // =================================================== ① 读取的原子切换
 
     @Test

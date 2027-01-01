@@ -87,6 +87,7 @@ sealed interface Route {
      */
     data object About : Route
     data object Licenses : Route
+    data object HtmlPreview : Route
 
     /**
      * 文本编辑器（0.1.24 t14 ③）。
@@ -128,6 +129,7 @@ sealed interface Route {
             Settings -> 4
             About -> 5
             Licenses -> 10
+            HtmlPreview -> 11
             // ⚠️ 必须是**没被用过的号**（见 [Editor] 的 KDoc：同号会让两个方向都判成前进）。
             Editor -> 6
             FontViewer -> 7
@@ -144,6 +146,7 @@ sealed interface Route {
             Settings -> "settings"
             About -> "about"
             Licenses -> "licenses"
+            HtmlPreview -> "html-preview"
             Editor -> "editor"
             FontViewer -> "font-viewer"
             MediaViewer -> "media-viewer"
@@ -161,6 +164,7 @@ sealed interface Route {
             "settings" -> Settings
             "about" -> About
             "licenses" -> Licenses
+            "html-preview" -> HtmlPreview
             else -> Welcome
         }
     }
@@ -523,6 +527,8 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     var editorDraft by remember { androidx.compose.runtime.mutableStateOf<EditorDraft?>(null) }
     var fontEntry by remember { androidx.compose.runtime.mutableStateOf<com.cufiles.data.FileEntry?>(null) }
     var mediaRequest by remember { mutableStateOf<com.cufiles.ui.media.MediaRequest?>(null) }
+    // User-authored HTML can be large and belongs only to this session, never to the saved route bundle.
+    var previewHtml by remember { mutableStateOf<String?>(null) }
 
     /**
      * 编辑器页的提示通道（0.1.67：从系统 Toast 换成应用统一「轻墨」CuToast）。
@@ -788,6 +794,12 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 Route.Notices -> com.cufiles.ui.guide.NoticesPage(onBack = { popOnce() }, onMessage = showAppMessage)
                 Route.Browser -> BrowserScreen(
                     fileOrigin = fileOrigin,
+                    htmlDraft = previewHtml.orEmpty(),
+                    onPreviewHtml = { html ->
+                        previewHtml = html
+                        sidebarOpen = false
+                        push(Route.HtmlPreview)
+                    },
                     onRequestOpenMedia = { request ->
                         mediaRequest = request
                         push(Route.MediaViewer)
@@ -883,6 +895,11 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 )
 
                 Route.Licenses -> com.cufiles.ui.settings.LicensesScreen(onBack = { popOnce() })
+                Route.HtmlPreview -> {
+                    val html = previewHtml
+                    if (html == null) LaunchedEffect(Unit) { popOnce() }
+                    else com.cufiles.ui.editor.HtmlPreviewScreen(html) { popOnce() }
+                }
                 Route.MediaViewer -> {
                     val request = mediaRequest
                     if (request == null) LaunchedEffect(Unit) { stack = NavBackStack.resetTo(stack, Route.Browser) }

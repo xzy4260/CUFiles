@@ -7,6 +7,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -92,6 +93,7 @@ internal fun previewAsset(folder: File, path: String): File? {
 
 @Stable
 internal class PreviewFindState {
+    var scrolled by mutableStateOf(false)
     var open by mutableStateOf(false)
     var query by mutableStateOf("")
         private set
@@ -112,6 +114,7 @@ internal class PreviewFindState {
     }
 
     fun detach(view: WebView) {
+        scrolled = false
         view.setFindListener(null)
         if (web === view) web = null
     }
@@ -170,9 +173,26 @@ private class PreviewClient(private val folder: File?, val failed: () -> Unit) :
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String, partial: Boolean, find: PreviewFindState) {
+    val folder = remember(entry) {
+        if (entry.document != null || entry.remote || ArchivePaths.isVirtualPath(entry.path)) null else File(entry.path).parentFile
+    }
+    key(entry.id) { WebPreview(folder, format, text, partial, find) }
+}
+
+@Composable
+internal fun HtmlPreviewScreen(html: String, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val find = remember { PreviewFindState() }
+    com.cufiles.ui.glass.ReadingScaffold("单文件 HTML 预览", onBack, find.scrolled, webView = true) {
+        WebPreview(null, PreviewFormat.HTML, html, false, find)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WebPreview(folder: File?, format: PreviewFormat, text: String, partial: Boolean, find: PreviewFindState) {
     val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
     val surface = colors.surfaceContainer
@@ -180,10 +200,10 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
     val accent = colors.primary
     val markdown = format == PreviewFormat.MARKDOWN
     var error by remember { mutableStateOf<String?>(null) }
-    val web = remember(entry.id, format) {
+    val web = remember(folder, format, find) {
         try {
-            val folder = if (entry.document != null || entry.remote || ArchivePaths.isVirtualPath(entry.path)) null else File(entry.path).parentFile
             WebView(context).apply {
+                setOnScrollChangeListener { _, _, y, _, _ -> find.scrolled = y > 0 }
                 settings.apply {
                     allowFileAccess = false
                     allowContentAccess = false

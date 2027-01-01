@@ -67,37 +67,41 @@ internal fun EditorScreen(
     val format = remember(entry.name) { previewFormat(entry.extension) }
     val previewing = page?.previewing == true && format != null
     val searching = page?.find?.expanded == true
+    val scrolled = if (previewing) page?.previewFind?.scrolled else page?.textScrolled
+    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled == true, pinned = true)
     val useBlur = Build.VERSION.SDK_INT >= 31 && !com.cufiles.data.AppSettings.lightRendering
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
-        AnimatedContent(searching, modifier = Modifier.fillMaxWidth(), label = "editorToolbar",
-            transitionSpec = {
-                val direction = if (targetState) 1 else -1
-                ((fadeIn(Motion.standard(Motion.ContentFade)) + slideInVertically(Motion.standard()) { direction * it / 7 }) togetherWith
-                    (fadeOut(Motion.standard(Motion.ItemExit)) + slideOutVertically(Motion.standard()) { -direction * it / 7 }))
-                    .using(SizeTransform { _, _ -> Motion.standard(Motion.StateChange) })
-            }) { inSearch ->
-            val blur by transition.animateFloat(transitionSpec = { Motion.standard(Motion.StateChange) }, label = "toolbarBlur") {
-                if (it == EnterExitState.Visible) 0f else 1f
-            }
-            Column(Modifier.fillMaxWidth().graphicsLayer {
-                if (useBlur) {
-                    val px = blur * 4.dp.toPx()
-                    renderEffect = if (px < .15f) null else BlurEffect(px, px, TileMode.Clamp)
+        header.Bar {
+            AnimatedContent(searching, modifier = Modifier.fillMaxWidth(), label = "editorToolbar",
+                transitionSpec = {
+                    val direction = if (targetState) 1 else -1
+                    ((fadeIn(Motion.standard(Motion.ContentFade)) + slideInVertically(Motion.standard()) { direction * it / 7 }) togetherWith
+                        (fadeOut(Motion.standard(Motion.ItemExit)) + slideOutVertically(Motion.standard()) { -direction * it / 7 }))
+                        .using(SizeTransform { _, _ -> Motion.standard(Motion.StateChange) })
+                }) { inSearch ->
+                val blur by transition.animateFloat(transitionSpec = { Motion.standard(Motion.StateChange) }, label = "toolbarBlur") {
+                    if (it == EnterExitState.Visible) 0f else 1f
                 }
-            }) {
-                if (inSearch && page != null) FindReplacePanel(page, onCloseSearch)
-                else {
-                    DocumentToolbar(page, state.phase == EditorPhase.EDITABLE, state.save is SaveState.Saving,
-                        canSave, onBack, onSave, format, state.phase != EditorPhase.NEEDS_CHARSET) {
-                        keyboard?.hide()
-                        focus.clearFocus(force = true)
-                        page?.previewing = !previewing
+                Column(Modifier.fillMaxWidth().graphicsLayer {
+                    if (useBlur) {
+                        val px = blur * 4.dp.toPx()
+                        renderEffect = if (px < .15f) null else BlurEffect(px, px, TileMode.Clamp)
+                    }
+                }) {
+                    if (inSearch && page != null) FindReplacePanel(page, onCloseSearch)
+                    else {
+                        DocumentToolbar(page, state.phase == EditorPhase.EDITABLE, state.save is SaveState.Saving,
+                            canSave, onBack, onSave, format, state.phase != EditorPhase.NEEDS_CHARSET) {
+                            keyboard?.hide()
+                            focus.clearFocus(force = true)
+                            page?.previewing = !previewing
+                        }
                     }
                 }
             }
         }
         // Keep the text field, selection and scroll states mounted under the reveal.
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().then(header.content(stableLayer = format != null))) {
             Column(Modifier.fillMaxSize().then(if (previewing) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (!searching) {
                     if (page != null && state.format != null) DocumentSummary(entry, page.buffer, state.format, onInfo)

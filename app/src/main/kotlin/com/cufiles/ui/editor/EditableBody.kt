@@ -116,12 +116,16 @@ internal fun EditableBody(
     requester: FocusRequester, find: EditorFindPanelState, modifier: Modifier = Modifier,
     interaction: MutableInteractionSource, ime: EditorIme,
     onBeforeTextChange: (TextFieldValue) -> Unit,
+    onScrolled: (Boolean) -> Unit,
 ) {
     val text = buffer.text
     val colors = MiuixTheme.colorScheme
     val palette = cuSyntaxColors()
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val vertical = rememberScrollState()
+    LaunchedEffect(vertical, buffer) {
+        androidx.compose.runtime.snapshotFlow { vertical.canScrollBackward }.collect(onScrolled)
+    }
     val horizontal = rememberScrollState()
     val active = find.current
     val caret = buffer.selection.end

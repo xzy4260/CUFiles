@@ -91,6 +91,9 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
     val keyboard = WindowInsets.isImeVisible
     val pages = rememberPagerState { 3 }
     val editScroll = rememberLazyListState()
+    val previewScroll = rememberLazyListState()
+    val characterScroll = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val infoScroll = rememberLazyListState()
     LaunchedEffect(editing) { if (editing) editScroll.scrollToItem(0) }
     val preview = rememberTextFieldState()
     var pixels by rememberSaveable(entry.id) { mutableFloatStateOf(36f) }
@@ -131,6 +134,13 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
     }
     val colors = MiuixTheme.colorScheme
     val host = rememberCuGlassMenuBackdropHost()
+    val scrolled = when {
+        editing -> editScroll.canScrollBackward
+        pages.currentPage == 0 -> previewScroll.canScrollBackward
+        pages.currentPage == 1 -> characterScroll.canScrollBackward
+        else -> infoScroll.canScrollBackward
+    }
+    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled && current != null, pinned = true)
     CompositionLocalProvider(LocalCuGlassMenuBackdropHost provides host) {
         Scaffold(modifier = Modifier.fillMaxSize(), containerColor = colors.background,
             snackbarHost = { CuToastHost(toast) },
@@ -145,20 +155,23 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
                 MiuixPopupHost()
             },
             topBar = {
-                SmallTopAppBar(title = if (editing) "编辑字体信息" else "字体查看器", navigationIcon = {
-                    IconButton(onClick = ::back) { CuIcon(CuSymbols.back, "返回") }
-                }, actions = {
-                    if (editing) IconButton(enabled = edits.isNotEmpty() && writing == null, onClick = {
-                        focus.clearFocus(); ime?.hide()
-                        try {
-                            current?.sfnt?.names?.rewrite(edits)
-                            picking = true
-                        } catch (e: FontProblem) { scope.launch { toast.showToast(fontError(e)) } }
-                    }) { CuIcon(CuSymbols.saveAs, "保存副本", tint = if (edits.isEmpty()) colors.onSurfaceVariantSummary else colors.primary) }
-                    else if (current?.sfnt?.editable == true) IconButton(onClick = {
-                        focus.clearFocus(); editing = true
-                    }) { CuIcon(CuSymbols.pencil, "编辑字体信息") }
-                })
+                header.Bar {
+                    SmallTopAppBar(color = androidx.compose.ui.graphics.Color.Transparent,
+                        title = if (editing) "编辑字体信息" else "字体查看器", navigationIcon = {
+                        IconButton(onClick = ::back) { CuIcon(CuSymbols.back, "返回") }
+                    }, actions = {
+                        if (editing) IconButton(enabled = edits.isNotEmpty() && writing == null, onClick = {
+                            focus.clearFocus(); ime?.hide()
+                            try {
+                                current?.sfnt?.names?.rewrite(edits)
+                                picking = true
+                            } catch (e: FontProblem) { scope.launch { toast.showToast(fontError(e)) } }
+                        }) { CuIcon(CuSymbols.saveAs, "保存副本", tint = if (edits.isEmpty()) colors.onSurfaceVariantSummary else colors.primary) }
+                        else if (current?.sfnt?.editable == true) IconButton(onClick = {
+                            focus.clearFocus(); editing = true
+                        }) { CuIcon(CuSymbols.pencil, "编辑字体信息") }
+                    })
+                }
             }) { padding ->
             Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(host).padding(padding).consumeWindowInsets(padding).imePadding(),
                 contentAlignment = Alignment.TopCenter) {
@@ -179,7 +192,7 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
                         Text(if (writing != null) "正在保存副本…" else "正在读取字体…")
                         if (writing != null) TextButton(text = "取消", onClick = { writing?.cancel() })
                     }
-                    editing -> LazyColumn(area.overScrollVertical(), state = editScroll, overscrollEffect = null,
+                    editing -> LazyColumn(area.then(header.content()).overScrollVertical(), state = editScroll, overscrollEffect = null,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item { Text("修改会应用到相应字段的各语言记录。保存为独立的 ${current.sfnt?.format} 副本，原文件保持不变。",
@@ -211,12 +224,12 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
                         LaunchedEffect(pages.currentPage) { focus.clearFocus() }
                         HorizontalPager(state = pages, flingBehavior = fling, userScrollEnabled = false,
                             pageNestedScrollConnection = PagerGestureNestedScrollConnection,
-                            modifier = Modifier.weight(1f).fillMaxWidth().pagerGestureOverride(pages, fling),
+                            modifier = Modifier.weight(1f).fillMaxWidth().then(header.content()).pagerGestureOverride(pages, fling),
                             verticalAlignment = Alignment.Top) { page ->
                             when (page) {
-                                0 -> PreviewPage(current, type, preview, pixels, { pixels = it }, axes, { axes = it })
-                                1 -> CharacterPage(current, type)
-                                2 -> InformationPage(entry.name, current) { editing = true }
+                                0 -> PreviewPage(current, type, preview, pixels, { pixels = it }, axes, { axes = it }, previewScroll)
+                                1 -> CharacterPage(current, type, characterScroll)
+                                2 -> InformationPage(entry.name, current, infoScroll) { editing = true }
                             }
                         }
                     }
@@ -227,9 +240,9 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
 }
 
 @Composable
-private fun InformationPage(filename: String, face: FontFace, edit: () -> Unit) {
+private fun InformationPage(filename: String, face: FontFace, scroll: androidx.compose.foundation.lazy.LazyListState, edit: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize().overScrollVertical(), overscrollEffect = null, contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().overScrollVertical(), state = scroll, overscrollEffect = null, contentPadding = PaddingValues(vertical = 8.dp)) {
         item {
             SettingsCard {
                 if (face.sfnt?.editable == true) ArrowPreference(title = "编辑字体信息", summary = "将当前字款另存为 ${face.sfnt.format} 副本",

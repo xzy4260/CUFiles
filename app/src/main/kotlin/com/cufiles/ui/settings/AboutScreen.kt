@@ -54,6 +54,7 @@ fun AboutScreen(
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
+    val header = com.cufiles.ui.glass.rememberScrollHeader(listState.canScrollBackward)
     val context = LocalContext.current
     val versionText = remember(context) {
         AppInfo.formatVersion(AppInfo.versionName(context), AppInfo.versionCode(context))
@@ -83,21 +84,23 @@ fun AboutScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = stringResource(R.string.settings_about_entry),
-                expandable = false,
-                color = Color.Transparent,
-                scrollBehavior = scrollBehavior,
-                titleColor = MiuixTheme.colorScheme.onSurface,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        CuIcon(
-                            symbol = CuSymbols.back,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
+            header.Bar(transparentAtRest = true) {
+                TopAppBar(
+                    title = stringResource(R.string.settings_about_entry),
+                    expandable = false,
+                    color = Color.Transparent,
+                    scrollBehavior = scrollBehavior,
+                    titleColor = MiuixTheme.colorScheme.onSurface,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            CuIcon(
+                                symbol = CuSymbols.back,
+                                contentDescription = stringResource(R.string.action_back),
+                            )
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         AboutEffectBackground(
@@ -105,10 +108,12 @@ fun AboutScreen(
             backgroundModifier = backdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier,
             alpha = { 1f - scrollProgress },
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            BoxWithConstraints(Modifier.fillMaxSize().then(header.content())
+                .padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)) {
                 val compact = maxHeight < 520.dp
                 LazyColumn(
                     state = listState,
+                    contentPadding = PaddingValues(top = padding.calculateTopPadding()),
                     modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     overscrollEffect = null,

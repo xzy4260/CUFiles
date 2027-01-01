@@ -172,6 +172,8 @@ import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 @Composable
 fun BrowserScreen(
     onExitToOnboarding: () -> Unit,
+    htmlDraft: String,
+    onPreviewHtml: (String) -> Unit,
     modifier: Modifier = Modifier,
     // binder 代次：**必须在本函数体外算出来**，再显式传进 `rememberDefaultRepository`。
     // 默认参数的求值顺序在 Compose 里是「按声明顺序、在函数体内」，
@@ -740,7 +742,7 @@ fun BrowserScreen(
 
             override fun onDeleteConfirm(slot: Slot, entry: FileEntry) {
                 if (entry.isTreeRecord) {
-                    treeUi.delete = trees.records.value.filter { it.number == entry.document?.number }
+                    treeUi.remove(trees.records.value.filter { it.number == entry.document?.number })
                     return
                 }
                 deleteSelection = null
@@ -751,7 +753,7 @@ fun BrowserScreen(
 
             override fun onDeleteSelectionConfirm(slot: Slot, entries: List<FileEntry>) {
                 if (entries.any { it.isTreeRecord }) {
-                    treeUi.delete = trees.records.value.filter { record -> entries.any { it.document?.number == record.number } }
+                    treeUi.remove(trees.records.value.filter { record -> entries.any { it.document?.number == record.number } })
                     return
                 }
                 deleteTarget = entries.firstOrNull() ?: return
@@ -1005,6 +1007,9 @@ fun BrowserScreen(
     // 三点面板采样用的**按需** backdrop。不在面板展开期间它是 null 级别的开销：
     // 不挂 `layerBackdrop` 就没有任何离屏录制，0.6.0 的满屏录制已经删掉了。
     val glassMenuBackdropHost = rememberCuGlassMenuBackdropHost()
+    val sidebarDialogs = rememberCuGlassMenuBackdropHost()
+    val header = com.cufiles.ui.glass.rememberScrollHeader(state.left.scrolled || state.right.scrolled,
+        colors.surface, pinned = true)
 
     // 文件名最大行数（1.2.0 用户第 ⑥ 条）：`data/AppSettings` 是唯一真值源，
     // 这里只是把它搬进组合。
@@ -1198,6 +1203,7 @@ fun BrowserScreen(
                     }
                 },
         ) {
+        Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(sidebarDialogs)) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             // 顶栏 / 底栏是**白条**（surface），中间内容区是**浅灰底**（background）。
@@ -1415,7 +1421,8 @@ fun BrowserScreen(
                 MiuixPopupHost()
             },
             topBar = {
-                BrowserTopBar(
+                header.Bar {
+                    BrowserTopBar(
                     state = state,
                     modifier = newEntry.background,
                     pathMode = pathMode,
@@ -1543,7 +1550,8 @@ fun BrowserScreen(
                             BrowserMenuAction.SELECT_ALL -> state.toggleSelectAllOnActive()
                         }
                     },
-                )
+                    )
+                }
             },
             bottomBar = {
                 BrowserBottomBar(
@@ -1606,6 +1614,7 @@ fun BrowserScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(scaffoldPadding)
+                        .then(header.content())
                         .then(newEntry.background)
                         // 内容区自己铺灰底：顶/底栏的白条到此为止，卡片从这里开始浮。
                         .background(colors.background),
@@ -1932,14 +1941,14 @@ fun BrowserScreen(
             // 采不到抽屉的内容 —— 但这两者不可能同时展开（点侧栏按钮时面板已收起），
             // 因此不构成可见问题。
             CuSidebar(
+                onHtmlPreview = { treeUi.show(SidebarDialog.Html(htmlDraft)) },
                 treeRecords = treeRecords,
                 onPickTree = pickTree,
                 onOpenTree = { setSidebarOpen(false); treeUi.open(state.activeSlot, it.location) },
-                onTreeActions = { treeUi.actions = it },
-                onEditTree = { treeUi.edit = it },
-                onDeleteTree = { treeUi.delete = listOf(it) },
+                onTreeActions = { treeUi.show(SidebarDialog.Actions(it)) },
+                onEditTree = { treeUi.show(SidebarDialog.Rename(it)) },
+                onDeleteTree = { treeUi.remove(listOf(it)) },
                 show = sidebarVisible,
-                activeSlot = state.activeSlot,
                 onDismiss = { setSidebarOpen(false) },
                 onNavigate = { target -> state.navigateTo(state.activeSlot, target) },
                 // ── 1.5.0 用户第 ⑩ 条：网络分组 / 后台连接 / 加号 ────────────────
@@ -2101,7 +2110,6 @@ fun BrowserScreen(
             // 收在一处（见 `ui/remote/RemoteStoreHost.kt` 的说明）。分散挂的话，
             // 一旦某个入口漏挂，表现是"点了加号什么都没发生"。
             RemoteStoreHostInBox(remote)
-            TreeStorageHost(trees, treeUi, state, messageSink) { setSidebarOpen(false) }
 
             // 临时连接的两段悬窗（探测 / 精简配置）。与 `RemoteStoreHost` 同层：
             // 它们也是"覆盖在页面之上的浮层"，且要能盖住侧栏。
@@ -2113,6 +2121,8 @@ fun BrowserScreen(
             // 0.1.67：长按顶栏笔图标复制路径的专属小提示（蓝底白字、圆角、小尺寸，
             // 在笔图标附近随机位置显示）。Popup 独立于页面布局，盖在侧栏与浮层之上。
             CuCopyPathHintHost(state = copyPathHintState)
+        }
+            TreeStorageHost(trees, treeUi, state, messageSink, sidebarDialogs, onPreviewHtml) { setSidebarOpen(false) }
         }
     }
 }

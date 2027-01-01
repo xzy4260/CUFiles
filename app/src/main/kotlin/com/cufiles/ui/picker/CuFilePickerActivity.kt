@@ -191,22 +191,26 @@ private fun <T : Any> PickerScreen(
         }
     }
 
+    var scrolled by remember(current) { mutableStateOf(false) }
+    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled, MiuixTheme.colorScheme.surface, pinned = true)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
         snackbarHost = { CuToastHost(toast) },
         topBar = {
-            Column(Modifier.fillMaxWidth()) {
-                PickerTopBar(
-                    title = request.title,
-                    selectedCount = state.selectedCount,
-                    pathText = PickerRoots.displayPath(current),
-                    showsConfirm = state.showsConfirm,
-                    confirmEnabled = state.confirmEnabled && !checking && pane.location == current && pane.error == null,
-                    onClose = onCancel,
-                    onConfirm = { confirm(state.confirmPaths()) },
-                )
-                PickerTopBarDivider()
+            header.Bar {
+                Column(Modifier.fillMaxWidth()) {
+                    PickerTopBar(
+                        title = request.title,
+                        selectedCount = state.selectedCount,
+                        pathText = PickerRoots.displayPath(current),
+                        showsConfirm = state.showsConfirm,
+                        confirmEnabled = state.confirmEnabled && !checking && pane.location == current && pane.error == null,
+                        onClose = onCancel,
+                        onConfirm = { confirm(state.confirmPaths()) },
+                    )
+                    PickerTopBarDivider()
+                }
             }
         },
         bottomBar = {
@@ -222,7 +226,8 @@ private fun <T : Any> PickerScreen(
     ) { padding ->
         PickerPane(
             state = state,
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).then(header.content()),
+            onScrolled = { scrolled = it },
             onRefresh = { browser.refreshPane(state.slot) },
             onRowClicked = { entry ->
                 if (!request.multiSelect && !entry.isDirectory) confirm(listOf(entry.path))

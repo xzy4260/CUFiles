@@ -98,6 +98,7 @@ fun CuProgressiveBlurTopBar(
     tintIntensity: Float = CuTopBarTintIntensity,
     tintColor: Color = MiuixTheme.colorScheme.surface,
     edgeFadeStart: Float = CuTopBarEdgeFadeStart,
+    fullStrengthUntil: Float = 0f,
     reveal: Float = 1f,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -138,6 +139,7 @@ fun CuProgressiveBlurTopBar(
                 tintColor = tintColor,
                 tintIntensity = tintIntensity,
                 edgeFadeStart = edgeFadeStart,
+                fullStrengthUntil = fullStrengthUntil,
             )
 
             // ② 只有 RenderEffect：均匀模糊（做不出渐变，但比纯色接近目标）
@@ -173,31 +175,28 @@ private fun ProgressiveBlurLayer(
     tintColor: Color,
     tintIntensity: Float,
     edgeFadeStart: Float,
+    fullStrengthUntil: Float,
 ) {
     val density = LocalDensity.current
     val maxRadiusPx = with(density) { CuTopBarBlurMaxRadius.toPx() }
 
     val shapeBlock: () -> Shape = remember { { RectangleShape } }
-    val gradient = remember(edgeFadeStart) {
-        // 从顶边（强）到底边（0）的线性渐变。`endFraction = edgeFadeStart`
-        // （Nexio 默认 0.88）意味着**最后 12%** 才开始真正收到 0 ——
-        // 于是顶栏下沿有一条很短的过渡，内容"从糊里浮出来"而不是"啪一下变清"。
+    val gradient = remember(edgeFadeStart, fullStrengthUntil) {
+        // 紧凑顶栏让模糊覆盖标题基线，随后逐渐衰减到底边。
         ProgressiveBlur(
             angle = 90f,
-            startFraction = 0f,
+            startFraction = fullStrengthUntil,
             endFraction = edgeFadeStart,
             // Nexio 用的是 1f（线性）；这里保持线性，不自造曲线。
             curve = 1f,
         )
     }
     val effects: BackdropEffectScope.() -> Unit =
-        remember(maxRadiusPx, tintColor, tintIntensity) {
+        remember(maxRadiusPx, tintColor, tintIntensity, gradient) {
             {
-                // 垂直方向是主方向：顶栏的糊是"上下渐变"，横向不糊。
-                // radiusY = 0 ⇒ 每一行内部（横向）是均匀的，只有纵向在收 ——
-                // 与 Nexio 的 `maxRadius` 语义一致（它的 AGSL 也是按 Y 收半径）。
+                // 密集正文需要两个方向的模糊，避免标题背后留下清晰的字形。
                 progressiveBlur(
-                    radiusX = 0f,
+                    radiusX = if (fullStrengthUntil > 0f) maxRadiusPx else 0f,
                     radiusY = maxRadiusPx,
                     gradient = gradient,
                 )

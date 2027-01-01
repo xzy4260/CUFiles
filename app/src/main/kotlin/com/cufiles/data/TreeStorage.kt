@@ -125,8 +125,11 @@ internal class TreeStorage private constructor(private val context: Context) {
         Uri.parse(record.uri).authority ?: "", 0)?.applicationInfo
 
     fun launchIntent(record: TreeRecord): Intent? = provider(record)?.let {
-        if (it.packageName == context.packageName || it.flags and ApplicationInfo.FLAG_SYSTEM != 0) null
-        else context.packageManager.getLaunchIntentForPackage(it.packageName)
+        if (it.packageName == context.packageName) null
+        else context.packageManager.getLaunchIntentForPackage(it.packageName)?.apply {
+            // A new task would immediately deliver RESULT_CANCELED before the provider has started.
+            flags = flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+        }
     }
 
     fun writable(loc: FileLocation.SafUri): Boolean = resolver.persistedUriPermissions.any {
@@ -155,7 +158,10 @@ internal class TreeStorage private constructor(private val context: Context) {
         record(loc)
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(Uri.parse(loc.treeUri), loc.docId)
         return resolver.query(uri, projection, null, null, null)?.use { cursor ->
-            cursor.extras.getString(DocumentsContract.EXTRA_ERROR)?.let { throw IOException(it) }
+            cursor.extras.getString(DocumentsContract.EXTRA_ERROR)?.let {
+                if (it == ProviderUnavailable.MESSAGE) throw ProviderUnavailable()
+                throw IOException(it)
+            }
             if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING)) throw IOException("提供方正在加载，请稍后重试")
             val seen = loc.trail.mapTo(hashSetOf()) { it.id }
             buildList {
@@ -164,7 +170,7 @@ internal class TreeStorage private constructor(private val context: Context) {
                     if (seen.add(requireNotNull(entry.document).docId) && validName(entry.name)) add(entry)
                 }
             }
-        } ?: throw IOException("文件提供方未响应")
+        } ?: throw ProviderUnavailable()
     }
 
     fun info(loc: FileLocation.SafUri): FileEntry {
@@ -209,6 +215,10 @@ internal class TreeStorage private constructor(private val context: Context) {
         private var instance: TreeStorage? = null
         @Synchronized fun get(context: Context): TreeStorage = instance ?: TreeStorage(context.applicationContext).also { instance = it }
     }
+}
+
+internal class ProviderUnavailable : IOException(MESSAGE) {
+    companion object { const val MESSAGE = "文件提供方未响应" }
 }
 
 internal class TreeRepository(val trees: TreeStorage, private val delegate: FileRepository) : FileRepository by delegate {

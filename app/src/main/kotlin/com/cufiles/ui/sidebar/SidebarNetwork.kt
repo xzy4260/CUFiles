@@ -3,7 +3,6 @@ package com.cufiles.ui.sidebar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,7 +68,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassCard
+import com.cufiles.ui.settings.CuSmallTitle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -202,7 +201,7 @@ private val NetworkRowInsideVerticalPadding = 10.dp
  * `SidebarDividerInset = 16dp`（不越过图标）。两者不一致时，用户看到的是**同一个抽屉里
  * 两种缩进**，那是比"缩进多少"更明显的问题。所以这里取与「本地」组相同的 16dp。
  */
-private val NetworkDividerInset = 16.dp
+private val NetworkDividerInset = 58.dp
 
 /** 右滑动作的单个动作宽度。 */
 private val NetworkSwipeActionWidth = 64.dp
@@ -358,7 +357,7 @@ internal fun SidebarNetworkGroup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = SidebarGroupHorizontalPadding),
         ) {
             if (stores.isEmpty()) {
                 // 空分组**不画空卡片**：一张什么都没有的白卡会被读成"加载失败"。
@@ -366,9 +365,10 @@ internal fun SidebarNetworkGroup(
                 SidebarNetworkEmptyHint(emptyHint)
                 return@Column
             }
-            GlassCard(
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 16.dp,
+                colors = CardDefaults.defaultColors(color = colors.surfaceContainer, contentColor = colors.onSurface),
+                cornerRadius = SidebarGroupCornerRadius,
                 insideMargin = PaddingValues(0.dp),
             ) {
                 stores.forEachIndexed { index, config ->
@@ -419,7 +419,7 @@ private fun SidebarNetworkEmptyHint(hint: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Top,
     ) {
         CuIcon(
@@ -431,7 +431,7 @@ private fun SidebarNetworkEmptyHint(hint: String) {
         )
         Text(
             text = hint,
-            style = MiuixTheme.textStyles.footnote2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colors.onSurfaceVariantSummary,
             modifier = Modifier.weight(1f),
         )
@@ -475,14 +475,12 @@ internal fun SidebarConnectionsGroup(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                CuSmallTitle(
                     text = "后台连接",
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.onSurfaceVariantSummary,
+                    insideMargin = PaddingValues(0.dp),
                     modifier = Modifier.weight(1f),
                 )
                 // 一个不喧哗的计数：多连一个存储时用户能立刻看出多了。
@@ -495,11 +493,12 @@ internal fun SidebarConnectionsGroup(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = SidebarGroupHorizontalPadding),
             ) {
-                GlassCard(
+                Card(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 16.dp,
+                    colors = CardDefaults.defaultColors(color = colors.surfaceContainer, contentColor = colors.onSurface),
+                    cornerRadius = SidebarGroupCornerRadius,
                     insideMargin = PaddingValues(0.dp),
                 ) {
                     connections.forEachIndexed { index, connection ->
@@ -528,14 +527,14 @@ internal fun SidebarConnectionsGroup(
  * 内边距、字重全部只写一次，避免"网络分组的箭头转得跟本地不一样"。
  */
 @Composable
-private fun SidebarGroupHeader(
+internal fun SidebarGroupHeader(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MiuixTheme.colorScheme
-    val rotation by animateFloatAsState(
+    val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = Motion.stateChange(),
         label = "sidebarHeaderChevron-$title",
@@ -550,22 +549,16 @@ private fun SidebarGroupHeader(
                 onClickLabel = if (expanded) "收起$title" else "展开$title",
                 onClick = onToggle,
             )
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 24.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.footnote1,
-            fontWeight = FontWeight.Medium,
-            color = colors.onSurfaceVariantSummary,
-            modifier = Modifier.weight(1f),
-        )
+        CuSmallTitle(text = title, modifier = Modifier.weight(1f), insideMargin = PaddingValues(0.dp))
         CuIcon(
             symbol = SidebarNetworkSymbols.chevron,
             contentDescription = null,
             size = 18.dp,
             tint = colors.onSurfaceVariantSummary,
-            modifier = Modifier.graphicsLayer { rotationZ = rotation },
+            modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
         )
     }
 }
@@ -1057,7 +1050,7 @@ private fun SidebarNetworkRowContent(
             contentColor = colors.onSurfaceContainer,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
-        showIndication = false,
+        showIndication = true,
         onClick = onClick,
         onLongPress = onLongClick,
     ) {
@@ -1130,7 +1123,7 @@ private fun SidebarNetworkRowContent(
 }
 
 /** 列表行里的徽标略小于浮层（20dp 行内 icon 档），但仍是同一枚组件。 */
-private val RemoteProtocolRowBadgeSize = 22.dp
+private val RemoteProtocolRowBadgeSize = SidebarRowIconSize
 
 /** 「临时连接」小徽标（面包屑里直接输 `ftp://user@host` 连上的那条不落盘）。 */
 @Composable
@@ -1179,7 +1172,7 @@ private fun SidebarConnectionRow(
             contentColor = colors.onSurfaceContainer,
         ),
         pressFeedbackType = PressFeedbackType.Sink,
-        showIndication = false,
+        showIndication = true,
         onClick = onClick,
     ) {
         BasicComponent(

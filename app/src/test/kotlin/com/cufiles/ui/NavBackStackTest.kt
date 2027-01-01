@@ -120,7 +120,7 @@ class NavBackStackTest {
         // 1.3.0 用户第 ② 条新增 `Route.About`（关于独立子页）——由 settings-engineer
         // 按 nav-engineer 的交接口径补进这份显式清单（漏加 = 进程重建后栈还原
         // 覆盖不到新页，且测试不会失败）。
-        listOf(Welcome, Grant, Browser, Settings, Route.About, Route.Licenses, Route.Notices, Route.Editor, Route.FontViewer, Route.MediaViewer).forEach { route ->
+        listOf(Welcome, Grant, Browser, Settings, Route.About, Route.Licenses, Route.Notices, Route.Editor, Route.FontViewer, Route.MediaViewer, Route.HtmlPreview).forEach { route ->
             assertEquals("Route.${route.key} 的 key → Route 往返失败", route, Route.fromKey(route.key))
         }
         assertEquals("未知 key 必须折成欢迎页，不能抛", Welcome, Route.fromKey("nope"))

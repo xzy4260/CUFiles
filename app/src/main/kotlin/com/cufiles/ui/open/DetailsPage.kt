@@ -52,12 +52,8 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
     val modified = remember(info) { info?.entry?.lastModified?.takeIf { it > 0 }?.let {
         DateFormat.format("yyyy-MM-dd HH:mm:ss", Date(it)).toString()
     } }
-    Scaffold(modifier = Modifier.fillMaxSize(), containerColor = colors.background, topBar = {
-        SmallTopAppBar(title = "文件详情", navigationIcon = {
-            IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
-        })
-    }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+    com.cufiles.ui.glass.ReadingScaffold("文件详情", onBack, list.canScrollBackward) { top ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             if (info == null) {
                 Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -84,7 +80,7 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
                     if (entry.extension.isNotBlank() && entry.extension != format.extension) put("原扩展名", entry.extension)
                 } }
                 LazyColumn(state = list, modifier = Modifier.widthIn(max = 720.dp).fillMaxSize().overScrollVertical(),
-                    overscrollEffect = null, contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
+                    overscrollEffect = null, contentPadding = PaddingValues(top = top + 6.dp, bottom = 24.dp)) {
                     item("summary") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {

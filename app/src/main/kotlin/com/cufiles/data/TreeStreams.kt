@@ -38,7 +38,7 @@ internal fun treeEditor(context: Context): LocalEditorDocumentIO {
 
 /** Transfer paths are display names. Resolve them only by walking the granted tree, never as local files. */
 internal class TreeEndpoint(private val store: TreeStorage, private val start: FileLocation.SafUri) : TransferEndpoint {
-    override val label = "本体存储"
+    override val label = "本地存储"
     override val isRemote = true
     private val ids = mutableMapOf(start.displayPath to start)
 

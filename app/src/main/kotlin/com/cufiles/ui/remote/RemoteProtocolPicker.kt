@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -47,22 +49,29 @@ import com.cufiles.data.remote.RemoteProtocol
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
 import com.cufiles.ui.glass.CuGlassBottomSheet
-import com.cufiles.ui.glass.CuGlassMenuTriggerState
-import com.cufiles.ui.glass.CuGlassMenuRegistrar
-import com.cufiles.ui.glass.CuGlassMorphPanel
 import com.cufiles.ui.glass.CuGlassMenuBackdropHost
+import com.cufiles.ui.glass.CuGlassMenuRegistrar
+import com.cufiles.ui.glass.CuGlassMenuTriggerState
+import com.cufiles.ui.glass.CuGlassMorphPanel
 import com.cufiles.ui.glass.LocalCuGlassMenuBackdropHost
-import com.cufiles.ui.glass.glassMenuAvailable
-import com.cufiles.ui.glass.isGlassFeatureEnabled
 import com.cufiles.ui.glass.LocalCuGlassMenus
+import com.cufiles.ui.glass.isGlassFeatureEnabled
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.CloudCloudDrive
+import top.yukonga.miuix.kmp.icon.symbol.CloudService
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Lock
+import top.yukonga.miuix.kmp.icon.symbol.NetworkCollaboration
+import top.yukonga.miuix.kmp.icon.symbol.Router
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
@@ -96,7 +105,7 @@ import top.yukonga.miuix.kmp.utils.pressable
  * > 「弹出的悬窗里**图标里要带对应协议的英文**（是图标里加，过长请缩写），**去掉灰色小字
  * > 显示**，只要对应协议名即可，记得处理好因不显示灰色小字造成的**悬窗大小变小及动画**等」
  *
- * - 图标换成 [RemoteProtocolBadge]（带缩写的方形徽标，"图标里加英文"就是它）；
+ * - 0.2.9 加号菜单统一使用 Miuix 符号，已保存连接继续用 [RemoteProtocolBadge] 标识协议；
  * - 每行只剩**一行**协议名 ⇒ 悬窗高度从 6×~52dp 降到 6×~44dp；
  *   `GlassTransformPopup` 的终点尺寸是**测量出来的内容尺寸**，所以形变终点自动收紧；
  *   这里只把 `GlassPopupSizing` 的 `maxHeight` 显式钉在"六行刚好放得下"的量级上，
@@ -145,8 +154,7 @@ internal val ProtocolRowHeight: Dp = 44.dp
  *
  * ## 颜色只走令牌
  *
- * 底色 = `colorScheme.primary` 的 14% 叠加在容器色上（**不是**字面色值），
- * 文字与描边 = `colorScheme.primary`。深浅两套由主题决定，这里零字面色。
+ * 底色与文字均由 [StorageIconTile] 根据主题配色，深色模式提高前景与背景的对比度。
  *
  * @param size 徽标边长（默认 26dp：比 24dp 图标大 1dp 边，够 8sp 的字不贴边）。
  */
@@ -156,26 +164,33 @@ fun RemoteProtocolBadge(
     modifier: Modifier = Modifier,
     size: Dp = RemoteProtocolBadgeSize,
 ) {
-    val colors = MiuixTheme.colorScheme
-    val accent = colors.primary
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * RemoteProtocolBadgeCornerRatio))
-            .background(accent.copy(alpha = RemoteProtocolBadgeFillAlpha)),
-        contentAlignment = Alignment.Center,
-    ) {
+    StorageIconTile(size, modifier) { accent ->
         Text(
             text = remoteProtocolAbbreviation(protocol),
             color = accent,
-            fontSize = RemoteProtocolBadgeFontSize,
+            fontSize = if (size > RemoteProtocolBadgeSize) 9.sp else RemoteProtocolBadgeFontSize,
             fontWeight = FontWeight.SemiBold,
-            lineHeight = RemoteProtocolBadgeFontSize,
+            lineHeight = 12.sp,
             letterSpacing = RemoteProtocolBadgeLetterSpacing,
             textAlign = TextAlign.Center,
             maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun StorageIconTile(size: Dp, modifier: Modifier = Modifier, icon: @Composable (Color) -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val dark = colors.background.luminance() < .5f
+    val accent = lerp(colors.primary, colors.onSurface, if (dark) .40f else .22f)
+    val fill = lerp(colors.surfaceContainer, colors.primary, if (dark) .22f else RemoteProtocolBadgeFillAlpha)
+    Box(modifier.size(size).squircleClip(size * RemoteProtocolBadgeCornerRatio).background(fill),
+        contentAlignment = Alignment.Center) { icon(accent) }
+}
+
+@Composable
+internal fun StorageIcon(symbol: VariableSymbol, size: Dp = RemoteProtocolBadgeSize) {
+    StorageIconTile(size) { color -> CuIcon(symbol, null, size = size * .65f, tint = color) }
 }
 
 /**
@@ -353,13 +368,7 @@ private val StorageMenuMaxHeight = ProtocolMenuMaxHeight + ProtocolRowHeight
 
 @Composable
 private fun LocalTreeOption(onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(ProtocolRowHeight).clip(RoundedCornerShape(14.dp))
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = ProtocolRowHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically) {
-        CuIcon(CuSymbols.folder, null, size = RemoteProtocolBadgeSize, tint = MiuixTheme.colorScheme.primary)
-        Spacer(Modifier.width(ProtocolRowIconGap))
-        Text("本体存储", style = MiuixTheme.textStyles.body2)
-    }
+    StorageMenuRow("本地存储", Modifier, onClick) { StorageIcon(CuSymbols.folder) }
 }
 
 /**
@@ -374,14 +383,27 @@ private fun ProtocolMenuItem(
     onBoundsChange: (Rect) -> Unit,
     onClick: () -> Unit,
 ) {
+    val symbol = when (protocol) {
+        RemoteProtocol.FTP -> MiuixIcons.Symbol.NetworkCollaboration
+        RemoteProtocol.FTPS -> MiuixIcons.Symbol.Lock
+        RemoteProtocol.SFTP -> MiuixIcons.Symbol.Router
+        RemoteProtocol.SMB -> MiuixIcons.Symbol.Computer
+        RemoteProtocol.WEBDAV -> MiuixIcons.Symbol.CloudService
+        RemoteProtocol.S3 -> MiuixIcons.Symbol.CloudCloudDrive
+    }
+    StorageMenuRow(protocol.displayName, Modifier.onGloballyPositioned { onBoundsChange(it.boundsInWindow()) },
+        onClick) { StorageIcon(symbol) }
+}
+
+@Composable
+private fun StorageMenuRow(title: String, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .onGloballyPositioned { onBoundsChange(it.boundsInWindow()) }
             .height(ProtocolRowHeight)
-            .clip(RoundedCornerShape(14.dp))
+            .squircleClip(14.dp)
             .pressable(
                 interactionSource = interactionSource,
                 indication = remember { SinkFeedback() },
@@ -392,17 +414,17 @@ private fun ProtocolMenuItem(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
-                onClickLabel = "选择 ${protocol.displayName}",
+                onClickLabel = "选择 $title",
                 onClick = onClick,
             )
             .padding(horizontal = ProtocolRowHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        RemoteProtocolBadge(protocol = protocol)
+        icon()
         Spacer(Modifier.width(ProtocolRowIconGap))
         Text(
-            text = protocol.displayName,
+            text = title,
             style = MiuixTheme.textStyles.body2,
             color = colors.onSurface,
             maxLines = 1,

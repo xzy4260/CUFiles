@@ -289,8 +289,7 @@ class SkeletonConsistencyGuardTest {
         "com/cufiles/ui/guide/FirstRun.kt" to 1, // 欢迎与上手示例复用同一行
         // 设置页授权卡片（与授权页同语义、不同实现 —— 收口时这两处要合并）
         "com/cufiles/ui/settings/SettingsGrantSection.kt" to 1,
-        // 排序 / 更多操作浮层里的一行
-        "com/cufiles/ui/browser/BrowserOverlays.kt" to 1,
+        // 浏览器的排序和更多操作共用 Glass 下拉菜单，已无独立的 BasicComponent 行。
         // 内置密钥选择器的文件行
         "com/cufiles/ui/remote/RemoteKeyPicker.kt" to 1,
         // 协议浮层里的一行
@@ -746,6 +745,7 @@ class SkeletonConsistencyGuardTest {
         "browser/AudioPreview.kt",
         "browser/FileThumbnails.kt",
         "browser/TreeStorageHost.kt",
+        "browser/SidebarDialogHost.kt",
         // APK 信息底部面板及其图标操作浮层。
         "browser/ApkPreview.kt",
         // 同一 APK 信息面板的工具与权限子页面，复用 Miuix Card、Button 和输入框。
@@ -922,6 +922,7 @@ class SkeletonConsistencyGuardTest {
         // 整块由页面骨架 `CuSettingsPageScaffold` 使用一次，不与任何列表行同构。
         // 因此**不需要** `BasicComponent` —— 这条规则约束的是"列表行"，不是"顶栏".
         "glass/CuProgressiveBlurTopBar.kt",
+        "glass/ScrollHeader.kt",
         // `glass/CuGlassAnchorProxy.kt`（0.1.24 t4）——
         // **不是组件，是 `Modifier` 扩展**：只有一个
         // `Modifier.cuGlassPopupAnchorProxy(state, cornerRadius)`，
