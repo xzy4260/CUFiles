@@ -160,40 +160,47 @@ private fun DocumentToolbar(page: EditorPageState?, editable: Boolean, saving: B
                             back: () -> Unit, save: () -> Unit, format: PreviewFormat?, ready: Boolean, togglePreview: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val narrow = format != null && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 394.dp }
-    if (page?.previewing == true && page.previewFind.open) {
-        PreviewFindBar(page.previewFind)
-        return
-    }
-    Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight).padding(horizontal = Dimens.paneCardInset),
-        verticalAlignment = Alignment.CenterVertically) {
-        EditorAction(CuSymbols.back, "返回", compact = narrow, onClick = back)
-        Text("文本编辑器", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold,
-            color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 4.dp))
-        if (format != null) {
-            val active = page?.previewing == true
-            EditorAction(CuSymbols.eye, if (active) "退出预览" else "预览", page != null && ready,
-                compact = narrow, accented = active, active = active, onClick = togglePreview)
+    AnimatedContent(targetState = page?.previewing == true && page.previewFind.open,
+        transitionSpec = {
+            val sign = if (targetState) 1 else -1
+            (fadeIn(Motion.standard(Motion.ContentFade)) + slideInVertically(Motion.panelToggle()) { -sign * it / 2 }) togetherWith
+                (fadeOut(Motion.standard(Motion.ItemExit)) + slideOutVertically(Motion.standard()) { sign * it / 2 })
+        }, label = "previewSearchToolbar") { showFind ->
+        if (showFind && page != null) {
+            PreviewFindBar(page.previewFind)
+            return@AnimatedContent
         }
-        EditorAction(CuSymbols.undo, "上一步", editable && page?.canUndo == true, compact = narrow) { page?.undo() }
-        EditorAction(CuSymbols.redo, "下一步", editable && page?.canRedo == true, compact = narrow) { page?.redo() }
-        if (saving) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(size = 19.dp) }
-        else EditorAction(CuSymbols.save, "保存", canSave, compact = narrow, accented = true, onClick = save)
-        // AnimatedContent keeps the outgoing toolbar alive. Remove its popup and
-        // anchor together as soon as search takes the slot, keeping row width stable.
-        if (page?.find?.expanded == true) {
-            Spacer(Modifier.size(44.dp))
-        } else if (page?.previewing == true) {
-            EditorMore(listOf(DropdownItem(text = "搜索", onClick = { page.previewFind.open = true },
-                icon = { CuIcon(CuSymbols.search, null, modifier = it, size = 20.dp) })),
-                compact = narrow, description = "更多操作")
-        } else if (page != null) {
-            EditorMore(buildList {
-                add(DropdownItem(text = "搜索", onClick = { page.search(false) }))
-                add(DropdownItem(text = "自动换行", selected = page.wrap, onClick = page::toggleWrap))
-                if (editable) add(DropdownItem(text = "查找和替换", onClick = { page.search(true) }))
-                add(DropdownItem(text = "跳转到行", onClick = { page.previewing = false; page.gotoPrompt = true }))
-            }, compact = narrow, description = "更多操作")
+        Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight).padding(horizontal = Dimens.paneCardInset),
+            verticalAlignment = Alignment.CenterVertically) {
+            EditorAction(CuSymbols.back, "返回", compact = narrow, onClick = back)
+            Text("文本编辑器", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 4.dp))
+            if (format != null) {
+                val active = page?.previewing == true
+                EditorAction(CuSymbols.eye, if (active) "退出预览" else "预览", page != null && ready,
+                    compact = narrow, accented = active, active = active, onClick = togglePreview)
+            }
+            EditorAction(CuSymbols.undo, "上一步", editable && page?.canUndo == true, compact = narrow) { page?.undo() }
+            EditorAction(CuSymbols.redo, "下一步", editable && page?.canRedo == true, compact = narrow) { page?.redo() }
+            if (saving) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(size = 19.dp) }
+            else EditorAction(CuSymbols.save, "保存", canSave, compact = narrow, accented = true, onClick = save)
+            // AnimatedContent keeps the outgoing toolbar alive. Remove its popup and
+            // anchor together as soon as search takes the slot, keeping row width stable.
+            if (page?.find?.expanded == true) {
+                Spacer(Modifier.size(44.dp))
+            } else if (page?.previewing == true) {
+                EditorMore(listOf(DropdownItem(text = "搜索", onClick = { page.previewFind.open = true },
+                    icon = { CuIcon(CuSymbols.search, null, modifier = it, size = 20.dp) })),
+                    compact = narrow, description = "更多操作", preview = true)
+            } else if (page != null) {
+                EditorMore(buildList {
+                    add(DropdownItem(text = "搜索", onClick = { page.search(false) }))
+                    add(DropdownItem(text = "自动换行", selected = page.wrap, onClick = page::toggleWrap))
+                    if (editable) add(DropdownItem(text = "查找和替换", onClick = { page.search(true) }))
+                    add(DropdownItem(text = "跳转到行", onClick = { page.previewing = false; page.gotoPrompt = true }))
+                }, compact = narrow, description = "更多操作")
+            }
         }
     }
 }
@@ -216,8 +223,10 @@ internal fun EditorAction(symbol: VariableSymbol, description: String, enabled: 
 }
 
 @Composable
-internal fun EditorMore(items: List<DropdownItem>, compact: Boolean = false, description: String = if (compact) "搜索选项" else "更多操作") {
-    CuGlassTopBarMenu(entries = listOf(DropdownEntry(items = items)), modifier = Modifier.size(if (compact) 36.dp else 44.dp)) {
+internal fun EditorMore(items: List<DropdownItem>, compact: Boolean = false, description: String = if (compact) "搜索选项" else "更多操作",
+                        preview: Boolean = false) {
+    CuGlassTopBarMenu(entries = listOf(DropdownEntry(items = items)), morphWithoutBlur = preview,
+        modifier = Modifier.size(if (compact) 36.dp else 44.dp)) {
         CuIcon(CuSymbols.more, description, size = if (compact) 19.dp else Dimens.topBarIconSize)
     }
 }

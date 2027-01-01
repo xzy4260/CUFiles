@@ -113,7 +113,11 @@ data class FileEntry(
      * 默认 `false`：既有构造点与真实条目行为不变。
      */
     val virtualFallback: Boolean = false,
+    val document: FileLocation.SafUri? = null,
+    val documentFlags: Int = 0,
+    val recordSummary: String? = null,
 ) {
+    val isTreeRecord get() = document?.isRecord == true
     /** 小写扩展名，不含点；无扩展名或目录为空串。 */
     val extension: String
         get() = if (isDirectory) "" else Paths.extension(name)
@@ -127,7 +131,7 @@ data class FileEntry(
      * `channel` 用 `GrantMethod.NATIVE`：与 `RemoteFileRepository` 的既有约定一致
      * （网络存储复用 `RemotePath` 这个变体，`channel` 对它没有语义，见那里的类注释）。
      */
-    fun toLocation(): FileLocation = if (remote) {
+    fun toLocation(): FileLocation = document ?: if (remote) {
         // ── 0.1.24 t8：带上 configId ────────────────────────────────────────
         //
         // 不带它，导航层就无法回答"这一栏属于哪条网络存储"，于是"断开配置 A 时

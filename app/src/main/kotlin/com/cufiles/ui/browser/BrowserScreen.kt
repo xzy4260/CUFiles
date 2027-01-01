@@ -235,7 +235,13 @@ fun BrowserScreen(
     // 已经为哪个代次做过「兜底复问」。见下面 LaunchedEffect 的第 3 条硬约束。
     var settledEpoch by remember { mutableIntStateOf(-1) }
     val defaultRepository = rememberDefaultRepository(shizukuEpoch)
-    val activeRepository = repository ?: defaultRepository
+    val treeContext = LocalContext.current.applicationContext
+    val trees = remember(treeContext) { com.cufiles.data.TreeStorage.get(treeContext) }
+    val treeRecords by trees.records.collectAsState()
+    val treeUi = remember { TreeActions() }
+    val activeRepository = remember(trees, repository, defaultRepository) {
+        com.cufiles.data.TreeRepository(trees, repository ?: defaultRepository)
+    }
 
     val colors = MiuixTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -378,6 +384,7 @@ fun BrowserScreen(
             onOpenExternal = { entry -> showTargets(entry) },
             onPreviewAudio = { entry -> audioEntry = entry },
             onPreviewApk = { entry -> apkEntry = entry },
+            onOpenTree = { treeUi.pending = it },
             onPreviewFont = { entry -> openFont(entry) },
             onPreviewMedia = { entry, entries -> openMedia(com.cufiles.ui.media.MediaRequest.browser(entry, entries)) },
             onOpenUnknown = { entry -> showTargets(entry) },
@@ -732,6 +739,10 @@ fun BrowserScreen(
             }
 
             override fun onDeleteConfirm(slot: Slot, entry: FileEntry) {
+                if (entry.isTreeRecord) {
+                    treeUi.delete = trees.records.value.filter { it.number == entry.document?.number }
+                    return
+                }
                 deleteSelection = null
                 deleteTarget = entry
                 deleteTargetSlot = slot
@@ -739,6 +750,10 @@ fun BrowserScreen(
             }
 
             override fun onDeleteSelectionConfirm(slot: Slot, entries: List<FileEntry>) {
+                if (entries.any { it.isTreeRecord }) {
+                    treeUi.delete = trees.records.value.filter { record -> entries.any { it.document?.number == record.number } }
+                    return
+                }
                 deleteTarget = entries.firstOrNull() ?: return
                 deleteTargetSlot = slot
                 deleteSelection = entries.toList()
@@ -1031,6 +1046,7 @@ fun BrowserScreen(
             Unit
         }
     }
+    val pickTree = rememberTreePicker(trees, treeUi, state, messageSink) { setSidebarOpen(false) }
     // 取消连接后把对应栏位切回设备存储（用户原话「取消后对应栏位切到设备存储」）。
     //
     // **两栏都查**，而不只是激活栏：用户可能把左栏切到 NAS、右栏仍在本机，
@@ -1916,6 +1932,12 @@ fun BrowserScreen(
             // 采不到抽屉的内容 —— 但这两者不可能同时展开（点侧栏按钮时面板已收起），
             // 因此不构成可见问题。
             CuSidebar(
+                treeRecords = treeRecords,
+                onPickTree = pickTree,
+                onOpenTree = { setSidebarOpen(false); treeUi.open(state.activeSlot, it.location) },
+                onTreeActions = { treeUi.actions = it },
+                onEditTree = { treeUi.edit = it },
+                onDeleteTree = { treeUi.delete = listOf(it) },
                 show = sidebarVisible,
                 activeSlot = state.activeSlot,
                 onDismiss = { setSidebarOpen(false) },
@@ -2079,6 +2101,7 @@ fun BrowserScreen(
             // 收在一处（见 `ui/remote/RemoteStoreHost.kt` 的说明）。分散挂的话，
             // 一旦某个入口漏挂，表现是"点了加号什么都没发生"。
             RemoteStoreHostInBox(remote)
+            TreeStorageHost(trees, treeUi, state, messageSink) { setSidebarOpen(false) }
 
             // 临时连接的两段悬窗（探测 / 精简配置）。与 `RemoteStoreHost` 同层：
             // 它们也是"覆盖在页面之上的浮层"，且要能盖住侧栏。

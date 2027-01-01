@@ -342,7 +342,12 @@ object PathBreadcrumb {
             // 远程路径**永远**不套本地别名表：服务器上的 `/sdcard` 是它自己的 `/sdcard`，
             // 本地别名只对本地路径有意义（见 [splitRemote] 的说明）。
             is FileLocation.RemotePath -> splitRemote(location)
-            is FileLocation.SafUri -> listOf(PathSegment(location.docId, location))
+            is FileLocation.SafUri -> if (location.trail.isEmpty()) listOf(PathSegment(location.docId, location)) else buildList {
+                addAll(split("/storage"))
+                location.trail.forEachIndexed { index, step ->
+                    add(PathSegment(step.name, location.copy(docId = step.id, trail = location.trail.take(index + 1))))
+                }
+            }
         }
 
     /**
@@ -468,7 +473,7 @@ object PathBreadcrumb {
         // 这里只做去冗余；真正的 `协议://ip:port/目录` 由 `BrowserScreen` 在
         // 打开编辑态时用 `remoteUrlOf(...)` 覆盖（见那里的 onBeginEdit）。
         is FileLocation.RemotePath -> normalizeRemotePath(location.path)
-        is FileLocation.SafUri -> location.docId
+        is FileLocation.SafUri -> location.displayPath
     }
 
     /**

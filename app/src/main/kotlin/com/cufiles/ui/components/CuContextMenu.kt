@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -165,6 +167,7 @@ fun CuFileContextMenu(
      * 长按悬窗由 `FileContextMenuHost` 传入。`null` = 不测量（退化路径 / 测试）。
      */
     onGlassPanelCoordinates: ((LayoutCoordinates) -> Unit)? = null,
+    onMeasured: ((androidx.compose.ui.geometry.Size) -> Unit)? = null,
 ) {
     val menus = LocalCuGlassMenus.current
     val host = LocalCuGlassMenuBackdropHost.current
@@ -271,6 +274,8 @@ fun CuFileContextMenu(
                 // 0.1.27 t23：面板与卡片**有色差**，不必靠 1px 近黑描边区分
                 // （实测原为白底压白底 ⇒ 描边必须够重 ⇒ 用户觉得「框重」）。
                 containerColorOverride = colors.surfaceContainerHigh,
+                horizontalAlignment = Alignment.Start,
+                onMeasured = onMeasured,
             ) {
                 // **内容只有一份定义**（[CuContextMenuContent]），玻璃与退化两条路径都调它。
                 // 不许复制一份菜单项清单 —— 那会让两条路径的分组/分隔线/危险色悄悄分叉。
@@ -514,22 +519,7 @@ internal fun CuContextMenuFallbackPanel(
     val colors = MiuixTheme.colorScheme
     val density = LocalDensity.current
 
-    val gapPx = with(density) { CuContextMenuMetrics.AnchorGap.toPx() }
     val marginPx = with(density) { CuContextMenuMetrics.SafeMargin.toPx() }
-
-    // 面板尺寸按"每项最小宽 + 分隔线 + 内边距"估一个上界偏小的值，
-    // 与选区浮层同一口径（见 `CuSelectionToolbar`）。
-    val itemCount = groups.sumOf { it.items.size }
-    val estimatedWidth = with(density) {
-        CuContextMenuMetrics.PanelMinWidth.toPx()
-    }
-    val estimatedHeight = with(density) {
-        (itemCount * CuContextMenuMetrics.ItemHeight.toPx() +
-            (groups.size - 1).coerceAtLeast(0) *
-            (CuContextMenuMetrics.DividerPaddingVertical.toPx() * 2f +
-                CuContextMenuMetrics.DividerThickness.toPx()) +
-            2f * CuContextMenuMetrics.ContentPaddingVertical.toPx())
-    }
 
     // **同一个避让纯函数**（与玻璃路径共用 `cuContextMenuOffset` 的口径）。
     //
@@ -542,19 +532,9 @@ internal fun CuContextMenuFallbackPanel(
     // 现在改用 `LocalWindowInfo.containerSize`（**真实窗口尺寸**），
     // 与 `boundsInWindow()` 同属 window 坐标 ⇒ 两个坐标系一致。
     val windowSize = LocalWindowInfo.current.containerSize
-    val window = Rect(
-        left = 0f,
-        top = 0f,
-        right = windowSize.width.toFloat(),
-        bottom = windowSize.height.toFloat(),
-    )
-    val offset = cuContextMenuOffset(
-        anchor = anchorBounds,
-        window = window,
-        panelSize = androidx.compose.ui.geometry.Size(estimatedWidth, estimatedHeight),
-        margin = marginPx,
-        gap = gapPx,
-    )
+    val finger = anchorBounds
+    val bottom = WindowInsets.safeDrawing.getBottom(density)
+    val top = WindowInsets.safeDrawing.getTop(density)
 
     val enter by animateFloatAsState(
         targetValue = 1f,
@@ -580,14 +560,20 @@ internal fun CuContextMenuFallbackPanel(
         //
         // `PopupPositionProvider` 收到的 `anchorBounds` / `windowBounds`
         // **本身就是 window 坐标**，语义天然匹配，不需要换算。
-        popupPositionProvider = remember(offset) {
+        popupPositionProvider = remember(finger, top, bottom, marginPx) {
             object : PopupPositionProvider {
                 override fun calculatePosition(
                     anchorBounds: IntRect,
                     windowSize: IntSize,
                     layoutDirection: LayoutDirection,
                     popupContentSize: IntSize,
-                ): IntOffset = IntOffset(offset.x.toInt(), offset.y.toInt())
+                ): IntOffset {
+                    val offset = cuContextMenuOffset(finger,
+                        Rect(0f, top.toFloat(), windowSize.width.toFloat(), (windowSize.height - bottom).toFloat()),
+                        androidx.compose.ui.geometry.Size(popupContentSize.width.toFloat(), popupContentSize.height.toFloat()),
+                        marginPx, 0f)
+                    return IntOffset(offset.x.toInt(), offset.y.toInt())
+                }
             }
         },
         properties = PopupProperties(focusable = true),

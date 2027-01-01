@@ -62,7 +62,7 @@ internal fun builtIns(entry: FileEntry, format: FileFormat? = null): List<BuiltI
             if (format.archive) add(BuiltIn.ARCHIVE)
         } else {
             if (com.cufiles.data.isApkFile(entry.extension)) add(BuiltIn.APK)
-            if (!entry.remote && !ArchivePaths.isVirtualPath(entry.path) && ArchiveFormats.isSupportedName(entry.name)) add(BuiltIn.ARCHIVE)
+            if (entry.document == null && !entry.remote && !ArchivePaths.isVirtualPath(entry.path) && ArchiveFormats.isSupportedName(entry.name)) add(BuiltIn.ARCHIVE)
         }
         if (format?.kind == com.cufiles.ui.components.FileKind.AUDIO) add(BuiltIn.AUDIO)
         add(BuiltIn.TEXT)
@@ -146,7 +146,7 @@ internal suspend fun FileRequest.targets(context: Context): List<AppTarget> = wi
 
 /** Reuse the picker's read-only provider for shared storage. No root paths are added to FileProvider. */
 private fun documentUri(context: Context, entry: FileEntry, tree: Boolean): Uri? {
-    if (entry.remote || entry.isSymlink || ArchivePaths.isVirtualPath(entry.path) || entry.isDirectory != tree) return null
+    if (entry.document != null || entry.remote || entry.isSymlink || ArchivePaths.isVirtualPath(entry.path) || entry.isDirectory != tree) return null
     val path = StoragePaths.canonical(entry.path)
     val root = PickerRoots.rootOf(PickerRoots.load(context), path) ?: return null
     val id = DocumentIds.encode(root, path) ?: return null

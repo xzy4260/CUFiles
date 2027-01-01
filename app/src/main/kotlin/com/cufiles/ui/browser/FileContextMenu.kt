@@ -226,6 +226,7 @@ object FileContextMenu {
         //
         // 用户原话：「长按文件夹菜单取消进入选项」。文件夹的「进入」本来就和
         // 单击文件夹重复；菜单从「复制到X栏」开始，文件仍保留「打开」。
+        if (entry.isTreeRecord) return emptyList()
         val first = if (entry.isDirectory) {
             null
         } else {
@@ -285,6 +286,8 @@ object FileContextMenu {
         )
 
         val copyPath = Item(Action.COPY_PATH, "复制路径", com.cufiles.ui.components.CuSymbols.document)
+        if (entry.document != null) return listOfNotNull(first, copyItem, moveItem, renameItem, copyPath, properties) +
+            if (entry.isDirectory) emptyList() else handoff
         return listOfNotNull(first, copyItem, moveItem, compressionItem(listOf(entry)), renameItem, copyPath, properties) + handoff
     }
 
@@ -320,6 +323,7 @@ object FileContextMenu {
         val copyGate = gates.copy
         val moveGate = gates.move
         val targetGate = gates.target
+        if (selection.any { it.isTreeRecord }) return emptyList()
         val actions = listOf(
             Item(
                 action = Action.COPY_TO_OTHER_PANE,
@@ -339,6 +343,7 @@ object FileContextMenu {
         if (selection.any { com.cufiles.core.ArchivePaths.isArchiveLocation(it.toLocation()) }) {
             return listOf(actions.first(), shareItem(selection), Item(Action.PROPERTIES, "属性", FileMenuSymbols.info))
         }
+        if (selection.any { it.document != null }) return actions + listOfNotNull(shareItem(selection).takeUnless { selection.any(FileEntry::isDirectory) })
         return actions + listOf(shareItem(selection), compressionItem(selection))
     }
 
@@ -363,6 +368,7 @@ object FileContextMenu {
         selection: List<FileEntry>,
         caps: Map<FileAction, Capability> = emptyMap(),
     ): List<Item> {
+        if (selection.any { it.isTreeRecord }) return listOf(Item(Action.DELETE, "仅删除记录", FileMenuSymbols.delete, destructive = true))
         val deleteGate = deleteGate(caps)
         return listOf(
             Item(
@@ -391,6 +397,7 @@ object FileContextMenu {
         entry: FileEntry,
         caps: Map<FileAction, Capability> = emptyMap(),
     ): List<Item> {
+        if (entry.isTreeRecord) return listOf(Item(Action.DELETE, "仅删除记录", FileMenuSymbols.delete, destructive = true))
         // 用户第 1 条（原话）：「删除文件一直显示判定是否可删除，根本删不了，
         // **不要判定，直接删**」⇒ `caps` 还没回填时**必须可点**（见 [capabilityGate]）。
         val deleteGate = deleteGate(caps)
@@ -619,7 +626,7 @@ fun copyPathTextFor(
     if (remoteUrl != null) return PathCopyText.forRemote(remoteUrl)
     // SAF 位置：没有可分享的路径写法，退回 docId（它至少能定位）。
     return when (location) {
-        is FileLocation.SafUri -> location.docId
+        is FileLocation.SafUri -> location.displayPath
         else -> ""
     }
 }

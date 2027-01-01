@@ -39,6 +39,17 @@ class FileSorterFilterTest {
 
     private val sample = listOf(alpha, bravo, charlie, zulu, abc, hiddenFile)
 
+    @Test fun `name order places digit and Latin prefixes before pinyin for files and folders`() {
+        val names = listOf("1DMP", "123云盘", "AGC.8.4", "AndVM", "AppMarket", "Brotato", "com.tencent.game",
+            "DLManager", "GT远程", "KuGouMusic", "MengNiang", "MiDrive", "MusicRW", "Nearby Sharing", "netease",
+            "Operit", "QQ", "shrimpsend", "WeiXin", "暮光", "微信输入法", "只音")
+        val entries = names.reversed().flatMap { listOf(file(it, 1), dir(it)) }
+        assertEquals(names + names, FileSorter.sort(entries, SortOrder.DEFAULT).map { it.name })
+        assertEquals(names.reversed() + names.reversed(), FileSorter.sort(entries, SortOrder(direction = SortDirection.DESC)).map { it.name })
+        val numbered = listOf("IMG2", "img02", "IMG10", "IMG123456789012345678901234567890")
+        assertEquals(numbered, FileSorter.sort(numbered.reversed().map { file(it, 1) }, SortOrder.DEFAULT).map { it.name })
+    }
+
     @Test
     fun `sort by name keeps folders first and compares case-insensitively`() {
         val sorted = FileSorter.sort(sample, SortOrder(field = SortField.NAME, direction = SortDirection.ASC))

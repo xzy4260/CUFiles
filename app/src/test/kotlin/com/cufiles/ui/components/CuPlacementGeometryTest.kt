@@ -93,22 +93,22 @@ class CuPlacementGeometryTest {
     // ── 文件长按悬窗 ──────────────────────────────────────────────────────
 
     @Test
-    fun `context menu opens below the anchor when there is room`() {
+    fun `context menu starts at the finger when there is room`() {
         val anchor = Rect(40f, 600f, 520f, 752f)
         val panel = Size(525f, 600f)
-        val offset = cuContextMenuOffset(anchor, window, panel, margin, gap = 4f * 2.625f)
+        val offset = cuContextMenuOffset(anchor, window, panel, margin, gap = 0f)
 
-        assertEquals("左对齐条目", anchor.left, offset.x, 0.5f)
-        assertEquals("贴条目底边之下", anchor.bottom + 4f * 2.625f, offset.y, 0.5f)
+        assertEquals("左上角对齐手指", anchor.center.x, offset.x, 0.5f)
+        assertEquals("左上角对齐手指", anchor.center.y, offset.y, 0.5f)
     }
 
     @Test
-    fun `context menu flips above when the anchor is near the bottom`() {
+    fun `context menu stays at the bottom edge for low presses`() {
         val anchor = Rect(40f, 1900f, 520f, 2052f)
         val panel = Size(525f, 600f)
         val offset = cuContextMenuOffset(anchor, window, panel, margin, gap = 4f * 2.625f)
 
-        assertEquals("翻到条目顶边之上", anchor.top - 4f * 2.625f - 600f, offset.y, 0.5f)
+        assertEquals("紧贴下边界", window.bottom - margin - panel.height, offset.y, 0.5f)
         assertTrue("浮层完整在窗口内", panelFits(offset, panel, window))
     }
 

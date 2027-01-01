@@ -13,6 +13,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.geometry.Size
+import com.cufiles.ui.components.cuContextMenuOffset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -1219,7 +1224,10 @@ class FileContextMenuState(
                         onEntriesChanged(slot, directory, setOf(result.value.name))
                         "已重命名为「${result.value.name}」"
                     }
-                    is FileResult.Failed -> result.error.userMessage()
+                    is FileResult.Failed -> if (entry.document != null) {
+                        val cause = (result.error as? FileOperationError.IoFailure)?.cause?.message
+                        "重命名失败：${cause ?: result.error.userMessage()}"
+                    } else result.error.userMessage()
                 },
             )
             refreshPane(slot)
@@ -1929,7 +1937,7 @@ class FileContextMenuState(
 internal fun parentPathOf(location: FileLocation): String = when (location) {
     is FileLocation.LocalPath -> RemotePaths.normalize(location.path)
     is FileLocation.RemotePath -> RemotePaths.normalize(location.path)
-    is FileLocation.SafUri -> ""
+    is FileLocation.SafUri -> location.displayPath
 }
 
 /** `Slot` → `PaneSideRef`（`ui` 枚举 → `data` 枚举；两层各自独立，不互相依赖）。 */
@@ -2351,7 +2359,17 @@ fun FileContextMenuHost(
     // ⚠️ 锚点与 `shown` 同寿命是**刻意的**：库面板比 `CuFileContextMenu` 多活一帧，
     //    锚点必须先它一步死。不要把它挪回 `CuFileContextMenu` 内部。
     val menuTriggerState = rememberCuGlassMenuTriggerState()
-    CuContextMenuAnchorHost(state = menuTriggerState, anchorBounds = shown.anchor)
+    val screen = LocalWindowInfo.current.containerSize
+    val metrics = LocalDensity.current
+    val insets = WindowInsets.safeDrawing
+    val safe = Rect(0f, insets.getTop(metrics).toFloat(), screen.width.toFloat(),
+        (screen.height - insets.getBottom(metrics)).toFloat())
+    var panelSize by remember(shown.anchor, screen) { mutableStateOf(Size.Zero) }
+    val corner = cuContextMenuOffset(shown.anchor, safe, panelSize,
+        with(metrics) { CuContextMenuMetrics.SafeMargin.toPx() }, 0f)
+    // Give the transform a resting point that always fits below it. Keep the real finger for collapse.
+    val placement = Rect(corner, Size(shown.anchor.width, shown.anchor.height))
+    CuContextMenuAnchorHost(state = menuTriggerState, anchorBounds = placement)
 
     // 单项菜单把分享和打开方式放在删除分组之后，删除两侧仍有分隔线。
     val selectionMenu = shown.isSelectionMenu
@@ -2472,6 +2490,7 @@ fun FileContextMenuHost(
     if (phase.composesGlassPanel()) {
         CuFileContextMenu(
             show = menu != null,
+            onMeasured = { panelSize = it },
             anchorBounds = shown.anchor,
             groups = groups,
             onDismiss = state::dismiss,

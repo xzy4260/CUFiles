@@ -334,6 +334,7 @@ fun CuGlassTopBarMenu(
     enabled: Boolean = true,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     keepOpen: (DropdownItem) -> Boolean = { false },
+    morphWithoutBlur: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val menus = LocalCuGlassMenus.current
@@ -341,7 +342,7 @@ fun CuGlassTopBarMenu(
     val actualEnabled = enabled && nonEmptyEntries.isNotEmpty()
     // Cascading menus use opaque surfaces when the shared backdrop is unavailable.
     val nested = nonEmptyEntries.any { group -> group.items.any { !it.children.isNullOrEmpty() } }
-    val hostMenus = menus?.takeIf { nested || glassMenuAvailable(hasHost = true, capability = isGlassFeatureEnabled()) }
+    val hostMenus = menus?.takeIf { nested || morphWithoutBlur || isGlassFeatureEnabled() }
     if (hostMenus == null) {
         OverlayIconDropdownMenu(
             entries = nonEmptyEntries,
@@ -640,6 +641,7 @@ fun BoxScope.CuGlassMorphPanel(
      */
     containerColorOverride: androidx.compose.ui.graphics.Color? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.End,
+    onMeasured: ((androidx.compose.ui.geometry.Size) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // ── 0.1.33 t56：**首帧闭锁** —— 让"首次组合时 show 已经是 true"也能播进场形变 ──
@@ -699,6 +701,7 @@ fun BoxScope.CuGlassMorphPanel(
         modifier = modifier,
         sizing = sizing,
         horizontalAlignment = horizontalAlignment,
+        onMeasured = onMeasured,
         // 兜底色换成主题令牌：库默认在非动态取色下会落到 `Color.White` / `0xFF2C2C2C`
         // 两个字面色值，那样纯黑模式下浮层会比卡片亮一档。材质 / 描边 / 阴影 /
         // 形状（squircle）**全部走库默认** —— 改一个值就不像库自己了。

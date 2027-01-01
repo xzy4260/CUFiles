@@ -24,7 +24,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Book
 import top.yukonga.miuix.kmp.icon.symbol.Feedback1
-import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -58,7 +57,7 @@ internal fun RepositoryLink(onMessage: (String) -> Unit, modifier: Modifier = Mo
         context.openProjectUrl(url, onMessage)
     } else Modifier).heightIn(min = 48.dp).padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        CuIcon(MiuixIcons.Symbol.Link, null, size = 17.dp, tint = tint)
+        Icon(painterResource(R.drawable.ic_github), null, modifier = Modifier.size(17.dp), tint = tint)
         Text(label, color = tint, fontSize = 15.sp)
     }
 }
@@ -69,7 +68,7 @@ internal fun ProjectActions(onMessage: (String) -> Unit, onOpenLicenses: () -> U
     val origin = BuildOrigin.current
     ArrowPreference(
         title = stringResource(R.string.source_github),
-        startAction = { CuIcon(MiuixIcons.Symbol.Link, null, size = 22.dp) },
+        startAction = { Icon(painterResource(R.drawable.ic_github), null, modifier = Modifier.size(22.dp)) },
         enabled = origin.repositoryUrl != null,
         onClick = { origin.repositoryUrl?.let { context.openProjectUrl(it, onMessage) } },
     )

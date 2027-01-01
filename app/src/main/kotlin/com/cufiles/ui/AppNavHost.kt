@@ -936,11 +936,13 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                             com.cufiles.core.editor.EditorDocumentRef(
                                 location = draft.entry.toLocation(),
                                 displayName = draft.entry.name,
+                                readOnly = draft.entry.document != null && !draft.entry.permissions.writable,
                             )
                         }
                         // IO / 草稿存储随导航图建一次（不随文档重建；controller 内部按 generation 区分会话）。
-                        val editorIo = remember {
-                            com.cufiles.core.editor.LocalEditorDocumentIO()
+                        val editorIo = remember(draft.entry.document) {
+                            if (draft.entry.document == null) com.cufiles.core.editor.LocalEditorDocumentIO()
+                            else com.cufiles.data.treeEditor(context)
                         }
                         val editorDrafts = remember(context) {
                             com.cufiles.core.editor.EditorDraftStore(

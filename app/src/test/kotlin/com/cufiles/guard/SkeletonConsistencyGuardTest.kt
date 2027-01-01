@@ -745,6 +745,7 @@ class SkeletonConsistencyGuardTest {
         // 文件浏览器上的单文件音频预览面板，复用 GlassBottomSheet、Slider 和 Switch。
         "browser/AudioPreview.kt",
         "browser/FileThumbnails.kt",
+        "browser/TreeStorageHost.kt",
         // APK 信息底部面板及其图标操作浮层。
         "browser/ApkPreview.kt",
         // 同一 APK 信息面板的工具与权限子页面，复用 Miuix Card、Button 和输入框。

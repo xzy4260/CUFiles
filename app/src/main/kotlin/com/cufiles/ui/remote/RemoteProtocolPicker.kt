@@ -231,6 +231,7 @@ fun BoxScope.CuProtocolMorphMenu(
     anchorBounds: Rect,
     onDismiss: () -> Unit,
     onPick: (RemoteProtocol, Rect) -> Unit,
+    onPickTree: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val host = LocalCuGlassMenuBackdropHost.current
@@ -274,7 +275,7 @@ fun BoxScope.CuProtocolMorphMenu(
             show = show,
             onDismissRequest = onDismiss,
             backdrop = host?.backdrop,
-            sizing = GlassPopupSizing(maxHeight = ProtocolMenuMaxHeight),
+            sizing = GlassPopupSizing(maxHeight = StorageMenuMaxHeight),
             contentPadding = PaddingValues(vertical = 6.dp),
             // ── 0.1.23 用户第 2 条：点加号瞬间闪现蓝色加号图标 ──────────────────
             //
@@ -303,6 +304,7 @@ fun BoxScope.CuProtocolMorphMenu(
             },
             anchorAlpha = 0f,
         ) {
+            LocalTreeOption { onDismiss(); onPickTree() }
             RemoteProtocol.entries.forEach { protocol ->
                 ProtocolMenuItem(
                     protocol = protocol,
@@ -347,6 +349,18 @@ private fun RecallBackdrop(host: CuGlassMenuBackdropHost?, show: Boolean) {
 
 /** 协议浮层的高度上限（六行 44dp + 上下 6dp 内边距 + 行间分隔余量）。 */
 internal val ProtocolMenuMaxHeight: Dp = 288.dp
+private val StorageMenuMaxHeight = ProtocolMenuMaxHeight + ProtocolRowHeight
+
+@Composable
+private fun LocalTreeOption(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(ProtocolRowHeight).clip(RoundedCornerShape(14.dp))
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = ProtocolRowHorizontalPadding),
+        verticalAlignment = Alignment.CenterVertically) {
+        CuIcon(CuSymbols.folder, null, size = RemoteProtocolBadgeSize, tint = MiuixTheme.colorScheme.primary)
+        Spacer(Modifier.width(ProtocolRowIconGap))
+        Text("本体存储", style = MiuixTheme.textStyles.body2)
+    }
+}
 
 /**
  * 协议浮层里的一行：**徽标（含英文缩写）+ 协议名**，单行、上报自身矩形。
@@ -417,6 +431,7 @@ fun BoxScope.RemoteProtocolPickerPopup(
     anchorBounds: Rect,
     onDismiss: () -> Unit,
     onPick: (RemoteProtocol, Rect) -> Unit,
+    onPickTree: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     val optionBounds = remember { androidx.compose.runtime.mutableStateMapOf<RemoteProtocol, Rect>() }
@@ -426,11 +441,12 @@ fun BoxScope.RemoteProtocolPickerPopup(
         onDismissRequest = onDismiss,
         anchorBounds = anchorBounds,
         backdrop = null,
-        sizing = GlassPopupSizing(maxHeight = ProtocolMenuMaxHeight),
+        sizing = GlassPopupSizing(maxHeight = if (onPickTree != null) StorageMenuMaxHeight else ProtocolMenuMaxHeight),
         visuals = GlassPopupDefaults.visuals(containerColor = colors.surfaceContainer),
         cornerRadius = ProtocolMenuCornerRadius,
         contentPadding = PaddingValues(vertical = 6.dp),
     ) {
+        if (onPickTree != null) LocalTreeOption { onDismiss(); onPickTree() }
         RemoteProtocol.entries.forEach { protocol ->
             ProtocolMenuItem(
                 protocol = protocol,

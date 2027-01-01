@@ -2636,6 +2636,10 @@ private fun rememberEntrySubtitle(
     directorySizes: DirectorySizeCache,
     scrollActive: () -> Boolean = { false },
 ): String {
+    entry.recordSummary?.let { return it }
+    if (entry.document != null && entry.isDirectory) {
+        return if (entry.lastModified > 0) SizeText.formatEntrySubtitle(entry.lastModified, "") else ""
+    }
     // 文件：大小同步可得，但**日期仍是单独取**（见下面 `timePart` 的说明）。
     if (!entry.isDirectory) {
         // 文件摘要的缓存键：`id + size + lastModified`。条目本身不可变，

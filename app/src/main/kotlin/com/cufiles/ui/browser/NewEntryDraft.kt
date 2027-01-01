@@ -44,7 +44,7 @@ internal class NewEntryDraft {
                 else -> location.path.substringAfterLast('/')
             }
             is FileLocation.RemotePath -> location.path.substringAfterLast('/').ifBlank { "网络存储" }
-            is FileLocation.SafUri -> location.docId.substringAfterLast('/').substringAfterLast(':').ifBlank { "授权目录" }
+            is FileLocation.SafUri -> location.trail.lastOrNull()?.name ?: location.docId.substringAfterLast('/').substringAfterLast(':').ifBlank { "授权目录" }
         }
         "${slot.displayName()} · $folder"
     }.orEmpty()
@@ -96,7 +96,8 @@ internal class NewEntryDraft {
             val (slot, location) = draft.target?.takeIf { draft.visible } ?: return@listSaver emptyList()
             val destination = when (location) {
                 is FileLocation.LocalPath -> listOf("local", location.path)
-                is FileLocation.SafUri -> listOf("saf", location.treeUri, location.docId)
+                is FileLocation.SafUri -> listOf("saf", location.treeUri, location.docId, location.number.toString()) +
+                    location.trail.flatMap { listOf(it.id, it.name) }
                 is FileLocation.RemotePath -> listOf("remote", location.path, location.channel.name, location.configId.orEmpty())
             }
             listOf(slot.name, draft.directory.toString(), draft.name.text.toString().take(4096)) + destination
@@ -105,7 +106,8 @@ internal class NewEntryDraft {
                 if (saved.isNotEmpty()) {
                     val parent = when (saved[3]) {
                         "local" -> FileLocation.LocalPath.of(saved[4])
-                        "saf" -> FileLocation.SafUri(saved[4], saved[5])
+                        "saf" -> FileLocation.SafUri(saved[4], saved[5], saved.getOrNull(6)?.toLongOrNull() ?: 0,
+                            saved.drop(7).chunked(2).map { FileLocation.DocumentStep(it[0], it[1]) })
                         else -> FileLocation.RemotePath(GrantMethod.valueOf(saved[5]), saved[4], saved[6].ifBlank { null })
                     }
                     open(Slot.valueOf(saved[0]), parent, saved[1].toBoolean())

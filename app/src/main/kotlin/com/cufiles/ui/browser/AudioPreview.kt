@@ -17,8 +17,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.abs
+import kotlin.math.floor
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -262,17 +266,27 @@ private fun LyricWindow(lyrics: Lyrics, index: Int) {
     val colors = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (lyrics.estimated) Text("歌词未标时，按时长估算", style = MiuixTheme.textStyles.footnote2, color = colors.onSurfaceVariantSummary)
-        for (offset in -1..1) {
-            AnimatedContent(index, transitionSpec = {
-                val direction = if (targetState > initialState) 1 else -1
-                (slideInVertically(tween(230)) { direction * it } + fadeIn(tween(200))) togetherWith
-                    (slideOutVertically(tween(230)) { -direction * it } + fadeOut(tween(165)))
-            }, label = "lyricLine") { current ->
-                val text = lyrics.lines.getOrNull(current + offset)?.text ?: " "
-                Text(text, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), maxLines = 1,
-                    textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
-                    style = if (offset == 0) MiuixTheme.textStyles.body1 else MiuixTheme.textStyles.body2,
-                    color = if (offset == 0) colors.primary else colors.onSurfaceVariantSummary)
+        val cursor = remember(lyrics) { Animatable(index.toFloat()) }
+        LaunchedEffect(index, cursor) {
+            if (abs(index - cursor.value) > 2f) cursor.snapTo(index.toFloat())
+            else cursor.animateTo(index.toFloat(), tween(315))
+        }
+        val row = with(LocalDensity.current) { 30.sp.toDp() }
+        val whole = floor(cursor.value).toInt()
+        Box(Modifier.fillMaxWidth().height(row * 3).clipToBounds()) {
+            // The fourth line enters from outside the viewport. All lines share one translation.
+            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer {
+                translationY = (whole - cursor.value) * row.toPx()
+            }) {
+                for (n in whole - 1..whole + 2) key(n) {
+                    val emphasis = (1f - abs(cursor.value - n)).coerceIn(0f, 1f)
+                    Box(Modifier.fillMaxWidth().height(row), contentAlignment = Alignment.Center) {
+                        Text(lyrics.lines.getOrNull(n)?.text ?: " ", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { scaleX = .92f + .08f * emphasis; scaleY = scaleX },
+                            style = MiuixTheme.textStyles.body1, textAlign = TextAlign.Center,
+                            color = lerp(colors.onSurfaceVariantSummary, colors.primary, emphasis))
+                    }
+                }
             }
         }
     }

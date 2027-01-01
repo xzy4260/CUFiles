@@ -640,6 +640,16 @@ private fun SidebarSwipeableNetworkRow(
     failureReason: String,
     onRetry: (() -> Unit)?,
 ) {
+    SidebarSwipeActions(config.id, swipeState, revealKey, onClick, onEdit, onDelete) { modifier, click ->
+        SidebarNetworkRowContent(config, modifier, click, onLongClick, phase, failureReason, onRetry)
+    }
+}
+
+@Composable
+internal fun SidebarSwipeActions(
+    id: String, swipeState: SidebarSwipeState, revealKey: Int, onClick: () -> Unit,
+    onEdit: () -> Unit, onDelete: () -> Unit, content: @Composable (Modifier, () -> Unit) -> Unit,
+) {
     val density = LocalDensity.current
     val actionsWidthPx = with(density) { NetworkSwipeActionsWidth.toPx() }
 
@@ -655,7 +665,7 @@ private fun SidebarSwipeableNetworkRow(
     // 顶上来的那一行会继承上一条的位移，看起来像"新加的那条自己滑开了"。
     LaunchedEffect(revealKey) {
         drag.snapTo(0f)
-        swipeState.clearIf(config.id)
+        swipeState.clearIf(id)
     }
 
     // 「同一时刻只允许一行展开」：**别的行**被打开 ⇒ 本行收起（弹簧，与手动收起同一条）。
@@ -664,9 +674,9 @@ private fun SidebarSwipeableNetworkRow(
     // 后者在"本行自己被收起"（`openId` 变回 `null`）时也会命中，于是同一个
     // `Animatable` 上会叠两条 `animateTo(0f)` —— 第二条取消第一条，虽然目标相同、
     // 观感无差，但那是**无意义的重启**，会把弹簧的初速度抹掉一次。
-    LaunchedEffect(swipeState.openId, config.id) {
+    LaunchedEffect(swipeState.openId, id) {
         val open = swipeState.openId
-        if (open != null && open != config.id && drag.value > 0f) {
+        if (open != null && open != id && drag.value > 0f) {
             drag.animateTo(0f, Motion.sidebarSlide())
         }
     }
@@ -679,7 +689,7 @@ private fun SidebarSwipeableNetworkRow(
      */
     val settle: (Float) -> Unit = { target ->
         scope.launch {
-            if (target > 0f) swipeState.open(config.id) else swipeState.clearIf(config.id)
+            if (target > 0f) swipeState.open(id) else swipeState.clearIf(id)
             drag.animateTo(target, Motion.sidebarSlide())
         }
     }
@@ -715,7 +725,7 @@ private fun SidebarSwipeableNetworkRow(
                         label = "删除",
                         tint = MiuixTheme.colorScheme.error,
                         onClick = {
-                            swipeState.clearIf(config.id)
+                            swipeState.clearIf(id)
                             scope.launch { drag.snapTo(0f) }
                             onDelete()
                         },
@@ -725,7 +735,7 @@ private fun SidebarSwipeableNetworkRow(
                         label = "编辑",
                         tint = MiuixTheme.colorScheme.primary,
                         onClick = {
-                            swipeState.clearIf(config.id)
+                            swipeState.clearIf(id)
                             scope.launch { drag.snapTo(0f) }
                             onEdit()
                         },
@@ -737,12 +747,8 @@ private fun SidebarSwipeableNetworkRow(
         // ── 内容层：miuix 行（`Card(Transparent) + BasicComponent`）──────────
         //
         // **手势在 `Card` 外面** —— 理由见上面那两段（`draggable` → `pointerInput`）。
-        SidebarNetworkRowContent(
-            config = config,
-            phase = phase,
-            failureReason = failureReason,
-            onRetry = onRetry,
-            modifier = Modifier
+        content(
+            Modifier
                 // 位移走 `graphicsLayer`：**只重绘、不重排**。
                 //
                 // 这是"跟手"与"不流畅"两条投诉的直接修法：`Modifier.offset { }`
@@ -797,12 +803,11 @@ private fun SidebarSwipeableNetworkRow(
                         },
                     )
                 },
-            onClick = {
+            {
                 // 已经滑开时，点内容 = 先收回去（MIUI 通知的标准行为），
                 // 而不是"顺手打开这个存储"（那明显不是用户想要的下一步）。
                 if (drag.value > 0.5f) settle(0f) else latestOnClick()
             },
-            onLongClick = onLongClick,
         )
     }
 }

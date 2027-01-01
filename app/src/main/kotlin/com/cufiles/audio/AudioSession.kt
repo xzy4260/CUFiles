@@ -195,7 +195,7 @@ internal class AudioSession(private val context: Context, val entry: FileEntry) 
     }
 
     private fun localLyrics(): String? {
-        if (entry.remote || ArchivePaths.isVirtualPath(entry.path)) return null
+        if (entry.document != null || entry.remote || ArchivePaths.isVirtualPath(entry.path)) return null
         val file = File(entry.path)
         val sidecar = listOf("lrc", "LRC").map { File(file.parentFile, file.nameWithoutExtension + "." + it) }
             .firstOrNull { it.isFile && it.length() in 1..524288 } ?: return null

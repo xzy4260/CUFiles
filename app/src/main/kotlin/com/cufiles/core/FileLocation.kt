@@ -17,7 +17,22 @@ sealed interface FileLocation {
     }
 
     /** SAF 文档树（`DocumentsContract`）位置，由 treeUri 与 documentId 共同确定。 */
-    data class SafUri(val treeUri: String, val docId: String) : FileLocation
+    data class SafUri(
+        val treeUri: String, val docId: String,
+        val number: Long = 0, val trail: List<DocumentStep> = emptyList(),
+    ) : FileLocation {
+        val displayPath: String get() = if (number == 0L) docId else
+            "/storage/$number" + trail.drop(1).joinToString("") { "/${it.name}" }
+        val isRecord get() = number > 0 && trail.size == 1
+        fun child(id: String, name: String) = copy(docId = id, trail = trail + DocumentStep(id, name))
+        fun parent(): FileLocation? = when {
+            trail.size > 1 -> copy(docId = trail[trail.lastIndex - 1].id, trail = trail.dropLast(1))
+            isRecord -> LocalPath.of("/storage")
+            else -> null
+        }
+    }
+
+    data class DocumentStep(val id: String, val name: String)
 
     /**
      * 经由 Shizuku / Dhizuku / Root 通道访问的远程路径。

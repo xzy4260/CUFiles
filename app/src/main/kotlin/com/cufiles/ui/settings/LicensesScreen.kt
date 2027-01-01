@@ -44,7 +44,6 @@ internal val licenseGroups = linkedMapOf(
         LicenseEntry("AndroidX · Jetpack Compose", "Apache-2.0", APACHE),
         LicenseEntry("Kotlin · Coroutines · Serialization", "Apache-2.0", APACHE),
         LicenseEntry("MaterialKolor", "MIT · Apache-2.0", "MaterialKolor", APACHE),
-        LicenseEntry("DeepClear UI", "MIT", "DeepClear-UI"),
         LicenseEntry("Guava · FailureAccess", "Apache-2.0", "Guava-NOTICE", APACHE),
         LicenseEntry("JSpecify · Poko · JetBrains Annotations", "Apache-2.0", APACHE),
         LicenseEntry("Desugar JDK Libraries", "GPL-2.0 · Classpath Exception", "Desugar"),

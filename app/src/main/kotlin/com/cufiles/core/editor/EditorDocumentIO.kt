@@ -249,6 +249,7 @@ class LocalEditorDocumentIO(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val limits: EditorLimits = EditorLimits.DEFAULT,
     private val saveTarget: TextSaveTarget = LocalTextSaveTarget(ioDispatcher),
+    private val treeInput: ((FileLocation.SafUri) -> InputStream)? = null,
 ) : EditorDocumentIO {
 
     override val stats = SaveStats()
@@ -382,7 +383,7 @@ class LocalEditorDocumentIO(
                 return if (r.bytes.size > limit) BoundedRead(r.bytes.copyOf(limit), true)
                 else BoundedRead(r.bytes, r.reachedLimit)
             }
-            is FileLocation.SafUri -> throw IOException("内容 URI（SAF）暂未接入编辑器")
+            is FileLocation.SafUri -> treeInput?.invoke(location) ?: throw IOException("文件夹授权不可用")
         }
         stream.use { input ->
             // 按实际文件大小分配，小文件不必为预览上限预留数 MB。
@@ -505,7 +506,7 @@ class LocalEditorDocumentIO(
     private suspend fun versionOf(ref: EditorDocumentRef): String? = when (val loc = ref.location) {
         is FileLocation.LocalPath -> saveTarget.versionOf(com.cufiles.core.ArchivePaths.parse(loc)?.archiveLocation ?: loc)
         is FileLocation.RemotePath -> RemoteEditorIORegistry.writerFor(loc.configId)?.version(ref)
-        is FileLocation.SafUri -> null
+        is FileLocation.SafUri -> saveTarget.versionOf(loc)
     }
 
     private fun refLocation(doc: LoadedDocument): FileLocation = doc.ref.location

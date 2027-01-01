@@ -321,16 +321,12 @@ private fun VideoCanvas(session: VideoSession, viewport: VideoViewport, directio
 private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touch: () -> Unit,
                           interacting: (Boolean) -> Unit, index: Int, count: Int, change: (Int) -> Unit) {
     var dragging by remember(session) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(session, session.playing) {
-        while (session.playing) { session.position = session.player.currentPosition.coerceAtLeast(0L); delay(250) }
-    }
     val duration = session.duration
-    val position = dragging?.toLong() ?: session.position
-    val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val seconds by remember(session) { derivedStateOf { (dragging?.toLong() ?: session.position) / 1000 } }
     Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PlaybackAdjustment(Adjustment.VOLUME, popup, session, touch)
-            Text("${audioTime(position)}  /  ${if (duration > 0) audioTime(duration) else "--:--"}",
+            Text("${audioTime(seconds * 1000)}  /  ${if (duration > 0) audioTime(duration) else "--:--"}",
                 color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
             PlaybackAdjustment(Adjustment.SPEED, popup, session, touch)
             val loopScale by animateFloatAsState(if (session.looping) 1.1f else 1f, Motion.slotActivate(), label = "loopScale")
@@ -345,15 +341,13 @@ private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touc
                     tint = loopColor, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = loopScale; scaleY = loopScale })
             }
         }
-        Slider(value = fraction, onValueChange = { interacting(true); dragging = it * duration },
-            onValueChangeFinished = { dragging?.let { session.seek(it.toLong()) }; dragging = null; interacting(false); touch() },
-            height = 14.dp, enabled = session.seekable, hapticEffect = SliderDefaults.SliderHapticEffect.None,
-            colors = SliderDefaults.sliderColors(backgroundColor = Color.White.copy(alpha = .3f)),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp).semantics { contentDescription = "播放进度" })
+        VideoProgress(session, dragging, { interacting(true); dragging = it }, {
+            dragging?.let { session.seek(it.toLong()) }; dragging = null; interacting(false); touch()
+        })
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically) {
             if (count > 1) Tool(MiuixIcons.Symbol.PreviousFill, "上一项", index > 0) { change(-1) }
-            Tool(CuSymbols.undo, "后退 10 秒", session.seekable) { touch(); session.seek(position - 10_000) }
+            Tool(CuSymbols.undo, "后退 10 秒", session.seekable) { touch(); session.seek(session.player.currentPosition - 10_000) }
             IconButton(onClick = { touch(); session.toggle() }, minWidth = 54.dp, minHeight = 54.dp,
                 cornerRadius = 27.dp, backgroundColor = Color.White) {
                 AnimatedContent(session.playing, transitionSpec = {
@@ -364,10 +358,27 @@ private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touc
                         if (playing) "暂停" else if (session.ended) "重播" else "播放", size = 25.dp, tint = Color.Black)
                 }
             }
-            Tool(CuSymbols.redo, "前进 10 秒", session.seekable) { touch(); session.seek(position + 10_000) }
+            Tool(CuSymbols.redo, "前进 10 秒", session.seekable) { touch(); session.seek(session.player.currentPosition + 10_000) }
             if (count > 1) Tool(MiuixIcons.Symbol.NextFill, "下一项", index + 1 < count) { change(1) }
         }
     }
+}
+
+@Composable
+private fun VideoProgress(session: VideoSession, dragging: Float?, drag: (Float) -> Unit, finish: () -> Unit) {
+    // Only this small subtree tracks the playback clock at display refresh rate.
+    LaunchedEffect(session, session.playing, dragging != null) {
+        if (session.playing && dragging == null) while (isActive) {
+            withFrameNanos { session.position = session.player.currentPosition.coerceAtLeast(0L) }
+        }
+    }
+    val duration = session.duration
+    val value = dragging ?: session.position.toFloat()
+    Slider(value = if (duration > 0) (value / duration).coerceIn(0f, 1f) else 0f,
+        onValueChange = { drag(it * duration) }, onValueChangeFinished = finish,
+        height = 14.dp, enabled = session.seekable, hapticEffect = SliderDefaults.SliderHapticEffect.None,
+        colors = SliderDefaults.sliderColors(backgroundColor = Color.White.copy(alpha = .3f)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp).semantics { contentDescription = "播放进度" })
 }
 
 @Composable

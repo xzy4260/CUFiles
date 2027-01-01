@@ -1,5 +1,7 @@
 package com.cufiles.ui.browser
 
+import com.cufiles.ui.open.prefix
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -547,6 +549,7 @@ class BrowserState(
     private val onPreviewAudio: ((FileEntry) -> Unit)? = null,
     private val onPreviewApk: ((FileEntry) -> Unit)? = null,
     private val onPreviewFont: ((FileEntry) -> Unit)? = null,
+    private val onOpenTree: ((TreeOpen) -> Unit)? = null,
     private val onPreviewMedia: ((FileEntry, List<FileEntry>) -> Unit)? = null,
 ) {
 
@@ -880,7 +883,8 @@ class BrowserState(
      * 说明 —— 路由切换后仓库对象一定是新的，用身份判据会让保留永远 miss）。
      */
     private fun retentionKey(slot: Slot, target: FileLocation): BrowserContentRetention.Key? {
-        if (retention == null || ArchivePaths.isArchiveLocation(target)) return null
+        if (retention == null || ArchivePaths.isArchiveLocation(target) || target is FileLocation.SafUri ||
+            (target as? FileLocation.LocalPath)?.path == "/storage") return null
         return BrowserContentRetention.Key(
             slot = slot,
             channel = repository.contentSignature(),
@@ -1289,7 +1293,12 @@ class BrowserState(
                 // （`RemoteFileRepository` 的 `clientProvider` 默认从 `RemoteConnectionManager` 取，
                 //   `resolvedRootProvider` 默认从会话取 ⇒ 默认参数够用。）
                 val loc = ref.location
-                if (loc is com.cufiles.core.FileLocation.RemotePath) {
+                if (loc is FileLocation.SafUri) {
+                    val trees = (repository as? com.cufiles.data.TreeRepository)?.trees ?: return@DefaultFileOpenRouter null
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        trees.input(loc).use { it.prefix(limit) }
+                    }
+                } else if (loc is com.cufiles.core.FileLocation.RemotePath) {
                     val config = loc.configId?.let { id ->
                         com.cufiles.data.RemoteStoreStore.stores.value.firstOrNull { it.id == id }
                     } ?: return@DefaultFileOpenRouter null
@@ -1405,7 +1414,7 @@ class BrowserState(
                 return
             }
             if (!com.cufiles.ui.open.hasTextHandler(entry)) {
-                if (entry.remote || TextOpenPolicy.decideByName(entry.name, entry.mimeType) == OpenKind.BINARY) {
+                if (entry.document != null || entry.remote || TextOpenPolicy.decideByName(entry.name, entry.mimeType) == OpenKind.BINARY) {
                     requestOpenExternal(entry)
                 } else {
                     val parent = current(slot)
@@ -1509,6 +1518,10 @@ class BrowserState(
             return
         }
         val target = entry.toLocation()
+        if (target is FileLocation.SafUri && onOpenTree != null) {
+            onOpenTree.invoke(TreeOpen(slot, target))
+            return
+        }
         // 0.1.24 t3：子项沿用本栏的逻辑前缀（用户在 `/sdcard` 里点进 Download
         // ⇒ 显示 `/sdcard/Download`，而不是 `/storage/emulated/0/Download`）。
         //
@@ -1545,6 +1558,39 @@ class BrowserState(
      * 这些都不是「点面包屑」，所以不能保留钉住路径 —— 用户输入一条新路径时，
      * 面包屑必须直接显示新路径，而不是继续展示旧的完整路径。
      */
+    internal fun treeRecordsChanged(removed: Set<Long> = emptySet()) {
+        val records = (repository as? com.cufiles.data.TreeRepository)?.trees?.records?.value.orEmpty()
+        for (slot in Slot.entries) {
+            val stack = navigator.stack(slot)
+            val snapshot = stack.snapshot()
+            fun removedLocation(loc: FileLocation) = loc is FileLocation.SafUri && loc.number in removed
+            if (removedLocation(snapshot.current)) {
+                stack.reset(FileLocation.LocalPath.of("/storage"))
+                pane(slot).expect(stack.current)
+                pin(slot, null)
+            } else {
+                fun remap(loc: FileLocation): FileLocation {
+                    if (loc !is FileLocation.SafUri || loc.trail.isEmpty()) return loc
+                    val record = records.find { it.number == loc.number } ?: return loc
+                    return loc.copy(trail = record.location.trail + loc.trail.drop(1))
+                }
+                val back = snapshot.backEntries.indices.filterNot { removedLocation(snapshot.backEntries[it]) }
+                val forward = snapshot.forwardEntries.indices.filterNot { removedLocation(snapshot.forwardEntries[it]) }
+                stack.restore(snapshot.copy(current = remap(snapshot.current), backEntries = back.map { remap(snapshot.backEntries[it]) },
+                    backLogicals = back.map { snapshot.backLogicals.getOrNull(it) },
+                    forwardEntries = forward.map { remap(snapshot.forwardEntries[it]) },
+                    forwardLogicals = forward.map { snapshot.forwardLogicals.getOrNull(it) }))
+                if (pinnedFor(slot)?.let(::removedLocation) == true) pin(slot, null)
+                if (snapshot.current != stack.current) pane(slot).expect(stack.current)
+            }
+            if ((stack.current as? FileLocation.LocalPath)?.path == "/storage") {
+                pane(slot).clearSelection()
+                refreshPane(slot)
+            }
+        }
+        pushSnapshot()
+    }
+
     fun navigateTo(slot: Slot, target: FileLocation) {
         navigateTo(slot, target, keepBreadcrumb = false)
     }
@@ -1558,6 +1604,13 @@ class BrowserState(
      *   `null` = 没有提示，按 [target] 的规范路径处理。
      */
     fun navigateTo(slot: Slot, target: FileLocation, logicalHint: String?) {
+        if (target is FileLocation.LocalPath && onOpenTree != null) {
+            val record = (repository as? com.cufiles.data.TreeRepository)?.trees?.fromPath(target.path)
+            if (record != null) {
+                onOpenTree.invoke(TreeOpen(slot, record.location, Paths.segments(target.path).drop(2)))
+                return
+            }
+        }
         val logical = projectedLogical(slot, logicalHint ?: pathOf(target))
         navigateToCore(slot, target, keepBreadcrumb = false, logical = logical)
     }
@@ -1588,6 +1641,10 @@ class BrowserState(
         }
         // 0.1.24 t3：段自带逻辑前缀（从 `/sdcard` 进来的那栏，点「/sdcard」段仍显示
         // `/sdcard`，不会跳回「内部存储」）。
+        if (segment.location is FileLocation.SafUri && onOpenTree != null) {
+            onOpenTree.invoke(TreeOpen(slot, segment.location))
+            return
+        }
         if (!navigator.navigateTo(slot, segment.location, segment.logical)) {
             // 点的就是当前所在层级（例如末段）：没有导航，但**高亮不该乱跳**，
             // 钉住路径也不该被清掉，直接视为无操作。
@@ -1699,6 +1756,8 @@ class BrowserState(
             onMessage("没有可回退的历史")
             return
         }
+        val tree = navigator.stack(slot).backEntries.lastOrNull() as? FileLocation.SafUri
+        if (tree != null && onOpenTree != null) { onOpenTree.invoke(TreeOpen(slot, tree, history = -1)); return }
         if (navigator.back(slot)) {
             pane(slot).expect(navigator.current(slot))
             pin(slot, null)
@@ -1718,6 +1777,8 @@ class BrowserState(
             onMessage("没有可前进的历史")
             return
         }
+        val tree = navigator.stack(slot).forwardEntries.lastOrNull() as? FileLocation.SafUri
+        if (tree != null && onOpenTree != null) { onOpenTree.invoke(TreeOpen(slot, tree, history = 1)); return }
         if (navigator.forward(slot)) {
             pane(slot).expect(navigator.current(slot))
             pin(slot, null)
@@ -1732,6 +1793,16 @@ class BrowserState(
      * back 历史（被覆盖的位置可从它自己的 back 找回）、清空自己的 forward，
      * 源槽历史不动。
      */
+    internal fun completeTreeHistory(request: TreeOpen) {
+        val stack = navigator.stack(request.slot)
+        val back = request.history < 0
+        if ((if (back) stack.backEntries else stack.forwardEntries).lastOrNull() != request.target) return
+        if (back) stack.back() else stack.forward()
+        pane(request.slot).expect(stack.current)
+        pin(request.slot, null)
+        pushSnapshot()
+    }
+
     fun sync() {
         val source = navigator.activePane
         val target = source.opposite

@@ -41,7 +41,7 @@ class EditorDraftStore(private val directory: File) {
     fun keyFor(ref: EditorDocumentRef): String = when (val loc = ref.location) {
         is com.cufiles.core.FileLocation.LocalPath -> (if (ref.readOnly) "preview:" else "local:") + com.cufiles.data.StoragePaths.canonical(loc.path)
         is com.cufiles.core.FileLocation.RemotePath -> "remote:${loc.configId ?: ""}:${loc.path}"
-        is com.cufiles.core.FileLocation.SafUri -> "saf:${loc.docId}"
+        is com.cufiles.core.FileLocation.SafUri -> "saf:${loc.treeUri}:${loc.docId}"
     }
 
     private fun fileFor(ref: EditorDocumentRef): File {

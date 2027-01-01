@@ -8,58 +8,8 @@ import androidx.compose.ui.platform.LocalDensity
 import com.cufiles.theme.CuContextMenuMetrics
 
 /**
- * 文件长按悬窗的**边缘避让规则**（0.1.24 t4）。
- *
- * ## 为什么必须是一个纯函数
- *
- * 用户的原话是「锚点改为被长按的条目或位置，**靠近屏幕边缘时避让**」。
- * "避让"如果不写成公式，就只能靠"实机看着调" —— 而下一个改它的人无法判断
- * 自己改坏没有。这里把规则写成**纯几何**，`CuContextMenuPlacementTest` 逐条钉住。
- *
- * ## 规则（逐条）
- *
- * 设窗口矩形 `W`、被长按条目的矩形 `A`、悬窗最终尺寸 `P`、安全边距 `m`。
- * 悬窗是 `GlassTransformPopup`，它自己会做一次 `placeGlassPopup` 避让
- * （`safeMargin`），但**那是库的规则，我们读不到它的内部状态**，
- * 所以这里给的是**我们这一侧**要保证的东西：
- *
- * ### 1. 首选位置：从锚点**下方**长出
- *
- * ```
- * x = A.left                      ← 左对齐条目（与三点按钮"从按钮长出来"同源）
- * y = A.bottom + gap
- * ```
- *
- * 为什么是"左对齐 + 下方"而不是"居中 + 上方"：悬窗的**起点**就是锚点矩形，
- * 左对齐时形变是"向下一长条展开"，与三点按钮的观感一致；
- * 居中会让形变左右各扩一半，在窄栏里容易顶到屏幕边。
- *
- * ### 2. 水平避让
- *
- * ```
- * x = clamp(A.left, W.left + m, W.right - m - P.width)
- * ```
- *
- * 即"先按左对齐算，再夹进窗口"。**当窗口比悬窗还窄**（`maxX < minX`）时
- * `coerceIn` 会抛，所以那一档退化为 `W.left + m`（贴左），而不是崩溃。
- *
- * ### 3. 垂直避让：下方放不下就翻到上方
- *
- * ```
- * if (A.bottom + gap + P.height <= W.bottom - m)  → 用下方
- * else if (A.top - gap - P.height >= W.top + m)   → 用上方
- * else                                            → 贴窗口顶边 + m
- * ```
- *
- * 第三档（条目几乎占满全屏、上下都放不下）**必须**给一个落点 ——
- * 否则悬窗会消失或被裁一半，那比"位置不理想"更糟。
- *
- * @param anchor 被长按条目在 **window** 坐标里的矩形。
- * @param window 窗口矩形（window 坐标）。
- * @param panelSize 悬窗最终尺寸（内容实测出来的）。
- * @param margin 安全边距（`GlassPopupDefaults.SafeMargin` = 12dp 的同档）。
- * @param gap 悬窗与锚点之间的竖向间隙。
- * @return 悬窗左上角（window 坐标）。
+ * The center of the finger anchor is the preferred top-left corner. Clamp each axis to
+ * the safe viewport using the measured panel, so a low press stays against the bottom.
  */
 fun cuContextMenuOffset(
     anchor: Rect,
@@ -74,18 +24,10 @@ fun cuContextMenuOffset(
     // ── 水平：左对齐 + 夹进窗口 ────────────────────────────────────────
     val minX = window.left + margin
     val maxX = window.right - margin - width
-    val x = if (maxX >= minX) anchor.left.coerceIn(minX, maxX) else minX
-
-    // ── 垂直：下方优先，放不下翻上方，两侧都放不下贴顶 ────────────────
-    val below = anchor.bottom + gap
-    val above = anchor.top - gap - height
+    val x = anchor.center.x.coerceIn(minX, maxX.coerceAtLeast(minX))
     val minY = window.top + margin
     val maxY = window.bottom - margin - height
-    val y = when {
-        below + height <= maxY + height && below <= maxY -> below
-        above >= minY -> above
-        else -> minY
-    }
+    val y = (anchor.center.y + gap).coerceIn(minY, maxY.coerceAtLeast(minY))
     return androidx.compose.ui.geometry.Offset(x, y)
 }
 

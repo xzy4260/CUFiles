@@ -320,6 +320,7 @@ class FileOperationsLauncher(
         if (com.cufiles.core.ArchivePaths.isArchiveLocation(location)) return ArchiveTransferEndpoint()
         return when (location) {
             is FileLocation.RemotePath -> remoteEndpointOf(location)
+            is FileLocation.SafUri -> (repository as? TreeRepository)?.let { TreeEndpoint(it.trees, location) }
             else -> localEndpoint()
         }
     }

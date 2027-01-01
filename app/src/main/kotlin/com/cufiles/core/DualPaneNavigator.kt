@@ -585,7 +585,7 @@ class DualPaneNavigator(
         is FileLocation.RemotePath -> Paths.parentOrNull(location.path)?.let {
             FileLocation.RemotePath(location.channel, it, location.configId)
         }
-        is FileLocation.SafUri -> null
+        is FileLocation.SafUri -> location.parent()
     }
 }
 

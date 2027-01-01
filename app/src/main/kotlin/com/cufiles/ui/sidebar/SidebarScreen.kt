@@ -59,6 +59,7 @@ import com.cufiles.core.FileLocation
 import com.cufiles.core.Paths
 import com.cufiles.core.SizeText
 import com.cufiles.core.Slot
+import com.cufiles.data.TreeRecord
 import com.cufiles.data.remote.RemoteConfig
 import com.cufiles.data.remote.RemoteConnection
 import com.cufiles.data.remote.RemoteProtocol
@@ -198,6 +199,12 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun CuSidebar(
+    treeRecords: List<TreeRecord>,
+    onPickTree: () -> Unit,
+    onOpenTree: (TreeRecord) -> Unit,
+    onTreeActions: (TreeRecord) -> Unit,
+    onEditTree: (TreeRecord) -> Unit,
+    onDeleteTree: (TreeRecord) -> Unit,
     show: Boolean,
     activeSlot: Slot,
     onDismiss: () -> Unit,
@@ -435,6 +442,11 @@ fun CuSidebar(
                     .background(colors.surface),
             ) {
                 SidebarContent(
+                    treeRecords = treeRecords,
+                    onOpenTree = onOpenTree,
+                    onTreeActions = onTreeActions,
+                    onEditTree = onEditTree,
+                    onDeleteTree = onDeleteTree,
                     // 0.1.24 t9 P0：透传（无默认值 ⇒ 漏传编译报错）
                     openPhaseOf = openPhaseOf,
                     openFailureOf = openFailureOf,
@@ -468,6 +480,7 @@ fun CuSidebar(
         // 换成这个 `Box`，因为三点按钮所在的页面没有"盖住 popupHost 的不透明层"）。
         if (protocolMorphMenuAvailable()) {
             CuProtocolMorphMenu(
+                onPickTree = onPickTree,
                 state = addTrigger,
                 show = protocolMenuVisible,
                 // **两个矩形、两个用途**（不要混）：
@@ -489,6 +502,7 @@ fun CuSidebar(
             // 退化路径（无 root 宿主 / 设备不支持 RuntimeShader / 用户关掉 glass）：
             // 库 `GlassPopup`，功能一项不少，只是没有形变。
             RemoteProtocolPickerPopup(
+                onPickTree = onPickTree,
                 show = true,
                 anchorBounds = addAnchorBounds,
                 onDismiss = { protocolMenuVisible = false },
@@ -541,6 +555,11 @@ internal fun sidebarPanelWidth(screenWidthDp: Int): Dp {
 /** 面板内容：软件名 + 版本号 / 设置入口 / 折叠分组「本地」/ 扩展位 / 目标槽提示。 */
 @Composable
 private fun SidebarContent(
+    treeRecords: List<TreeRecord>,
+    onOpenTree: (TreeRecord) -> Unit,
+    onTreeActions: (TreeRecord) -> Unit,
+    onEditTree: (TreeRecord) -> Unit,
+    onDeleteTree: (TreeRecord) -> Unit,
     activeSlot: Slot,
     onDismiss: () -> Unit,
     onNavigate: (FileLocation) -> Unit,
@@ -700,7 +719,7 @@ private fun SidebarContent(
                     // 图标 24dp，与设置按钮同档。
                     CuIcon(
                         symbol = SidebarNetworkSymbols.add,
-                        contentDescription = "添加网络存储",
+                        contentDescription = "添加存储",
                         size = SidebarHeaderIconSize,
                         tint = colors.onSurface,
                     )
@@ -814,6 +833,17 @@ private fun SidebarContent(
                                 onDismiss()
                             },
                         )
+                        val treeSwipes = remember { SidebarSwipeState() }
+                        for (record in treeRecords) androidx.compose.runtime.key(record.number) {
+                            HorizontalDivider(Modifier.padding(start = SidebarDividerInset), color = colors.dividerLine)
+                            SidebarSwipeActions("tree:${record.number}", treeSwipes, 0,
+                                onClick = { onOpenTree(record) }, onEdit = { onEditTree(record) },
+                                onDelete = { onDeleteTree(record) }) { modifier, click ->
+                                SidebarLocationRow(SidebarSymbols.storage, record.title,
+                                    "${record.location.displayPath} · ${record.original}", click,
+                                    modifier = modifier, onLongClick = { onTreeActions(record) })
+                            }
+                        }
                     }
                 }
             }
@@ -913,10 +943,12 @@ private fun SidebarLocationRow(
     title: String,
     summary: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = MiuixTheme.colorScheme
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(
             color = Color.Transparent,
@@ -925,6 +957,7 @@ private fun SidebarLocationRow(
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = false,
         onClick = onClick,
+        onLongPress = onLongClick,
     ) {
         BasicComponent(
             title = title,

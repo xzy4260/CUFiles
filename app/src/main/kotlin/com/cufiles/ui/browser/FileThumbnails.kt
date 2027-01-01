@@ -69,7 +69,7 @@ internal object FileThumbnails {
     private suspend fun read(context: Context, entry: FileEntry, key: ThumbnailKey): Bitmap? {
         var staged: File? = null
         try {
-            val file = if (entry.remote || ArchivePaths.isVirtualPath(entry.path)) {
+            val file = if (entry.document != null || entry.remote || ArchivePaths.isVirtualPath(entry.path)) {
                 // Browsing a directory must not download a movie or unpack a large archive member.
                 val limit = if (entry.remote) 2L shl 20 else 16L shl 20
                 if (entry.size !in 1..limit) return null

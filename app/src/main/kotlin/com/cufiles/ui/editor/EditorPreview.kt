@@ -182,7 +182,7 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
     var error by remember { mutableStateOf<String?>(null) }
     val web = remember(entry.id, format) {
         try {
-            val folder = if (entry.remote || ArchivePaths.isVirtualPath(entry.path)) null else File(entry.path).parentFile
+            val folder = if (entry.document != null || entry.remote || ArchivePaths.isVirtualPath(entry.path)) null else File(entry.path).parentFile
             WebView(context).apply {
                 settings.apply {
                     allowFileAccess = false

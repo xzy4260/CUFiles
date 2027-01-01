@@ -52,8 +52,8 @@ android {
         minSdk = 24 // Miuix UI / Glass 0.9.5-rc07 支持 Android 7.0，模糊效果单独按能力启用。
         targetSdk = 37
         // 0.2.x 从 1 重新计数，versionCode 接续 0.1.111，每次迭代两者各加 1。
-        versionCode = 118
-        versionName = "0.2.7"
+        versionCode = 119
+        versionName = "0.2.8"
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "SOURCE_SHA", "\"$sourceSha\"")
         buildConfigField("String", "ACTION_NUMBER", "\"$actionNumber\"")
