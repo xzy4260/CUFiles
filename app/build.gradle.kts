@@ -27,6 +27,10 @@ val actionNumber = if (onActions) providers.environmentVariable("GITHUB_RUN_NUMB
     .also { require(it.matches(Regex("[1-9][0-9]*"))) } else ""
 val actionSha = if (onActions) providers.environmentVariable("GITHUB_SHA").get()
     .also { require(it.matches(Regex("[0-9a-fA-F]{40}"))) } else ""
+// A local test package may identify a verified public commit without claiming an Actions run.
+val sourceSha = if (onActions) actionSha else providers.gradleProperty("cufiles.commit").orNull
+    ?.also { require(it.matches(Regex("[0-9a-fA-F]{40}"))) { "cufiles.commit 应为完整的 40 位提交 SHA" } }
+    .orEmpty()
 
 // 0.1.61：release 的 `produceReleaseComposeMapping` 任务会解析
 // `org.jetbrains.kotlin:compose-group-mapping:2.4.21`，本工程固定离线构建且本地仓没有该构件。
@@ -47,68 +51,11 @@ android {
         applicationId = "com.cufiles"
         minSdk = 24 // Miuix UI / Glass 0.9.5-rc07 支持 Android 7.0，模糊效果单独按能力启用。
         targetSdk = 37
-        // ── 版本号规则：**0.1.x 累积制**（0.1.21 起；用户 0.1.21 原文）──────────
-        //
-        // 用户原话：
-        //
-        // > 「版本号逻辑调整，当前开发 0.1.x 版本，开发时每次迭代都在 x 上加 1，
-        // >  x 可以无限叠加，无进制，当前开发的进度不要丢弃，一起叠加到 x 就行
-        // >  （如 0.1.x 第一次开发就是 0.1.1，第二次 0.1.2，第十次 0.1.10，
-        // >  第 100 次 0.1.100）」
-        //
-        // ## 规则（唯一真值源，就在这里）
-        //
-        // - **每次迭代**（一次交付 / 一次出包）x 加 1：`0.1.21` → `0.1.22` → … → `0.1.100`
-        // - **无进制**：`0.1.9` 之后是 `0.1.10`（不是 `0.2.0`），`0.1.99` 之后是 `0.1.100`
-        // - **无上限**：x 可以一直加，不整成 `0.2.0` / `1.0.0`
-        // - **历史进度不丢弃**：`dist/` 里已发布 **20** 个版本（0.1.0~0.9.0 共 9 个
-        //   + 1.0.0~1.7.2 共 11 个，见下面的逐个数核对），所以本次是第 **21** 次
-        //   迭代 ⇒ `0.1.21`，而不是从 `0.1.1` 重新开始
-        //
-        // ## `versionCode` 与 x **对齐**
-        //
-        // Android 要求 `versionCode` 是单调递增的整数（升级安装的唯一判据），而 x 本身
-        // 已经是一个"每次 +1 的整数"，所以直接令 `versionCode = x`，两者永远同增：
-        // **以后每次改 `versionName = "0.1.(x+1)"` 时，`versionCode` 也必须是 x+1。**
-        // 两个数字写成同一行上的相邻两行，就是为了让"只改一个"在 review 时一眼可见。
-        //
-        // ## 历史计数核对（用 `aapt2 dump badging` 读每个 APK 的 versionCode 实数）
-        //
-        // 实测命令（每个 APK 各跑一次，versionCode 单调 1..20，无跳号、无重号）：
-        //
-        // ```
-        // $ aapt2 dump badging dist/CUFiles-<v>.apk | head -1
-        // ```
-        //
-        // | 版本 | versionCode | | 版本 | versionCode |
-        // |---|---|---|---|---|
-        // | 0.1.0 | 1 | | 1.1.0 | 11 |
-        // | 0.2.0 | 2 | | 1.2.0 | 12 |
-        // | 0.3.0 | 3 | | 1.3.0 | 13 |
-        // | 0.4.0 | 4 | | 1.4.0 | 14 |
-        // | 0.5.0 | 5 | | 1.5.0 | 15 |
-        // | 0.6.0 | 6 | | 1.6.0 | 16 |
-        // | 0.7.0 | 7 | | 1.6.1 | 17 |
-        // | 0.8.0 | 8 | | 1.7.0 | 18 |
-        // | 0.9.0 | 9 | | 1.7.1 | 19 |
-        // | 1.0.0 | 10 | | 1.7.2 | 20 |
-        //
-        // 25 个已发布 APK（20 历史 + 0.1.21/22/23/24/25）⇒ 本次是第 **26** 次迭代
-        // ⇒ `versionName = "0.1.27"`、`versionCode = 27`。
-        //
-        // ⚠️ 计数口径说明（别把这一条记错）：`dist/archive/` 里 17 个 zip **不是**
-        // 额外的迭代 —— 它们是 0.1.0~1.6.1 那 17 个 APK 的源码归档，与 `dist/*.apk`
-        // 一一对应。**迭代次数只数 APK**（一个 APK = 一次交付 = x 加 1）。
-        // 下一轮出包时先跑一遍上面那条 `aapt2` 命令数一遍，再写 x。
-        //
-        // ## 这里**不**碰的东西
-        //
-        // `ui/AgreementText.kt` 的 `AgreementText.VERSION = "1.0"` 是**协议文本版本**，
-        // 与 App 版本完全无关（`data/OnboardingStore` 用它判断"用户同意过的那一版协议
-        // 是不是当前这一版"）。改它会强制全体用户重新走一遍协议页 —— 绝对不动。
-        versionCode = 111
-        versionName = "0.1.111"
+        // 0.2.x 从 1 重新计数，versionCode 接续 0.1.111，每次迭代两者各加 1。
+        versionCode = 112
+        versionName = "0.2.1"
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
+        buildConfigField("String", "SOURCE_SHA", "\"$sourceSha\"")
         buildConfigField("String", "ACTION_NUMBER", "\"$actionNumber\"")
         buildConfigField("String", "ACTION_SHA", "\"$actionSha\"")
     }

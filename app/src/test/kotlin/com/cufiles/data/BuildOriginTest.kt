@@ -12,6 +12,7 @@ class BuildOriginTest {
         assertEquals("172", origin.number)
         assertEquals("ab12345", origin.shortSha)
         assertEquals("https://github.com/sample/CUFiles-fork", origin.repositoryUrl)
+        assertEquals("https://github.com/sample/CUFiles-fork/issues/new", origin.issuesUrl)
         assertEquals("https://github.com/sample/CUFiles-fork/commit/$hash", origin.commitUrl)
     }
 
@@ -20,7 +21,11 @@ class BuildOriginTest {
         assertEquals("https://github.com/sample/CUFiles", local.repositoryUrl)
         assertNull(local.commitUrl)
         assertNull(BuildOrigin("", "", "").repositoryUrl)
+        assertNull(BuildOrigin("", "", "").issuesUrl)
         assertNull(BuildOrigin("", "172", hash).commitUrl)
         assertNull(BuildOrigin("sample/CUFiles", "172", "").commitUrl)
+        val verifiedLocal = BuildOrigin("sample/CUFiles", "", hash)
+        assertEquals("https://github.com/sample/CUFiles/commit/$hash", verifiedLocal.commitUrl)
+        assertEquals("ab12345", verifiedLocal.shortSha)
     }
 }

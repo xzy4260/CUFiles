@@ -62,10 +62,9 @@
     <!-- 关于（1.3.0：独立子页，入口是设置页「其他」里的 ArrowPreference） -->
     <string name="settings_about_entry">关于</string>
     <string name="about_version">版本 %1$s</string>
-    <string name="about_build">构建 #%1$s · %2$s</string>
-    <string name="about_local_build">本地构建</string>
-    <string name="about_commit_link">在 GitHub 查看本次构建对应的提交</string>
+    <string name="about_commit_link">在 GitHub 查看此次提交</string>
     <string name="source_github">GitHub 仓库</string>
+    <string name="about_submit_issue">提交 Issues</string>
     <string name="source_unpublished">GitHub 仓库待配置</string>
     <string name="source_open_error">无法打开链接，已复制地址</string>
     <string name="source_unavailable">无法打开 GitHub 链接</string>

@@ -63,9 +63,9 @@ python3 tools/build-font.py third_party/font/freetype-2.15.0.tar.xz third_party/
 
 [Android 工作流](.github/workflows/android.yml) 在推送到 `main`、推送 `v` 开头的标签或手动触发时运行。测试和构建成功后，[Release 工作流](.github/workflows/release.yml) 从该次运行下载未签名 APK，核验产物摘要与提交，在 GitHub 的独立发布环境中签名并上传安装包和 SHA-256 校验文件。
 
-发行版标题只显示应用版本号。点击发行说明中的 GitHub Actions 链接可查看对应的运行记录，也可以在 **设置 → 关于** 点击版本号上方的构建代号，打开这个 APK 对应的提交。
+发行版标题只显示应用版本号。点击发行说明中的 GitHub Actions 链接可查看运行记录。在 **设置 → 关于** 点击版本号上方的短提交码可打开对应提交。下方的“GitHub 仓库”和“提交 Issues”分别打开源码首页和新建问题页面。
 
-本地包标记为“本地构建”。从 GitHub 克隆时，仓库链接会跟随 `origin`。从源码压缩包构建时，链接默认指向 [xzy4260/CUFiles](https://github.com/xzy4260/CUFiles)。如需指定其他仓库，可添加 Gradle 参数 `-Pcufiles.repository=OWNER/REPOSITORY`。
+本地打包时，可用 `-Pcufiles.commit=<完整的 40 位 SHA>` 指明已核对的源码提交。未指定时隐藏提交码。从 GitHub 克隆时，仓库链接会跟随 `origin`。从源码压缩包构建时，链接默认指向 [xzy4260/CUFiles](https://github.com/xzy4260/CUFiles)。如需指定其他仓库，可添加 Gradle 参数 `-Pcufiles.repository=OWNER/REPOSITORY`。
 
 ## 反馈与许可
 

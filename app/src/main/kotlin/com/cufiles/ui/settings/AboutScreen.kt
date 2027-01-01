@@ -26,7 +26,7 @@ import com.cufiles.data.AppInfo
 import com.cufiles.ui.components.BuildLink
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
-import com.cufiles.ui.components.RepositoryLink
+import com.cufiles.ui.components.ProjectActions
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -38,6 +38,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -114,7 +115,20 @@ fun AboutScreen(
                     item(key = "aboutHeader") {
                         AboutHeader(versionText, { if (compact) 0f else scrollProgress }, logoBlend, backdrop, compact, onMessage)
                     }
-                    if (!compact) item(key = "aboutTail") { Spacer(Modifier.fillParentMaxHeight()) }
+                    item(key = "projectActions") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                            if (!compact) Spacer(Modifier.fillParentMaxHeight())
+                            val card = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+                            if (backdrop != null) {
+                                GlassCard(modifier = card.padding(horizontal = SettingsCardHorizontalOutset)
+                                    .padding(bottom = SettingsCardBottomOutset)) {
+                                    ProjectActions(onMessage)
+                                }
+                            } else {
+                                SettingsCard(modifier = card) { ProjectActions(onMessage) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -134,7 +148,8 @@ private fun AboutHeader(
     val visible by rememberUpdatedState(scrollProgress)
     val linksEnabled by remember { derivedStateOf { visible() < .19f } }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = if (compact) 12.dp else 92.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+            .padding(top = if (compact) 12.dp else 92.dp, bottom = if (compact) 24.dp else 116.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -191,7 +206,6 @@ private fun AboutHeader(
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
             )
-            RepositoryLink(onMessage, modifier = Modifier.padding(top = 8.dp), visible = linksEnabled)
         }
     }
 }
