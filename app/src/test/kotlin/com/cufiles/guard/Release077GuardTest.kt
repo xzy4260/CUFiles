@@ -88,10 +88,12 @@ class Release077GuardTest {
 
         val overlays = stripComments(read("app/src/main/kotlin/com/cufiles/ui/browser/BrowserOverlays.kt"))
         assertFalse("BrowserOverlays 不得再直接调用 CuDialog", overlays.contains("CuDialog("))
-        val newEntry = overlays.substringAfter("fun NewEntryDialog(").substringBefore("fun SortDialog(")
+        val newEntry = overlays.substringAfter("fun NewEntryDialog(").substringBefore("fun BrowserSearchBar(")
         assertTrue("新建弹窗走 CuGlassDialog 且带 onDismissFinished", newEntry.contains("CuGlassDialog(") && newEntry.contains("onDismissFinished: () -> Unit") && newEntry.contains("onDismissFinished = onDismissFinished"))
-        val sort = overlays.substringAfter("fun SortDialog(")
-        assertTrue("排序弹窗走 CuGlassDialog 且带 onDismissFinished", sort.contains("CuGlassDialog(") && sort.contains("onDismissFinished: () -> Unit") && sort.contains("onDismissFinished = onDismissFinished"))
+        val menu = stripComments(read("app/src/main/kotlin/com/cufiles/ui/glass/GlassMenu.kt"))
+        val topBar = stripComments(read("app/src/main/kotlin/com/cufiles/ui/browser/BrowserTopBar.kt"))
+        assertFalse("排序应在三点菜单中完成", overlays.contains("fun SortDialog("))
+        assertTrue("排序子菜单接入 Miuix 二级浮层", menu.contains("GlassSecondaryPopup(") && topBar.contains("children = sortItems"))
 
         val editor = stripComments(read("app/src/main/kotlin/com/cufiles/ui/editor/EditorScreen.kt"))
         assertFalse("编辑器底部弹窗不得再用 CuDialog", editor.contains("glass.CuDialog("))

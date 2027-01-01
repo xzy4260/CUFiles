@@ -681,6 +681,7 @@ object Motion {
      * 长尾停滞、触发延迟的观感。**不要**去动几何（`NavPagePopReveal` 0.25）或曲线。
      */
     const val NavPagePop = 480
+    const val AboutPop = 530
 
     /** [NavPage] 的别名，供旧调用点（`PageEnter`）平滑迁移。 */
     const val PageEnter = NavPage
@@ -886,6 +887,8 @@ object Motion {
      * @param forward `true` = 前进（[NavPagePush] 600）；`false` = 返回（[NavPagePop] 320）。
      */
     fun navPageDuration(forward: Boolean): Int = if (forward) NavPagePush else NavPagePop
+
+    fun <T> aboutReturn(): TweenSpec<T> = tween(durationMillis = AboutPop, easing = navProgrammaticEasing)
 
     /**
      * 整页转场的**进入**曲线（miuix `NavProgrammaticEasing`）。

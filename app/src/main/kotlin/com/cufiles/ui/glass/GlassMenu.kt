@@ -25,6 +25,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -46,6 +50,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.glass.GlassSecondaryPopup
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
@@ -328,12 +333,15 @@ fun CuGlassTopBarMenu(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onExpandedChange: ((Boolean) -> Unit)? = null,
+    keepOpen: (DropdownItem) -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
     val menus = LocalCuGlassMenus.current
     val nonEmptyEntries = remember(entries) { entries.filter { it.items.isNotEmpty() } }
     val actualEnabled = enabled && nonEmptyEntries.isNotEmpty()
-    val hostMenus = menus?.takeIf { glassMenuAvailable(hasHost = true, capability = isGlassFeatureEnabled()) }
+    // Cascading menus use opaque surfaces when the shared backdrop is unavailable.
+    val nested = nonEmptyEntries.any { group -> group.items.any { !it.children.isNullOrEmpty() } }
+    val hostMenus = menus?.takeIf { nested || glassMenuAvailable(hasHost = true, capability = isGlassFeatureEnabled()) }
     if (hostMenus == null) {
         OverlayIconDropdownMenu(
             entries = nonEmptyEntries,
@@ -350,6 +358,7 @@ fun CuGlassTopBarMenu(
         enabled = actualEnabled,
         onExpandedChange = onExpandedChange,
         menus = hostMenus,
+        keepOpen = keepOpen,
         content = content,
     )
 }
@@ -710,6 +719,7 @@ private fun CuGlassMenuButton(
     enabled: Boolean,
     onExpandedChange: ((Boolean) -> Unit)?,
     menus: SnapshotStateMap<Any, CuGlassMenuEntry>,
+    keepOpen: (DropdownItem) -> Boolean,
     content: @Composable () -> Unit,
 ) {
     val state = rememberCuGlassMenuTriggerState()
@@ -717,12 +727,16 @@ private fun CuGlassMenuButton(
     val iconColor = LocalContentColor.current
     val latestOnExpandedChange by rememberUpdatedState(onExpandedChange)
     var expanded by remember { mutableStateOf(false) }
+    var childPath by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var childBounds by remember { mutableStateOf(Rect.Zero) }
+    var childOpen by remember { mutableStateOf(false) }
     // 本按钮在共享录制层上的 owner token（0.1.63：按 token 计数，不互相覆盖）。
     val backdropToken = remember { Any() }
 
     fun setExpanded(value: Boolean) {
         if (expanded == value) return
         expanded = value
+        if (!value) childOpen = false
         state.expanded = value
         // **同步**申请录制：点击回调跑在重组之前，因此"开始录制"与"面板出现"
         // 落在同一帧，展开的第一帧就能采到真实画面（不会闪一下平铺底色）。
@@ -755,8 +769,11 @@ private fun CuGlassMenuButton(
         // `GlassIconDropdownMenu` 没有暴露该参数，导致固定按钮要么 floating=false
         // 透明淡入、要么 floating=true 首帧 44dp 不透明圆底。这里保留同一套
         // 面板/行/分隔线实现（`GlassPopupItem`），同时拿回不透明与图标形变两者。
+        val parent = childPath?.let { (group, row) -> entries.getOrNull(group)?.items?.getOrNull(row) }
+        val stacked = expanded && childOpen && !parent?.children.isNullOrEmpty()
         GlassTransformPopup(
             show = expanded,
+            stacked = stacked,
             onDismissRequest = { setExpanded(false) },
             anchor = state.anchor,
             backdrop = host?.backdrop,
@@ -776,8 +793,29 @@ private fun CuGlassMenuButton(
             CuGlassDropdownItems(
                 entries = entries,
                 onDismiss = { setExpanded(false) },
-                collapseOnSelection = true,
+                keepOpen = keepOpen,
+                onSubmenu = { group, row, bounds ->
+                    if (expanded && !bounds.isEmpty) {
+                        childBounds = bounds
+                        childPath = group to row
+                        childOpen = true
+                    }
+                },
             )
+        }
+        if (parent != null) {
+            GlassSecondaryPopup(
+                show = stacked, onDismissRequest = { childOpen = false },
+                anchorBounds = childBounds, materialAnchor = state.anchor, backdrop = host?.backdrop,
+                onDismissFinished = { if (!childOpen) childPath = null },
+            ) {
+                GlassPopupItem(item = parent, showArrow = true, arrowRotation = { 180f },
+                    onClick = { childOpen = false })
+                MenuDivider()
+                for (choice in parent.children.orEmpty()) {
+                    GlassPopupItem(item = choice, onClick = { if (stacked) choice.onClick?.invoke() })
+                }
+            }
         }
     }
 
@@ -785,7 +823,7 @@ private fun CuGlassMenuButton(
         menus[state] = CuGlassMenuEntry(
             anchor = state.anchor,
             isPresent = { expanded },
-            dismiss = { setExpanded(false) },
+            dismiss = { if (childOpen) childOpen = false else setExpanded(false) },
             render = {
                 latestPanel()
             },
@@ -800,43 +838,43 @@ private fun CuGlassMenuButton(
  * 取代不会暴露 `anchorAlpha` 的 `GlassIconDropdownMenu`；排版/交互与库源码
  * (`GlassIconDropdownMenu.kt`) 逐项一致：分组之间一条 `GlassMenuDivider`
  * （同 `GlassPopupDefaults` 的内边距与粗细）、每项一行 `GlassPopupItem`、
- * 选中后 `collapseOnSelection` 关闭面板。本项目当前只传单分组扁平条目，不含子菜单。
+ * 点击普通操作后关闭面板，开关项和子菜单可连续操作。
  */
 @Composable
 private fun ColumnScope.CuGlassDropdownItems(
     entries: List<DropdownEntry>,
     onDismiss: () -> Unit,
-    collapseOnSelection: Boolean,
+    keepOpen: (DropdownItem) -> Boolean,
+    onSubmenu: (Int, Int, Rect) -> Unit,
 ) {
-    val groups = remember(entries) { entries.filter { it.items.isNotEmpty() } }
-    groups.forEachIndexed { groupIndex, entry ->
-        entry.items.forEach { item ->
+    entries.forEachIndexed { groupIndex, entry ->
+        entry.items.forEachIndexed { row, item ->
             val hasChildren = !item.children.isNullOrEmpty()
+            var bounds by remember { mutableStateOf(Rect.Zero) }
             GlassPopupItem(
-                text = item.text,
-                summary = item.summary,
+                item = item,
+                modifier = if (hasChildren) Modifier.onGloballyPositioned { bounds = it.boundsInWindow() } else Modifier,
                 enabled = entry.enabled && item.enabled,
-                selected = item.selected,
                 showArrow = hasChildren,
                 onClick = {
-                    if (!hasChildren) {
+                    if (hasChildren) onSubmenu(groupIndex, row, bounds)
+                    else {
                         item.onClick?.invoke()
-                        if (collapseOnSelection) onDismiss()
+                        if (!keepOpen(item)) onDismiss()
                     }
                 },
             )
         }
-        if (groupIndex < groups.lastIndex) {
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
-                    vertical = GlassPopupDefaults.DividerPaddingVertical,
-                ),
-                thickness = GlassPopupDefaults.DividerThickness,
-            )
-        }
+        if (groupIndex < entries.lastIndex) MenuDivider()
     }
 }
+
+@Composable
+private fun MenuDivider() = HorizontalDivider(
+    modifier = Modifier.padding(horizontal = GlassPopupDefaults.DividerPaddingHorizontal,
+        vertical = GlassPopupDefaults.DividerPaddingVertical),
+    thickness = GlassPopupDefaults.DividerThickness,
+)
 
 /**
  * 把一个 [CuGlassMorphPanel] 登记到 **root 层**（与三点按钮同一个登记表）。

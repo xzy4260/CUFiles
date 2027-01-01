@@ -974,6 +974,7 @@ class SkeletonConsistencyGuardTest {
         // ── settings ──
         "settings/AboutEffect.kt", "settings/AboutEffectBackground.kt",
         "settings/AboutScreen.kt", "settings/CuSmallTitle.kt",
+        "settings/LicensesScreen.kt",
         "settings/SettingsCard.kt", "settings/SettingsGrantSection.kt",
         "settings/SettingsPageScaffold.kt", "settings/SettingsScreen.kt",
         // ── sidebar ──

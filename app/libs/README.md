@@ -21,7 +21,7 @@
 
 ## Read-only media viewers
 
-`viewer/` contains unmodified Android libraries for offline builds. Exact checksums are in [viewer/SHA256SUMS](viewer/SHA256SUMS). Verify them with `sha256sum -c SHA256SUMS` from that directory. These dependencies are licensed under Apache 2.0, see [the license text](../src/main/assets/licenses/Viewer-Apache-2.0.txt).
+`viewer/` contains unmodified Android libraries for offline builds. Exact checksums are in [viewer/SHA256SUMS](viewer/SHA256SUMS). Verify them with `sha256sum -c SHA256SUMS` from that directory. These dependencies are licensed under Apache 2.0, see [the license text](../src/main/assets/licenses/Apache-2.0.txt).
 
 | Components | Versions | Repository |
 | --- | --- | --- |

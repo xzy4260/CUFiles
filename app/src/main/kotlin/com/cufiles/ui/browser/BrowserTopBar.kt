@@ -81,6 +81,13 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.cufiles.core.PathBarMode
 import com.cufiles.core.Slot
+import com.cufiles.data.SortDirection
+import com.cufiles.data.SortField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.Date
+import top.yukonga.miuix.kmp.icon.symbol.FitToSize
+import top.yukonga.miuix.kmp.icon.symbol.Tags
 import com.cufiles.theme.cuFilesBreadcrumbBarColors
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
@@ -109,7 +116,7 @@ import top.yukonga.miuix.kmp.utils.overScrollHorizontal
  * 圆角输入框淡入，宽度随内容形变，整行高度不变。方向是**从左往右**的"替换"：
  * 面包屑向右退出、输入框从左推入，读起来像同一块区域被"擦掉重写"。
  *
- * @param state 浏览器状态（激活槽、排序/过滤摘要都在这里）。
+ * @param state 浏览器状态（激活槽、排序和隐藏文件开关）。
  * @param pathMode 当前路径栏模式。
  * @param pathText 路径栏文本（编辑态，由调用方持有 TextFieldState）。
  * @param onBeginEdit 点笔：进入路径编辑并自动唤起输入法。
@@ -517,10 +524,8 @@ fun BrowserTopBar(
             // `GlassTopAppBarDefaults.PressedContentAlpha`（0.6f）与
             // `GlassMotion.pressDown()/pressUp()` —— 与 Melox fork 的那两个符号同源。
             //
-            // 语义与功能完全不变：entries 仍是 `browserMenuEntry` 的五项
-            // （刷新 / 搜索 / 全选 / 过滤 / 排序），顺序、摘要、回调一字未动。
-            // 玻璃不可用（SDK<33 / 用户关闭 / 无宿主）时 `CuGlassTopBarMenu` 会自动
-            // 退回原生 `OverlayIconDropdownMenu` —— 即 0.5.0 的观感与行为。
+            // 「显示隐藏文件」在原位切换勾选，「排序」从所在行展开二级菜单。
+            // 设备不支持玻璃时，菜单仍可通过不透明面板操作。
             // 三点的盒子**显式收小**（用户第 ⑤ 条「右边按钮间距缩小一点」）：
             // 库默认 `GlassTopAppBarDefaults.ButtonSize` 在这台机器上是 48dp，
             // 比旁边的 40dp 动作按钮还大一圈，三个按钮连起来就"越往右越松散"。
@@ -531,6 +536,7 @@ fun BrowserTopBar(
             // 所以"面板从按钮长出来 / 图标被搬进面板"的动画性质不变。
             CuGlassTopBarMenu(
                 entries = listOf(browserMenuEntry(state = state, onAction = onMenuAction)),
+                keepOpen = { it.text == ShowHiddenLabel },
                 // 编辑态同样落到 48dp：它与勾、叉是**同一组**动作，
                 // 三枚热区必须同档，否则"最右那枚更小"会让整组的节距读起来不齐。
                 modifier = Modifier.size(
@@ -668,114 +674,53 @@ private fun ActiveSlotBadge(
  */
 private val BreadcrumbItemPadding = 3.dp
 
-/** 小悬窗五项动作。 */
-enum class BrowserMenuAction {
-    REFRESH,
-    SEARCH,
-    SELECT_ALL,
-    FILTER,
-    SORT,
-}
+enum class BrowserMenuAction { REFRESH, SEARCH, SELECT_ALL }
 
-/**
- * 小悬窗的菜单条目（五项，全部真实生效）。
- *
- * 每项都带 [DropdownItem.summary] 把「当前状态」直接写进菜单：过滤显示是显示还是
- * 隐藏隐藏文件、排序显示字段与方向、全选显示已选 / 总数。
- */
+private const val ShowHiddenLabel = "显示隐藏文件"
+
 @Composable
-private fun browserMenuEntry(
-    state: BrowserState,
-    onAction: (BrowserMenuAction) -> Unit,
-): DropdownEntry {
+private fun browserMenuEntry(state: BrowserState, onAction: (BrowserMenuAction) -> Unit): DropdownEntry {
     val pane = state.pane(state.activeSlot)
-    val selectSummary = if (pane.hasSelection) {
-        "已选 " + pane.selectedIds.size + " / " + pane.entries.size
-    } else {
-        "选中" + state.slotLabel(state.activeSlot) + "全部条目"
-    }
-    // ── 远端上下文**不显示**「过滤」项（0.1.24 t10 用户要求）──────────────
-    //
-    // 用户原话：*「如果当前目录菜单有'显示隐藏文件'，**远端上下文不显示该项**」*。
-    //
-    // ## 判据来源（**不自己再写一份**）
-    //
-    // 用 `fileops-engineer` 的 `showHiddenItemVisible(current)`（`FileContextMenu.kt:325`）。
-    // 本轮最高修复形态是"把两份判据合并成一份，让漂移不可能" ——
-    // 若这里自己写 `is FileLocation.RemotePath`，将来判据改了就有两份会漂。
-    //
-    // ## 判据必须是**激活栏当前目录**，不是"仓库是不是远端"
-    //
-    // 两栏可能一本地一远端。用户切栏时，这一项该**出现 / 消失** ——
-    // 所以判据跟着 `state.current(state.activeSlot)` 走。
-    //
-    // ## ⚠️ 为什么要把 `filterable` 放进 `remember` 的 key
-    //
-    // `items` 是 `remember(...)` 缓存的。若只在 lambda 里读 `filterable` 而不把它
-    // 放进 key，**切栏后菜单不会重建** ⇒ 用户从本地栏切到远端栏、再打开菜单，
-    // 「过滤」项**还在**（表现为"这个修改没生效"）。
-    // 而 `remember` 的 key 里原本只有三个 summary 字符串 —— 切栏时它们**可能不变**
-    // （例如两栏都无选择、过滤摘要都是"隐藏隐藏文件"）⇒ 不重建 ⇒ 缺陷静默存在。
+    val selectSummary = if (pane.hasSelection) "已选 ${pane.selectedIds.size} / ${pane.entries.size}"
+        else "选中${state.slotLabel(state.activeSlot)}全部条目"
     val filterable = showHiddenItemVisible(state.current(state.activeSlot))
-    val items = remember(state.sortSummary, state.filterSummary, selectSummary, filterable) {
-        // 顺序与用户描述一致（刷新 / 搜索 / 全选 / 过滤 / 排序）；
-        // 「过滤」在远端上下文中**整项不出现**（不是置灰 —— 用户要的是"不显示该项"）。
-        buildList {
-            add(
-                DropdownItem(
-                    text = "刷新",
-                    summary = "重读两栏",
-                    icon = { modifier ->
-                        CuIcon(symbol = CuSymbols.refresh, contentDescription = null, modifier = modifier)
-                    },
-                    onClick = { onAction(BrowserMenuAction.REFRESH) },
-                ),
-            )
-            add(
-                DropdownItem(
-                    text = "搜索",
-                    summary = "过滤当前目录",
-                    icon = { modifier ->
-                        CuIcon(symbol = CuSymbols.search, contentDescription = null, modifier = modifier)
-                    },
-                    onClick = { onAction(BrowserMenuAction.SEARCH) },
-                ),
-            )
-            add(
-                DropdownItem(
-                    text = "全选",
-                    summary = selectSummary,
-                    icon = { modifier ->
-                        CuIcon(symbol = CuSymbols.selectAll, contentDescription = null, modifier = modifier)
-                    },
-                    onClick = { onAction(BrowserMenuAction.SELECT_ALL) },
-                ),
-            )
-            if (filterable) {
-                add(
-                    DropdownItem(
-                        text = "过滤",
-                        summary = state.filterSummary,
-                        icon = { modifier ->
-                            CuIcon(symbol = CuSymbols.filter, contentDescription = null, modifier = modifier)
-                        },
-                        onClick = { onAction(BrowserMenuAction.FILTER) },
-                    ),
-                )
+    val showHidden = state.listFilter.showHidden
+    val order = state.sortOrder
+    val action by rememberUpdatedState(onAction)
+    return remember(state, order, showHidden, selectSummary, filterable) {
+        val sortItems = SortField.entries.map { field ->
+            val symbol = when (field) {
+                SortField.NAME -> CuSymbols.document
+                SortField.SIZE -> MiuixIcons.Symbol.FitToSize
+                SortField.TIME -> MiuixIcons.Symbol.Date
+                SortField.TYPE -> MiuixIcons.Symbol.Tags
             }
-            add(
-                DropdownItem(
-                    text = "排序",
-                    summary = state.sortSummary,
-                    icon = { modifier ->
-                        CuIcon(symbol = CuSymbols.sort, contentDescription = null, modifier = modifier)
-                    },
-                    onClick = { onAction(BrowserMenuAction.SORT) },
-                ),
-            )
+            DropdownItem(text = field.label, selected = order.field == field,
+                icon = { CuIcon(symbol, null, modifier = it, size = 20.dp) },
+                onClick = { state.applySort(field, state.sortOrder.direction) })
+        } + SortDirection.entries.map { direction ->
+            DropdownItem(text = direction.label, selected = order.direction == direction,
+                icon = { CuIcon(MiuixIcons.Symbol.ArrowDown, null, modifier = it, size = 20.dp,
+                    rotation = if (direction == SortDirection.ASC) 180f else 0f) },
+                onClick = { state.applySort(state.sortOrder.field, direction) })
         }
+        DropdownEntry(items = buildList {
+            add(DropdownItem(text = "刷新", summary = "重读两栏",
+                icon = { CuIcon(CuSymbols.refresh, null, modifier = it, size = 21.dp) },
+                onClick = { action(BrowserMenuAction.REFRESH) }))
+            add(DropdownItem(text = "搜索", summary = "搜索当前目录",
+                icon = { CuIcon(CuSymbols.search, null, modifier = it, size = 21.dp) },
+                onClick = { action(BrowserMenuAction.SEARCH) }))
+            add(DropdownItem(text = "全选", summary = selectSummary,
+                icon = { CuIcon(CuSymbols.selectAll, null, modifier = it, size = 21.dp) },
+                onClick = { action(BrowserMenuAction.SELECT_ALL) }))
+            if (filterable) add(DropdownItem(text = ShowHiddenLabel, selected = showHidden,
+                icon = { CuIcon(CuSymbols.eye, null, modifier = it, size = 21.dp) },
+                onClick = state::toggleShowHidden))
+            add(DropdownItem(text = "排序", summary = state.sortSummary,
+                icon = { CuIcon(CuSymbols.sort, null, modifier = it, size = 21.dp) }, children = sortItems))
+        })
     }
-    return DropdownEntry(items = items)
 }
 
 /** 槽位 → 中文名，供菜单与提示复用。 */

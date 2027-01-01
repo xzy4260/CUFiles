@@ -33,6 +33,7 @@ internal class EditorPageState(val buffer: EditorBuffer, private val prefs: Shar
     var savePrompt by mutableStateOf(false)
     var infoOpen by mutableStateOf(false)
     var previewing by mutableStateOf(false)
+    val previewFind = PreviewFindState()
     var infoMounted by mutableStateOf(false)
     var saveMounted by mutableStateOf(false)
     var conflictMounted by mutableStateOf(false)
@@ -163,6 +164,7 @@ fun EditorDestination(
         if (p.conflictPrompt) { p.conflictPrompt = false; return }
         if (p.leavePrompt != null) { p.leavePrompt = null; return }
         if (p.find.expanded) { closeSearch(); return }
+        if (p.previewFind.open) { focus.clearFocus(); p.previewFind.close(); return }
         if (p.previewing) { focus.clearFocus(); p.previewing = false; return }
         // Android 已经先处理了输入法的返回事件。焦点可能仍在编辑区，不再消耗一次返回。
         if (state.save is SaveState.Saving) { p.leaveAfterSave = true; return }
@@ -176,10 +178,13 @@ fun EditorDestination(
     }
     BackHandler(enabled = true) { requestLeaveEditor() }
     val saveAllowed = EditorLeave.saveAllowedIn(state.phase) && state.phase == EditorPhase.EDITABLE && state.save !is SaveState.Saving
-    CompositionLocalProvider(LocalCuGlassMenus provides menus, LocalCuGlassMenuBackdropHost provides host,
+    // Toggling a backdrop recording around an AndroidView can blank its hardware layer for a frame.
+    // Keep the WebView in its original layer for the whole preview, including menu transitions.
+    val menuHost = host.takeUnless { page?.previewing == true }
+    CompositionLocalProvider(LocalCuGlassMenus provides menus, LocalCuGlassMenuBackdropHost provides menuHost,
         top.yukonga.miuix.kmp.theme.LocalContentColor provides top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(host)) {
+            Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(menuHost)) {
                 EditorScreen(entry = entry, page = page, state = state, canSave = saveAllowed && dirty,
                     onBack = { requestLeaveEditor() },
                     onSave = {

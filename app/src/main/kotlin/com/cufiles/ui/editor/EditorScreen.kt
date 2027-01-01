@@ -110,7 +110,7 @@ internal fun EditorScreen(
                     enter = expandVertically(Motion.standard(Motion.PageEnter), expandFrom = Alignment.Top),
                     exit = shrinkVertically(Motion.standard(Motion.ContentFade), shrinkTowards = Alignment.Top),
                     label = "editorPreviewReveal") {
-                    EditorPreview(entry, format, page.buffer.text, state.phase == EditorPhase.PARTIAL_PREVIEW)
+                    EditorPreview(entry, format, page.buffer.text, state.phase == EditorPhase.PARTIAL_PREVIEW, page.previewFind)
                 }
             }
         }
@@ -160,6 +160,10 @@ private fun DocumentToolbar(page: EditorPageState?, editable: Boolean, saving: B
                             back: () -> Unit, save: () -> Unit, format: PreviewFormat?, ready: Boolean, togglePreview: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val narrow = format != null && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() < 394.dp }
+    if (page?.previewing == true && page.previewFind.open) {
+        PreviewFindBar(page.previewFind)
+        return
+    }
     Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight).padding(horizontal = Dimens.paneCardInset),
         verticalAlignment = Alignment.CenterVertically) {
         EditorAction(CuSymbols.back, "返回", compact = narrow, onClick = back)
@@ -179,6 +183,10 @@ private fun DocumentToolbar(page: EditorPageState?, editable: Boolean, saving: B
         // anchor together as soon as search takes the slot, keeping row width stable.
         if (page?.find?.expanded == true) {
             Spacer(Modifier.size(44.dp))
+        } else if (page?.previewing == true) {
+            EditorMore(listOf(DropdownItem(text = "搜索", onClick = { page.previewFind.open = true },
+                icon = { CuIcon(CuSymbols.search, null, modifier = it, size = 20.dp) })),
+                compact = narrow, description = "更多操作")
         } else if (page != null) {
             EditorMore(buildList {
                 add(DropdownItem(text = "搜索", onClick = { page.search(false) }))

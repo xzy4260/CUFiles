@@ -4,9 +4,9 @@ import com.cufiles.ui.AgreementText
 
 internal enum class GuideStep(val title: String, val subtitle: String, val sections: List<AgreementText.Section> = emptyList()) {
     WELCOME("欢迎使用 CUFiles", "两个目录并排看，整理文件更轻松"),
-    USE("使用声明", "了解你的使用权利与开源许可", AgreementText.use),
-    PRIVACY("隐私与数据", "了解文件和个人数据如何处理", AgreementText.privacy),
-    DISCLAIMER("免责声明", "请在操作前了解这些风险", AgreementText.risks),
+    USE("使用声明", "软件使用、分发与许可条款", AgreementText.use),
+    PRIVACY("隐私与数据", "数据处理方式与权限管理", AgreementText.privacy),
+    DISCLAIMER("免责声明", "操作风险与责任范围", AgreementText.risks),
     ACCESS("文件访问权限", "授予任一项即可继续，也可以同时授予多项"),
     READY("准备就绪", "从双栏开始整理你的文件"),
     ;

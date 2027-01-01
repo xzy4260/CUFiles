@@ -1871,7 +1871,7 @@ class BrowserState(
         sortOrder = sortOrder.toggle(field)
     }
 
-    /** 小悬窗「排序」：显式指定字段与方向（排序弹窗里选方向时用）。 */
+    /** 小悬窗「排序」：显式指定字段与方向（排序子菜单选方向时用）。 */
     fun applySort(field: SortField, direction: SortDirection) {
         val next = sortOrder.copy(field = field, direction = direction)
         if (next != sortOrder) sortOrder = next
@@ -1880,14 +1880,10 @@ class BrowserState(
     /** 排序摘要（小悬窗第二行的状态说明）。 */
     val sortSummary: String get() = sortOrder.field.label + " · " + sortOrder.direction.label
 
-    /** 小悬窗「过滤」：隐藏文件开关。 */
+    /** 小悬窗「显示隐藏文件」开关。 */
     fun toggleShowHidden() {
         listFilter = listFilter.copy(showHidden = !listFilter.showHidden)
     }
-
-    /** 过滤摘要。 */
-    val filterSummary: String
-        get() = if (listFilter.showHidden) "显示隐藏文件" else "隐藏隐藏文件"
 
     // ---------------------------------------------------------------- 搜索
 

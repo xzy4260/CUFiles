@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 0.1.24 t10：顶栏「更多操作」里「过滤」项的**有无**判据（用户要求）。
+ * 0.1.24 t10：顶栏「更多操作」里「显示隐藏文件」项的**有无**判据（用户要求）。
  *
  * ## 用户原话
  *
@@ -25,7 +25,7 @@ import org.junit.Test
  *
  * ## 这一条守的是什么
  *
- * `acceptance-engineer` 实机证明：改前远端目录下顶栏菜单**仍有**「隐藏隐藏文件」，
+ * `acceptance-engineer` 实机证明：改前远端目录下顶栏菜单**仍有**「显示隐藏文件」，
  * 而且**可点** —— 两栏完全一样，判据从未生效（`showHiddenItemVisible` 零调用点）。
  *
  * ## ⚠️ 判据必须是**激活栏的当前目录**，不是"仓库是不是远端"
@@ -75,7 +75,7 @@ class TopBarFilterItemTest {
     private val remoteRoot = remote("/share")
 
     /**
-     * **本地栏 ⇒ 有「过滤」项；远端栏 ⇒ 没有。**
+     * **本地栏 ⇒ 有「显示隐藏文件」项；远端栏 ⇒ 没有。**
      *
      * 判定直接走 `showHiddenItemVisible`（与顶栏用的是同一个函数）——
      * 所以这条断言的就是渲染入口的判据本身，中间没有空档。
@@ -85,14 +85,14 @@ class TopBarFilterItemTest {
         // 激活栏 = 左栏（本地）
         val onLocal = state(home, home, Slot.LEFT)
         assertTrue(
-            "本地目录必须显示「过滤」项",
+            "本地目录必须显示「显示隐藏文件」项",
             showHiddenItemVisible(onLocal.current(onLocal.activeSlot)),
         )
 
         // 激活栏 = 左栏（远端）
         val onRemote = state(remoteRoot, home, Slot.LEFT)
         assertFalse(
-            "⚠️ 远端目录**不得**显示「过滤」项（用户要求）",
+            "⚠️ 远端目录**不得**显示「显示隐藏文件」项（用户要求）",
             showHiddenItemVisible(onRemote.current(onRemote.activeSlot)),
         )
 
@@ -139,7 +139,7 @@ class TopBarFilterItemTest {
         // remember 的 key 必须含 filterable
         val rememberLine = Regex("""remember\([^)]*\)\s*\{""").findAll(source)
             .map { it.value }
-            .firstOrNull { it.contains("filterSummary") }
+            .firstOrNull { it.contains("showHidden") }
         assertTrue("找不到顶栏菜单的 remember(...) 调用", rememberLine != null)
         val keyLine: String = rememberLine ?: ""
         assertTrue(
@@ -147,7 +147,7 @@ class TopBarFilterItemTest {
                 appendLine("顶栏菜单的 `remember(...)` **没有**把 `filterable` 放进 key：")
                 appendLine("  " + keyLine.replace(Regex("\\s+"), " ").take(160))
                 appendLine()
-                appendLine("后果：切栏后菜单不重建 ⇒ 从本地栏切到远端栏，「过滤」项**还在**")
+                appendLine("后果：切栏后菜单不重建 ⇒ 从本地栏切到远端栏，「显示隐藏文件」项**还在**")
                 appendLine("（表现为「这个修改没生效」）。而 key 里原本只有三个 summary 字符串，")
                 appendLine("切栏时它们**可能不变** ⇒ 缺陷静默存在。")
             },

@@ -395,12 +395,14 @@ fun SettingsScreen(
 
             item(key = "other") {
                 SettingsCard {
-                    ArrowPreference(title = "使用声明与隐私", onClick = onOpenNotices)
+                    ArrowPreference(title = "使用声明与隐私", onClick = onOpenNotices,
+                        startAction = { CuIcon(CuSymbols.document, null, size = 22.dp) })
                     // 关于：一行带箭头 → 独立子页（用户第 ② 条「单独按钮进入」）。
                     // 这一行承载的只有"进入"，不显示版本号 —— 版本号在子页里、
                     // 且是更大的一级信息（Melox 的 About 入口同样不带 summary）。
                     ArrowPreference(
                         title = stringResource(R.string.settings_about_entry),
+                        startAction = { CuIcon(CuSymbols.info, null, size = 22.dp) },
                         onClick = onOpenAbout,
                     )
                 }

@@ -635,7 +635,6 @@ fun BrowserScreen(
             }
         }
     }
-    var sortVisible by remember { mutableStateOf(false) }
     // 文件操作悬窗引出的三个弹窗（0.1.24 t5）。
     //
     // 与 `newEntry` 同一层（本页局部状态）：它们是这一次交互的临时 UI，
@@ -1526,8 +1525,6 @@ fun BrowserScreen(
                             BrowserMenuAction.REFRESH -> state.refreshBoth(showHint = true)
                             BrowserMenuAction.SEARCH -> state.openSearch()
                             BrowserMenuAction.SELECT_ALL -> state.toggleSelectAllOnActive()
-                            BrowserMenuAction.FILTER -> state.toggleShowHidden()
-                            BrowserMenuAction.SORT -> sortVisible = true
                         }
                     },
                 )
@@ -1901,17 +1898,6 @@ fun BrowserScreen(
                 show = selectionHelpShow,
                 onDismiss = { selectionHelpShow = false },
                 onDismissFinished = { selectionHelpShow = false },
-            )
-
-            SortDialog(
-                show = sortVisible,
-                sortOrder = state.sortOrder,
-                onDismiss = { sortVisible = false },
-                onDismissFinished = {},
-                onPickField = state::applySort,
-                onPickDirection = { direction ->
-                    state.applySort(state.sortOrder.field, direction)
-                },
             )
 
         }
@@ -2859,7 +2845,7 @@ private fun rememberDefaultRepository(shizukuEpoch: Int = 0): FileRepository {
 //
 // ## 为什么放在本文件而不是 `BrowserOverlays.kt`
 //
-// `NewEntryDialog` / `SortDialog` 确实在 `BrowserOverlays.kt`，但那一层是**通用弹窗
+// `NewEntryDialog` 确实在 `BrowserOverlays.kt`，但那一层是**通用弹窗
 // 组件**（不接业务回调）；这三个直接吃 `fileMenu.deleteConfirmed/rename`，
 // 属于**本页的接线**。放在本文件也让"写变量"和"读变量"在同一屏可见 ——
 // 正是这次缺陷的教训（写入点与读取点分居两个文件 = 没人发现读了 0 次）。

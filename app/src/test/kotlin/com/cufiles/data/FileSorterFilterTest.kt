@@ -48,9 +48,17 @@ class FileSorterFilterTest {
     @Test
     fun `sort by name descending still keeps folders on top`() {
         val sorted = FileSorter.sort(sample, SortOrder(field = SortField.NAME, direction = SortDirection.DESC))
-        assertEquals(listOf("abc", "Zulu"), sorted.take(2).map { it.name })
+        assertEquals(listOf("Zulu", "abc"), sorted.take(2).map { it.name })
         assertEquals("charlie.zip", sorted[2].name)
         assertEquals(alpha, sorted.last { it.name == "alpha.txt" })
+    }
+
+    @Test fun `Chinese names follow pinyin in both directions within each group`() {
+        val entries = listOf(dir("只读"), file("只读.txt", 1), dir("暮色"), dir("北京"), file("暮色.txt", 1), dir("苹果"))
+        assertEquals(listOf("北京", "暮色", "苹果", "只读", "暮色.txt", "只读.txt"),
+            FileSorter.sort(entries, SortOrder.DEFAULT).map { it.name })
+        assertEquals(listOf("只读", "苹果", "暮色", "北京", "只读.txt", "暮色.txt"),
+            FileSorter.sort(entries, SortOrder(direction = SortDirection.DESC)).map { it.name })
     }
 
     @Test

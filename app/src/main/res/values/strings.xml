@@ -65,6 +65,7 @@
     <string name="about_commit_link">在 GitHub 查看此次提交</string>
     <string name="source_github">GitHub 仓库</string>
     <string name="about_submit_issue">提交 Issues</string>
+    <string name="about_licenses">开放源代码许可</string>
     <string name="source_unpublished">GitHub 仓库待配置</string>
     <string name="source_open_error">无法打开链接，已复制地址</string>
     <string name="source_unavailable">无法打开 GitHub 链接</string>

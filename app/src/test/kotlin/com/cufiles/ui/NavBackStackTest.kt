@@ -27,6 +27,19 @@ import org.junit.Test
  * 所以每次改导航层都会跑，而真机手点的成本是每次三分钟。
  */
 class NavBackStackTest {
+    @Test fun `the license reader has a bundled text for every listed component`() {
+        val groups = com.cufiles.ui.settings.licenseGroups
+        val entries = groups.values.flatten()
+        assertEquals(entries.size, entries.map { it.name }.distinct().size)
+        val assets = listOf("src/main/assets/licenses", "app/src/main/assets/licenses")
+            .map { java.io.File(it) }.first { it.isDirectory }
+        val files = entries.flatMap { it.assets.toList() }.toSet()
+        assertEquals(assets.listFiles()!!.filter { it.extension == "txt" }.map { it.nameWithoutExtension }.toSet(), files)
+        for (file in files) assertTrue(file, assets.resolve("$file.txt").readText().isNotBlank())
+        assertTrue(navForward(Route.About, Route.Licenses))
+        assertFalse(navForward(Route.Licenses, Route.About))
+    }
+
 
     @Test
     fun `push appends and keeps the previous page underneath`() {
@@ -107,7 +120,7 @@ class NavBackStackTest {
         // 1.3.0 用户第 ② 条新增 `Route.About`（关于独立子页）——由 settings-engineer
         // 按 nav-engineer 的交接口径补进这份显式清单（漏加 = 进程重建后栈还原
         // 覆盖不到新页，且测试不会失败）。
-        listOf(Welcome, Grant, Browser, Settings, Route.About, Route.Notices, Route.Editor, Route.FontViewer, Route.MediaViewer).forEach { route ->
+        listOf(Welcome, Grant, Browser, Settings, Route.About, Route.Licenses, Route.Notices, Route.Editor, Route.FontViewer, Route.MediaViewer).forEach { route ->
             assertEquals("Route.${route.key} 的 key → Route 往返失败", route, Route.fromKey(route.key))
         }
         assertEquals("未知 key 必须折成欢迎页，不能抛", Welcome, Route.fromKey("nope"))

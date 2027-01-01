@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun AboutScreen(
     onBack: () -> Unit,
     onMessage: (String) -> Unit,
+    onOpenLicenses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
@@ -122,10 +123,10 @@ fun AboutScreen(
                             if (backdrop != null) {
                                 GlassCard(modifier = card.padding(horizontal = SettingsCardHorizontalOutset)
                                     .padding(bottom = SettingsCardBottomOutset)) {
-                                    ProjectActions(onMessage)
+                                    ProjectActions(onMessage, onOpenLicenses)
                                 }
                             } else {
-                                SettingsCard(modifier = card) { ProjectActions(onMessage) }
+                                SettingsCard(modifier = card) { ProjectActions(onMessage, onOpenLicenses) }
                             }
                         }
                     }

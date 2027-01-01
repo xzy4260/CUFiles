@@ -12,13 +12,21 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.cufiles.core.ArchivePaths
 import com.cufiles.data.FileEntry
+import com.cufiles.ui.Dimens
+import com.cufiles.ui.components.CuSymbols
 import com.cufiles.ui.media.MediaLoadingIndicator
 import java.io.File
 import java.util.Locale
@@ -31,6 +39,7 @@ import org.commonmark.ext.task.list.items.TaskListItemsExtension
 import org.commonmark.parser.Parser
 import org.commonmark.renderer.html.HtmlRenderer
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class PreviewFormat { HTML, MARKDOWN }
@@ -83,6 +92,64 @@ internal fun previewAsset(folder: File, path: String): File? {
     return file.takeIf { it.startsWith(root) && it.isFile && it.extension.lowercase() in assets }
 }
 
+@Stable
+internal class PreviewFindState {
+    var open by mutableStateOf(false)
+    var query by mutableStateOf("")
+        private set
+    var count by mutableIntStateOf(0)
+        private set
+    var current by mutableIntStateOf(0)
+        private set
+    private var web: WebView? = null
+
+    fun attach(view: WebView) {
+        web = view
+        view.setFindListener { index, matches, done ->
+            if (done && open && query.isNotEmpty() && web === view) {
+                count = matches
+                current = if (matches == 0) 0 else index + 1
+            }
+        }
+    }
+
+    fun detach(view: WebView) {
+        view.setFindListener(null)
+        if (web === view) web = null
+    }
+
+    fun search(text: String) {
+        query = text
+        count = 0
+        current = 0
+        if (text.isEmpty()) web?.clearMatches() else web?.findAllAsync(text)
+    }
+
+    fun next(forward: Boolean) { web?.findNext(forward) }
+    fun close() { open = false; search("") }
+}
+
+@Composable
+internal fun PreviewFindBar(find: PreviewFindState) {
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    val colors = MiuixTheme.colorScheme
+    LaunchedEffect(Unit) { withFrameNanos { }; requester.requestFocus() }
+    Row(Modifier.fillMaxWidth().height(Dimens.topBarHeight).padding(horizontal = Dimens.paneCardInset),
+        verticalAlignment = Alignment.CenterVertically) {
+        InputField(query = find.query, onQueryChange = find::search, expanded = false, onExpandedChange = {},
+            label = "在预览中搜索", onSearch = { focus.clearFocus(); find.next(true) }, color = colors.surfaceContainer,
+            leadingIcon = { Spacer(Modifier.width(Dimens.cardInsidePadding)) },
+            modifier = Modifier.weight(1f).height(41.dp).focusRequester(requester)
+                .semantics { contentDescription = "在预览中搜索" })
+        if (find.query.isNotEmpty()) Text("${find.current}/${find.count}", style = MiuixTheme.textStyles.footnote1,
+            color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 7.dp))
+        EditorAction(CuSymbols.back, "上个", find.count > 0, 90f, compact = true) { focus.clearFocus(); find.next(false) }
+        EditorAction(CuSymbols.forward, "下个", find.count > 0, 90f, compact = true) { focus.clearFocus(); find.next(true) }
+        EditorAction(CuSymbols.cancel, "关闭搜索", compact = true) { focus.clearFocus(); find.close() }
+    }
+}
+
 private class PreviewClient(private val folder: File?, val failed: () -> Unit) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         request.url.host != PreviewHost || request.url.fragment == null || request.url.path != "/"
@@ -109,7 +176,7 @@ private class PreviewClient(private val folder: File?, val failed: () -> Unit) :
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String, partial: Boolean) {
+internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String, partial: Boolean, find: PreviewFindState) {
     val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
     val surface = colors.surfaceContainer
@@ -143,8 +210,8 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
                 return@Box
             }
             var rendering by remember { mutableStateOf(false) }
-            AndroidView(factory = { web }, modifier = Modifier.fillMaxSize(),
-                onRelease = { it.stopLoading(); it.destroy() }, update = {})
+            AndroidView(factory = { web.also(find::attach) }, modifier = Modifier.fillMaxSize().imePadding().clipToBounds(),
+                onRelease = { find.detach(it); it.stopLoading(); it.destroy() }, update = {})
             LaunchedEffect(web, text, surface, ink, accent) {
                 rendering = true
                 try {

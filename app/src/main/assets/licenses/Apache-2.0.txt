@@ -1,10 +1,6 @@
-AndroidX Media3 and AndroidX ExifInterface — The Android Open Source Project
-AndroidSVG — Paul LeBeau and contributors
-Guava and failureaccess — Google and contributors
-
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
 
    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 

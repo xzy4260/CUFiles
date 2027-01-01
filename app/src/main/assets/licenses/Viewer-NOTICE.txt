@@ -1,0 +1,2 @@
+AndroidX Media3 and AndroidX ExifInterface — The Android Open Source Project
+AndroidSVG — Paul LeBeau and contributors
