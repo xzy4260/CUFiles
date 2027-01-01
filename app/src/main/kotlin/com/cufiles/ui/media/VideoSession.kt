@@ -18,10 +18,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import java.util.Locale
 
-internal data class TrackChoice(val group: Tracks.Group, val index: Int, val title: String, val selected: Boolean)
+internal data class SubtitleChoice(val group: Tracks.Group, val index: Int, val title: String, val selected: Boolean)
 
 internal class VideoSession(context: Context, private val media: PreparedMedia) : Player.Listener {
-    val player = ExoPlayer.Builder(context.applicationContext)
+    private val gain = VideoGain()
+    val player = ExoPlayer.Builder(context.applicationContext, VideoRenderers(context.applicationContext, gain))
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
@@ -36,12 +37,16 @@ internal class VideoSession(context: Context, private val media: PreparedMedia) 
     var position by mutableLongStateOf(0)
     var speed by mutableFloatStateOf(1f)
         private set
-    var muted by mutableStateOf(false)
+    var volumePercent by mutableIntStateOf(100)
         private set
-    var crop by mutableStateOf(false)
+    var looping by mutableStateOf(false)
+        private set
+    var firstFrame by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
     var subtitle by mutableStateOf("")
-    var tracks by mutableStateOf(emptyList<TrackChoice>())
+    var subtitles by mutableStateOf(emptyList<SubtitleChoice>())
+        private set
     var groups by mutableStateOf(emptyList<MediaInfoGroup>())
     var properties by mutableStateOf(MediaProperties())
         private set
@@ -100,8 +105,10 @@ internal class VideoSession(context: Context, private val media: PreparedMedia) 
         subtitle = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n").take(1500)
     }
 
+    override fun onRenderedFirstFrame() { firstFrame = true }
+
     private fun updateTracks(current: Tracks) {
-        val choices = mutableListOf<TrackChoice>()
+        val choices = mutableListOf<SubtitleChoice>()
         val sections = mutableListOf<MediaInfoGroup>()
         val metadata = mutableListOf<MediaTrack>()
         val counts = mutableMapOf<Int, Int>()
@@ -136,7 +143,7 @@ internal class VideoSession(context: Context, private val media: PreparedMedia) 
                 val title = listOfNotNull("$type $n", language.takeIf { it.isNotBlank() }, f.label, codec).distinct().joinToString(" · ")
                 val supported = group.isTrackSupported(i)
                 val selected = group.isTrackSelected(i)
-                if (supported && group.type != C.TRACK_TYPE_VIDEO) choices += TrackChoice(group, i, title, selected)
+                if (supported && group.type == C.TRACK_TYPE_TEXT) choices += SubtitleChoice(group, i, title, selected)
                 val fields = linkedMapOf<String,String>()
                 codec?.let { fields["编码"] = it }
                 f.sampleMimeType?.let { fields["轨道类型"] = it }
@@ -170,18 +177,19 @@ internal class VideoSession(context: Context, private val media: PreparedMedia) 
                 sections += MediaInfoGroup("$type $n", fields)
             }
         }
-        tracks = choices
+        subtitles = choices
         groups = sections
         properties = MediaProperties(player.videoSize.width.takeIf { it > 0 }, player.videoSize.height.takeIf { it > 0 },
             duration.takeIf { it > 0 }, tracks = metadata.toList())
     }
 
-    fun selectTrack(type: Int, choice: TrackChoice?) {
-        val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
-            .setTrackTypeDisabled(type, choice == null)
+    fun selectSubtitle(choice: SubtitleChoice?) {
+        if (closed) return
+        val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, choice == null)
         if (choice != null) builder.setOverrideForType(TrackSelectionOverride(choice.group.mediaTrackGroup, choice.index))
         player.trackSelectionParameters = builder.build()
-        if (type == C.TRACK_TYPE_TEXT) subtitle = ""
+        subtitle = ""
     }
     fun toggle() {
         if (closed || error != null) return
@@ -195,8 +203,24 @@ internal class VideoSession(context: Context, private val media: PreparedMedia) 
             player.seekTo(position)
         }
     }
-    fun mute() { muted = !muted; player.volume = if (muted) 0f else 1f }
-    fun speed(value: Float) { player.setPlaybackSpeed(value); speed = value }
+    fun setLevel(percent: Int) {
+        if (closed) return
+        volumePercent = percent.coerceIn(0, 200)
+        // Media3 clamps player.volume to 1. Boost the decoded samples above that limit.
+        gain.setBoost(volumePercent)
+        player.volume = volumePercent.coerceAtMost(100) / 100f
+    }
+    fun speed(value: Float) {
+        if (closed || !value.isFinite()) return
+        player.setPlaybackSpeed(value.coerceIn(.25f, 8f))
+        speed = player.playbackParameters.speed
+    }
+    fun toggleLoop() {
+        if (closed) return
+        looping = !looping
+        player.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        if (looping && ended) { player.seekTo(0); player.play() }
+    }
     fun close() {
         if (closed) return
         closed = true

@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +55,7 @@ import com.cufiles.data.FileEntry
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
 import com.cufiles.ui.components.operationHandle
+import com.cufiles.ui.media.MediaLoadingIndicator
 import com.cufiles.ui.glass.CuGlassBottomSheet
 import com.cufiles.ui.glass.LocalCuGlassMenuBackdropHost
 import com.cufiles.ui.glass.isGlassFeatureEnabled
@@ -116,12 +123,28 @@ private fun AudioBody(player: AudioSession) {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(tags?.title ?: entry.name, style = styles.title4, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tags?.title ?: entry.name, style = styles.title4, color = colors.onSurface, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    AnimatedVisibility(tags?.highResolution == true, enter = fadeIn() + scaleIn(initialScale = .85f)) {
+                        Box(Modifier.padding(start = 7.dp).clip(RoundedCornerShape(5.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFFFFDF88), Color(0xFFFFF1BC), Color(0xFFE7AD47))))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)) {
+                            Text("Hi-Res", color = Color(0xFF553503), fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+                        }
+                    }
+                }
                 val credits = listOfNotNull(tags?.artist, tags?.album).distinct().joinToString(" · ")
                 if (credits.isNotBlank()) Text(credits, style = styles.body2, color = colors.onSurfaceVariantSummary,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val technical = tags?.details?.takeWhile { it.first in setOf("编码", "采样率", "比特率", "声道", "位深") }
-                    ?.take(3)?.joinToString(" · ") { it.second }
+                val technical = remember(tags) {
+                    tags?.let {
+                        val fields = it.details.toMap()
+                        val keys = if (it.highResolution) listOf("编码", "采样率", "位深") else listOf("编码", "采样率", "比特率")
+                        keys.mapNotNull(fields::get).joinToString(" · ")
+                    }
+                }
                 Text(technical ?: entry.displaySize(), style = styles.footnote1, color = colors.onSurfaceVariantSummary,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -132,7 +155,7 @@ private fun AudioBody(player: AudioSession) {
             error != null -> Text(error, color = colors.error, style = styles.body2, modifier = Modifier.padding(vertical = 18.dp))
             tags == null -> Row(Modifier.fillMaxWidth().padding(vertical = 22.dp), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(size = 18.dp)
+                MediaLoadingIndicator(size = 18.dp)
                 Spacer(Modifier.width(10.dp))
                 Text("正在读取音频…", color = colors.onSurfaceVariantSummary, style = styles.body2)
             }

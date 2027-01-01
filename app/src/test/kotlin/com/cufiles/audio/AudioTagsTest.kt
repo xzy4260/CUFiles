@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AudioTagsTest {
+    @Test fun `only verified high resolution source streams qualify for the gold badge`() {
+        fun marked(codec: String, rate: Int, bits: Int) = AudioTags.parse(
+            "@codec\u0000$codec\u0000@hz\u0000$rate\u0000@bits\u0000$bits\u0000".toByteArray(), "Hi-Res.flac"
+        ).highResolution
+        assertTrue(marked("flac", 96000, 24))
+        assertTrue(marked("alac", 88200, 24))
+        assertTrue(marked("pcm_s32le", 192000, 32))
+        assertTrue(marked("dsd_lsbf_planar", 352800, 0))
+        assertFalse(marked("flac", 44100, 16))
+        assertFalse(marked("flac", 96000, 16))
+        assertFalse(marked("aac", 96000, 24))
+        assertFalse(marked("", 192000, 32))
+    }
+
     @Test fun `multi stamp LRC supports offsets fractions translation and reverse seeks`() {
         val l = Lyrics.parse("[offset:+100]\n[00:03.10][00:01.1]A\n[00:03.100]译文\n[00:02.10]B", 8000)
         assertEquals(listOf(1000L, 2000L, 3000L), l.lines.map { it.timeMs })

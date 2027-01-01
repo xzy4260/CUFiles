@@ -905,6 +905,7 @@ class SkeletonConsistencyGuardTest {
         // 只读查看器、解码、播放状态和独立的信息提供者接口。
         "media/MediaSource.kt", "media/MediaInfo.kt", "media/MediaViewer.kt",
         "media/ImageReader.kt", "media/PhotoView.kt", "media/VideoSession.kt",
+        "media/PlaybackPopup.kt", "media/VideoViewport.kt", "media/VideoGain.kt",
         "editor/FindReplacePanel.kt", "editor/EditorTextMath.kt", "editor/EditorInfoSheet.kt",
         "components/CuInfoTabs.kt",
         "components/ProjectLinks.kt", // 关于与使用声明中的构建和仓库链接

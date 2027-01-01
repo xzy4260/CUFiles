@@ -26,6 +26,7 @@ import com.cufiles.ui.browser.FileEntryIcon
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
 import com.cufiles.ui.components.FileKind
+import com.cufiles.ui.media.MediaLoadingIndicator
 import com.cufiles.ui.settings.SettingsCard
 import com.cufiles.ui.settings.SettingsCardHorizontalOutset
 import java.util.Date
@@ -60,7 +61,7 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
             if (info == null) {
                 Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (error == null) CircularProgressIndicator(size = 30.dp)
+                    if (error == null) MediaLoadingIndicator(size = 30.dp)
                     else {
                         CuIcon(CuSymbols.statusError, null, tint = colors.error, size = 44.dp)
                         Text("无法打开文件", style = styles.title3)
@@ -123,7 +124,7 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CuIcon(CuSymbols.info, null, tint = colors.primary, size = 20.dp)
                                 Text(title, style = styles.body1, fontWeight = FontWeight.Medium, color = colors.onSurface)
-                                if (facts == null) CircularProgressIndicator(size = 16.dp)
+                                if (facts == null) MediaLoadingIndicator(size = 16.dp)
                             }
                             val fields = facts?.fields.orEmpty().entries.toList()
                             val compact = (fields.take(3).map { it.key to it.value } +
@@ -171,7 +172,7 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
                 Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).squircleSurface(colors.surfaceContainerHigh, 18.dp)
                     .padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(size = 18.dp)
+                    MediaLoadingIndicator(size = 18.dp)
                     Text(if (saving) "正在保存文件…" else "正在准备文件…", color = colors.onSurface)
                     TextButton(text = "取消", onClick = cancel)
                 }

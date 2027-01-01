@@ -119,8 +119,21 @@ internal data class Lyrics(val lines: List<LyricLine>, val estimated: Boolean = 
 internal data class AudioTags(
     val title: String, val artist: String?, val album: String?, val duration: Long,
     val details: List<Pair<String, String>>, val lyrics: Lyrics,
+    val highResolution: Boolean,
 ) {
     companion object {
+        private val lossless = setOf("flac", "alac", "ape", "tak", "tta", "wmalossless", "mlp", "truehd")
+
+        // Inspect the source stream, not the filename, user tags, or resampled playback output.
+        private fun highResolution(codec: String?, rate: Long, bits: Long): Boolean {
+            if (codec == null) return false
+            // FFmpeg reports DSD in packed bytes per second per channel.
+            if (codec.startsWith("dsd_") || codec == "dst") return rate >= 352_800
+            if (rate < 88_200 || bits < 24) return false
+            return codec in lossless || codec.startsWith("pcm_s") || codec.startsWith("pcm_u") ||
+                codec.startsWith("pcm_f") || codec == "pcm_bluray" || codec == "pcm_dvd"
+        }
+
         fun parse(data: ByteArray, name: String, sidecar: String? = null, synced: Lyrics? = null): AudioTags {
             val tags = String(data, Charsets.UTF_8).split('\u0000').chunked(2).filter { it.size == 2 && it[1].isNotBlank() }
                 .associate { it[0].lowercase(Locale.ROOT) to it[1].trim() }
@@ -145,7 +158,8 @@ internal data class AudioTags(
                 }
             }
             return AudioTags(tags["title"]?.take(256) ?: name, (tags["artist"] ?: tags["album_artist"])?.take(256),
-                tags["album"]?.take(256), duration, details, lyrics)
+                tags["album"]?.take(256), duration, details, lyrics,
+                highResolution(tags["@codec"]?.lowercase(Locale.ROOT), number("@hz"), number("@bits")))
         }
     }
 }
