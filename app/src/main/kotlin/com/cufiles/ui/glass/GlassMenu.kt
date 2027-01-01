@@ -630,6 +630,7 @@ fun BoxScope.CuGlassMorphPanel(
      * 描边就可以压淡 —— 这是**治本**（用户原话：「只保留主题已有的一层表面轮廓或阴影」）。
      */
     containerColorOverride: androidx.compose.ui.graphics.Color? = null,
+    horizontalAlignment: Alignment.Horizontal = Alignment.End,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // ── 0.1.33 t56：**首帧闭锁** —— 让"首次组合时 show 已经是 true"也能播进场形变 ──
@@ -688,6 +689,7 @@ fun BoxScope.CuGlassMorphPanel(
         anchorContent = anchorContent,
         modifier = modifier,
         sizing = sizing,
+        horizontalAlignment = horizontalAlignment,
         // 兜底色换成主题令牌：库默认在非动态取色下会落到 `Color.White` / `0xFF2C2C2C`
         // 两个字面色值，那样纯黑模式下浮层会比卡片亮一档。材质 / 描边 / 阴影 /
         // 形状（squircle）**全部走库默认** —— 改一个值就不像库自己了。

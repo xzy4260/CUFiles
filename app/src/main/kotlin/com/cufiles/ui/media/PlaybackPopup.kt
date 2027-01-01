@@ -9,28 +9,28 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
-import com.cufiles.ui.glass.BackdropReleaseDelayMillis
+import com.cufiles.ui.glass.CuGlassMenuEntry
+import com.cufiles.ui.glass.CuGlassMenuRegistrar
+import com.cufiles.ui.glass.CuGlassMenuTrigger
+import com.cufiles.ui.glass.CuGlassMorphPanel
 import com.cufiles.ui.glass.LocalCuGlassMenuBackdropHost
+import com.cufiles.ui.glass.rememberCuGlassMenuTriggerState
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassPopup
-import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -60,46 +60,71 @@ internal fun Buffering(loading: Boolean, content: @Composable () -> Unit) {
     }
 }
 
-internal enum class Adjustment { VOLUME, SPEED }
+internal enum class Adjustment(val title: String) { VOLUME("视频音量"), SPEED("播放速度") }
 
 @Stable
 internal class PlaybackPopupState {
-    var visible by mutableStateOf(false)
-        private set
-    var kind by mutableStateOf(Adjustment.VOLUME)
-        private set
-    private var volume by mutableStateOf(Rect.Zero)
-    private var speed by mutableStateOf(Rect.Zero)
-    val bounds get() = if (kind == Adjustment.VOLUME) volume else speed
-
-    fun anchor(type: Adjustment) = Modifier.onGloballyPositioned {
-        if (type == Adjustment.VOLUME) volume = it.boundsInWindow() else speed = it.boundsInWindow()
-    }
-    fun open(type: Adjustment) { kind = type; visible = true }
-    fun close() { visible = false }
+    val menus = mutableStateMapOf<Any, CuGlassMenuEntry>()
+    var active by mutableStateOf<Adjustment?>(null)
+    val visible get() = active != null
+    fun close() { active = null }
 }
 
-internal fun speedLabel(value: Float): String = "${value.toString().removeSuffix(".0")}×"
+private fun speedLabel(value: Float): String = "${value.toString().removeSuffix(".0")}×"
 
 @Composable
-internal fun BoxScope.PlaybackPopup(state: PlaybackPopupState, session: VideoSession) {
+internal fun PlaybackAdjustment(kind: Adjustment, popup: PlaybackPopupState, session: VideoSession, touch: () -> Unit) {
+    val trigger = rememberCuGlassMenuTriggerState()
     val host = LocalCuGlassMenuBackdropHost.current
-    val token = remember { Any() }
-    LaunchedEffect(state.visible, host) {
-        if (state.visible) host?.request(token)
-        else { delay(BackdropReleaseDelayMillis); host?.release(token) }
+    val expanded = popup.active == kind
+    val volume = kind == Adjustment.VOLUME
+    val label = kind.title
+    fun dismiss() { if (popup.active == kind) popup.close() }
+
+    // The resting button and its moving copy must stay identical, including after a slider change.
+    val button: @Composable () -> Unit = {
+        if (volume) {
+            val icon = when {
+                session.volumePercent == 0 -> MiuixIcons.Symbol.VolumeOff
+                session.volumePercent < 50 -> MiuixIcons.Symbol.VolumeLow
+                else -> MiuixIcons.Symbol.VolumeHigh
+            }
+            CuIcon(icon, null, size = 24.dp, tint = Color.White)
+        } else {
+            Text(speedLabel(session.speed), color = Color.White, fontSize = 15.sp, maxLines = 1)
+        }
     }
-    DisposableEffect(host) { onDispose { host?.release(token) } }
-    val volume = state.kind == Adjustment.VOLUME
+    CuGlassMenuTrigger(
+        state = trigger, expanded = expanded, size = 48.dp,
+        modifier = Modifier.width(if (volume) 46.dp else 58.dp).semantics {
+            contentDescription = label
+            stateDescription = if (volume) "${session.volumePercent}%" else speedLabel(session.speed)
+        },
+        onExpandedChange = { open ->
+            touch()
+            if (open) popup.active = kind else dismiss()
+        },
+        content = button,
+    )
+    CuGlassMenuRegistrar(trigger, expanded, ::dismiss, host) {
+        CuGlassMorphPanel(
+            modifier = Modifier, state = trigger, show = expanded, onDismissRequest = ::dismiss,
+            backdrop = host?.backdrop, anchorContent = button, anchorAlpha = 0f,
+            horizontalAlignment = if (volume) Alignment.Start else Alignment.End,
+            sizing = GlassPopupSizing(minWidth = 280.dp, maxWidth = 320.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            AdjustmentSlider(kind, session, expanded)
+        }
+    }
+}
+
+@Composable
+private fun AdjustmentSlider(kind: Adjustment, session: VideoSession, enabled: Boolean) {
+    val volume = kind == Adjustment.VOLUME
     val colors = MiuixTheme.colorScheme
-    GlassPopup(
-        show = state.visible, onDismissRequest = state::close, anchorBounds = state.bounds,
-        backdrop = host?.backdrop, horizontalAlignment = if (volume) Alignment.Start else Alignment.End,
-        sizing = GlassPopupSizing(minWidth = 280.dp, maxWidth = 320.dp),
-        visuals = GlassPopupDefaults.visuals(containerColor = colors.surfaceContainer),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        val label = if (volume) "视频音量" else "播放速度"
+    Column(Modifier.fillMaxWidth()) {
+        val label = kind.title
         val value = if (volume) session.volumePercent.toFloat() else session.speed
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CuIcon(if (volume) MiuixIcons.Symbol.VolumeHigh else MiuixIcons.Symbol.PlaybackSpeed,
@@ -109,19 +134,19 @@ internal fun BoxScope.PlaybackPopup(state: PlaybackPopupState, session: VideoSes
             Text(if (volume) "${session.volumePercent}%" else speedLabel(value),
                 color = colors.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             IconButton(onClick = { if (volume) session.setLevel(100) else session.speed(1f) },
-                enabled = state.visible, minWidth = 40.dp, minHeight = 42.dp) {
+                enabled = enabled, minWidth = 40.dp, minHeight = 42.dp) {
                 CuIcon(MiuixIcons.Symbol.Reset, "恢复默认$label", size = 19.dp, tint = colors.onSurface)
             }
         }
         Slider(
             value = value, valueRange = if (volume) 0f..200f else .25f..8f,
             onValueChange = { v ->
-                if (state.visible) {
+                if (enabled) {
                     if (volume) session.setLevel(v.roundToInt())
                     else session.speed((v * 4f).roundToInt() / 4f)
                 }
             },
-            enabled = state.visible, height = 27.dp,
+            enabled = enabled, height = 27.dp,
             keyPoints = if (volume) listOf(100f) else listOf(1f, 2f, 4f),
             showKeyPoints = true, magnetThreshold = .012f,
             hapticEffect = SliderDefaults.SliderHapticEffect.None,

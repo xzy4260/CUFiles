@@ -4,24 +4,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AudioTagsTest {
-    @Test fun `only verified high resolution source streams qualify for the gold badge`() {
-        fun marked(codec: String, rate: Int, bits: Int) = AudioTags.parse(
-            "@codec\u0000$codec\u0000@hz\u0000$rate\u0000@bits\u0000$bits\u0000".toByteArray(), "Hi-Res.flac"
-        ).highResolution
-        assertTrue(marked("flac", 96000, 24))
-        assertTrue(marked("alac", 88200, 24))
-        assertTrue(marked("pcm_s32le", 192000, 32))
-        assertTrue(marked("dsd_lsbf_planar", 352800, 0))
-        assertFalse(marked("dsd_msbf", 176400, 8))
+    private fun quality(codec: String, rate: Int, bits: Int) = AudioTags.parse(
+        "@codec\u0000$codec\u0000@hz\u0000$rate\u0000@bits\u0000$bits\u0000".toByteArray(), "Hi-Res.flac"
+    ).quality
+
+    @Test fun `lossless streams get exactly one badge based on original rate and bit depth`() {
+        assertEquals(AudioQuality.SQ, quality("flac", 44100, 16))
+        assertEquals(AudioQuality.SQ, quality("pcm_s16le", 48000, 16))
+        assertEquals(AudioQuality.HI_RES, quality("alac", 44100, 24))
+        assertEquals(AudioQuality.HI_RES, quality("flac", 48000, 24))
+        assertEquals(AudioQuality.HI_RES, quality("flac", 96000, 16))
+        assertEquals(AudioQuality.HI_RES, quality("alac", 88200, 24))
+        assertEquals(AudioQuality.HI_RES, quality("pcm_s32le", 192000, 32))
+    }
+
+    @Test fun `low resolution lossy and unverified streams have no badge regardless of name`() {
+        assertNull(quality("flac", 32000, 24))
+        assertNull(quality("flac", 96000, 12))
+        assertNull(quality("aac", 96000, 24))
+        assertNull(quality("mp3", 48000, 16))
+        assertNull(quality("wavpack", 96000, 24))
+        assertNull(quality("", 192000, 32))
+        assertNull(quality("flac", 96000, 0))
+        assertNull(AudioTags.parse(byteArrayOf(), "Hi-Res 24bit 192kHz.flac").quality)
+    }
+
+    @Test fun `DSD64 uses the original one bit sample rate`() {
+        assertEquals(AudioQuality.HI_RES, quality("dsd_lsbf_planar", 352800, 0))
+        assertNull(quality("dsd_msbf", 176400, 8))
         val dsd = AudioTags.parse("@codec\u0000dsd_lsbf_planar\u0000@hz\u0000352800\u0000@bits\u00008\u0000".toByteArray(), "track.dsf")
-        assertTrue(dsd.highResolution)
+        assertEquals(AudioQuality.HI_RES, dsd.quality)
         assertEquals("DSF · DSD64", dsd.details.toMap()["编码"])
         assertEquals("2822400 Hz", dsd.details.toMap()["采样率"])
         assertEquals("1 bit", dsd.details.toMap()["位深"])
-        assertFalse(marked("flac", 44100, 16))
-        assertFalse(marked("flac", 96000, 16))
-        assertFalse(marked("aac", 96000, 24))
-        assertFalse(marked("", 192000, 32))
     }
 
     @Test fun `multi stamp LRC supports offsets fractions translation and reverse seeks`() {

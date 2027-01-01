@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.cufiles.audio.AudioQuality
 import com.cufiles.audio.AudioSession
 import com.cufiles.audio.AudioTags
 import com.cufiles.audio.Lyrics
@@ -103,6 +104,20 @@ internal fun AudioPreview(entry: FileEntry?, dismiss: () -> Unit) {
 }
 
 @Composable
+private fun QualityBadge(quality: AudioQuality) {
+    val gold = quality == AudioQuality.HI_RES
+    val fill = remember(gold) {
+        Brush.linearGradient(if (gold) listOf(Color(0xFFFFDF88), Color(0xFFFFF1BC), Color(0xFFE7AD47))
+            else listOf(Color(0xFFCAB0FF), Color(0xFFEADFFF), Color(0xFFB492F5)))
+    }
+    Box(Modifier.padding(start = 7.dp).clip(RoundedCornerShape(5.dp)).background(fill)
+        .padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Text(if (gold) "Hi-Res" else "SQ", color = if (gold) Color(0xFF553503) else Color(0xFF4A1B82),
+            fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+    }
+}
+
+@Composable
 private fun AudioBody(player: AudioSession) {
     val colors = MiuixTheme.colorScheme
     val styles = MiuixTheme.textStyles
@@ -126,13 +141,8 @@ private fun AudioBody(player: AudioSession) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(tags?.title ?: entry.name, style = styles.title4, color = colors.onSurface, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    AnimatedVisibility(tags?.highResolution == true, enter = fadeIn() + scaleIn(initialScale = .85f)) {
-                        Box(Modifier.padding(start = 7.dp).clip(RoundedCornerShape(5.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFFFFDF88), Color(0xFFFFF1BC), Color(0xFFE7AD47))))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)) {
-                            Text("Hi-Res", color = Color(0xFF553503), fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
-                        }
+                    AnimatedVisibility(tags?.quality != null, enter = fadeIn() + scaleIn(initialScale = .85f)) {
+                        tags?.quality?.let { QualityBadge(it) }
                     }
                 }
                 val credits = listOfNotNull(tags?.artist, tags?.album).distinct().joinToString(" · ")
@@ -141,7 +151,7 @@ private fun AudioBody(player: AudioSession) {
                 val technical = remember(tags) {
                     tags?.let {
                         val fields = it.details.toMap()
-                        val keys = if (it.highResolution) listOf("编码", "采样率", "位深") else listOf("编码", "采样率", "比特率")
+                        val keys = if (it.quality != null) listOf("编码", "采样率", "位深") else listOf("编码", "采样率", "比特率")
                         keys.mapNotNull(fields::get).joinToString(" · ")
                     }
                 }

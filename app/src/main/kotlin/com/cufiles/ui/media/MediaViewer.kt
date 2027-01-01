@@ -194,7 +194,7 @@ internal fun MediaViewer(request: MediaRequest, onBack: () -> Unit) {
         CompositionLocalProvider(LocalCuGlassMenuBackdropHost provides host) {
             Scaffold(modifier = Modifier.fillMaxSize(), containerColor = Color.Black, popupHost = {
                 MediaPanel(info, entry, media, photo, session, close = { info = false; touch() })
-                if (session != null) Box(Modifier.fillMaxSize()) { PlaybackPopup(popup, session) }
+                if (session != null) CuGlassMenuLayer(popup.menus)
                 MiuixPopupHost()
             }) { _ ->
                 // Include the black letterbox in the popup's backdrop, including in light mode.
@@ -242,8 +242,10 @@ internal fun MediaViewer(request: MediaRequest, onBack: () -> Unit) {
                             .padding(start = 12.dp, end = 12.dp, top = 32.dp, bottom = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             if (session != null && error == null) {
-                                VideoControls(session, popup, ::touch,
-                                    { interacting = it }, index, entries.size, ::change)
+                                CompositionLocalProvider(LocalCuGlassMenus provides popup.menus) {
+                                    VideoControls(session, popup, ::touch,
+                                        { interacting = it }, index, entries.size, ::change)
+                                }
                             } else if (!isVideo || error != null) {
                                 Row(Modifier.widthIn(max = 550.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     if (entries.size > 1) Tool(CuSymbols.chevronBackward, "上一项", index > 0) { change(-1) }
@@ -270,9 +272,8 @@ private val SoftWhite = Color.White.copy(alpha = .82f)
 private val Scrim = Color.Black.copy(alpha = .85f)
 
 @Composable
-private fun Tool(symbol: VariableSymbol, title: String, enabled: Boolean = true,
-                 modifier: Modifier = Modifier, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = modifier, enabled = enabled, minWidth = 46.dp, minHeight = 48.dp) {
+private fun Tool(symbol: VariableSymbol, title: String, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, minWidth = 46.dp, minHeight = 48.dp) {
         CuIcon(symbol, title, size = 24.dp, tint = if (enabled) Color.White else Color.White.copy(alpha = .34f))
     }
 }
@@ -328,21 +329,11 @@ private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touc
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val volumeIcon = when {
-                session.volumePercent == 0 -> MiuixIcons.Symbol.VolumeOff
-                session.volumePercent < 50 -> MiuixIcons.Symbol.VolumeLow
-                else -> MiuixIcons.Symbol.VolumeHigh
-            }
-            Tool(volumeIcon, "视频音量", modifier = popup.anchor(Adjustment.VOLUME).semantics {
-                stateDescription = "${session.volumePercent}%"
-            }) { touch(); popup.open(Adjustment.VOLUME) }
+            PlaybackAdjustment(Adjustment.VOLUME, popup, session, touch)
             Text("${audioTime(position)}  /  ${if (duration > 0) audioTime(duration) else "--:--"}",
                 color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
-            IconButton(onClick = { touch(); popup.open(Adjustment.SPEED) }, minWidth = 58.dp, minHeight = 48.dp,
-                modifier = popup.anchor(Adjustment.SPEED).semantics { contentDescription = "播放速度" }) {
-                Text(speedLabel(session.speed), color = Color.White, fontSize = 15.sp)
-            }
-            val turn by animateFloatAsState(if (session.looping) 180f else 0f, Motion.panelToggle(), label = "loopTurn")
+            PlaybackAdjustment(Adjustment.SPEED, popup, session, touch)
+            val loopScale by animateFloatAsState(if (session.looping) 1.1f else 1f, Motion.slotActivate(), label = "loopScale")
             val loopColor by androidx.compose.animation.animateColorAsState(
                 if (session.looping) MiuixTheme.colorScheme.primary else Color.White, Motion.stateChange(), label = "loopTint")
             IconButton(onClick = { touch(); session.toggleLoop() }, minWidth = 46.dp, minHeight = 48.dp,
@@ -350,8 +341,8 @@ private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touc
                     selected = session.looping
                     stateDescription = if (session.looping) "已开启" else "已关闭"
                 }) {
-                Icon(painter = painterResource(R.drawable.ic_video_loop), contentDescription = "循环播放",
-                    tint = loopColor, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn })
+                Icon(painter = painterResource(R.drawable.ic_video_loop), contentDescription = "单视频循环播放",
+                    tint = loopColor, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = loopScale; scaleY = loopScale })
             }
         }
         Slider(value = fraction, onValueChange = { interacting(true); dragging = it * duration },
