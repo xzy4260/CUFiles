@@ -4,9 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,14 +33,15 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +67,9 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SearchBar
-import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.SearchClearButton
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
@@ -248,50 +250,83 @@ internal fun NewEntryDialog(
     }
 }
 
-/**
- * 顶栏搜索条：Miuix [SearchBar] + [InputField]，只过滤**当前激活槽**所在目录。
- *
- * 展开时自动聚焦（[InputField] 在 expanded 时自行请求焦点并弹出输入法），
- * 收起时清空关键词，过滤条件随之复位。
- */
+/** Keep the IME's composing region and cursor intact while the visible results change. */
 @Composable
 fun BrowserSearchBar(
-    visible: Boolean,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
+    state: BrowserState,
     modifier: Modifier = Modifier,
 ) {
-    // 展开是"从顶栏底下推下来"：位移 + 淡入 + 轻微缩放，收起时反向加速退出，
-    // 让"搜索条出现 / 消失"这件事有明确的物理因果，而不是凭空闪现。
+    val visible = state.searchVisible
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(Motion.standard(Motion.ContentFade)) +
-            slideInVertically(Motion.panelToggle()) { full -> -full } +
-            scaleIn(Motion.panelToggle(), initialScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 0f)),
-        exit = fadeOut(Motion.standard(Motion.StateChange)) +
-            slideOutVertically(Motion.folme(damping = Motion.Damping.Crisp, response = Motion.Response.Fast)) { full ->
-                -full / 2
-            },
+        enter = expandVertically(Motion.panelToggle(), expandFrom = Alignment.Top) + fadeIn(Motion.standard(Motion.ContentFade)),
+        exit = shrinkVertically(Motion.panelToggle(), shrinkTowards = Alignment.Top) + fadeOut(Motion.standard(Motion.ItemExit)),
         modifier = modifier,
     ) {
+        val colors = MiuixTheme.colorScheme
+        val input = remember(state, visible) { TextFieldState(state.searchQuery) }
+        val field = remember { FocusRequester() }
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        val hint = "搜索${state.slotLabel(state.activeSlot)}当前目录"
+        fun done() {
+            if (focused) focus.clearFocus(force = true)
+            keyboard?.hide()
+        }
+        fun cancel() { done(); state.closeSearch() }
+        LaunchedEffect(input) {
+            if (visible) {
+                if (input.text.isEmpty()) {
+                    withFrameNanos { }
+                    field.requestFocus()
+                    keyboard?.show()
+                }
+                snapshotFlow { input.text.toString() }.collect { state.onSearchQueryChange(it) }
+            }
+        }
         SearchBar(
+            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 4.dp)
+                .onPreviewKeyEvent { event ->
+                    if (event.key != Key.Escape) false else {
+                        if (event.type == KeyEventType.KeyUp) cancel()
+                        true
+                    }
+                },
+            insideMargin = DpSize(0.dp, 0.dp),
             inputField = {
-                InputField(
-                    query = query,
-                    onQueryChange = onQueryChange,
-                    onSearch = { onClose() },
-                    expanded = visible,
-                    onExpandedChange = { expanded -> if (!expanded) onClose() },
-                    label = "搜索当前目录",
+                TextField(
+                    state = input, enabled = visible, interactionSource = interaction,
+                    modifier = Modifier.fillMaxWidth().focusRequester(field).semantics { contentDescription = hint },
+                    label = hint, useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine,
+                    insideMargin = DpSize(12.dp, 0.dp), cornerRadius = 24.dp,
+                    colors = TextFieldDefaults.textFieldColors(backgroundColor = colors.surfaceContainer,
+                        labelColor = colors.onSurfaceVariantSummary, borderColor = colors.primary),
+                    textStyle = MiuixTheme.textStyles.body1.copy(color = colors.onSurface),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    onKeyboardAction = { state.onSearchQueryChange(input.text.toString()); done() },
+                    leadingIcon = {
+                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            CuIcon(CuSymbols.search, null, size = 19.dp, tint = colors.onSurfaceVariantSummary)
+                        }
+                    },
+                    trailingIcon = {
+                        if (input.text.isNotEmpty()) SearchClearButton(
+                            modifier = Modifier.size(44.dp), contentDescription = "清空搜索内容",
+                            onClick = { input.clearText(); field.requestFocus(); keyboard?.show() },
+                        )
+                    },
                 )
             },
-            onExpandedChange = { expanded -> if (!expanded) onClose() },
+            onExpandedChange = { if (!it && visible) cancel() },
             expanded = visible,
-        ) {
-            // 当前实现不需要搜索结果面板：过滤直接作用于列表本身。
-            Spacer(Modifier.height(0.dp))
-        }
+            outsideEndAction = {
+                TextButton(text = "取消", onClick = ::cancel, minWidth = 60.dp, minHeight = 46.dp,
+                    insideMargin = PaddingValues(horizontal = 10.dp),
+                    colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = colors.primary))
+            },
+        ) {}
     }
 }
 

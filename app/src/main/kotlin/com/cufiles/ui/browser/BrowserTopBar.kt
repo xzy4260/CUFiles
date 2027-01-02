@@ -165,6 +165,7 @@ fun BrowserTopBar(
         }
     }
     var pathFieldLaidOut by remember { mutableStateOf(false) }
+    var pathOwnsIme by remember(editing) { mutableStateOf(false) }
     // 0.1.67：笔图标的 window 矩形 —— 长按复制路径后，小提示在它附近随机位置出现。
     var penBounds by remember { mutableStateOf(Rect.Zero) }
     // 0.1.83：顶栏手指向右滑打开侧栏（仅面包屑态；编辑路径时不抢输入框手势）。
@@ -176,9 +177,14 @@ fun BrowserTopBar(
         val window = LocalWindowInfo.current
         var wasVisible by remember { mutableStateOf(false) }
         val cancel by rememberUpdatedState(onCancelEdit)
-        LaunchedEffect(visible) {
-            if (wasVisible && !visible && window.isWindowFocused) cancel()
-            wasVisible = visible
+        LaunchedEffect(visible, pathOwnsIme) {
+            // During handoff the search keyboard can still be closing. Only a keyboard shown
+            // for the path field itself should be allowed to cancel path editing.
+            if (!pathOwnsIme) return@LaunchedEffect
+            if (visible) {
+                withFrameNanos { }
+                wasVisible = true
+            } else if (wasVisible && window.isWindowFocused) cancel()
         }
     }
 
@@ -360,7 +366,7 @@ fun BrowserTopBar(
             LaunchedEffect(editing, pathFieldLaidOut) {
                 if (!editing || !pathFieldLaidOut) return@LaunchedEffect
                 withFrameNanos { }
-                runCatching { pathFocusRequester.requestFocus() }
+                pathOwnsIme = runCatching { pathFocusRequester.requestFocus() }.getOrDefault(false)
                 keyboardController?.show()
             }
 
@@ -681,13 +687,17 @@ private const val ShowHiddenLabel = "显示隐藏文件"
 @Composable
 private fun browserMenuEntry(state: BrowserState, onAction: (BrowserMenuAction) -> Unit): DropdownEntry {
     val pane = state.pane(state.activeSlot)
-    val selectSummary = if (pane.hasSelection) "已选 ${pane.selectedIds.size} / ${pane.entries.size}"
-        else "选中${state.slotLabel(state.activeSlot)}全部条目"
+    val searching = state.searchVisible
+    val selectSummary = when {
+        pane.hasSelection -> "已选 ${pane.selectedIds.size} / ${pane.entries.size}"
+        pane.keyword.isNotEmpty() -> "仅选中当前匹配项"
+        else -> "选中${state.slotLabel(state.activeSlot)}全部条目"
+    }
     val filterable = showHiddenItemVisible(state.current(state.activeSlot))
     val showHidden = state.listFilter.showHidden
     val order = state.sortOrder
     val action by rememberUpdatedState(onAction)
-    return remember(state, order, showHidden, selectSummary, filterable) {
+    return remember(state, order, showHidden, selectSummary, filterable, searching) {
         val sortItems = SortField.entries.map { field ->
             val symbol = when (field) {
                 SortField.NAME -> CuSymbols.document
@@ -708,9 +718,10 @@ private fun browserMenuEntry(state: BrowserState, onAction: (BrowserMenuAction) 
             add(DropdownItem(text = "刷新", summary = "重读两栏",
                 icon = { CuIcon(CuSymbols.refresh, null, modifier = it, size = 21.dp) },
                 onClick = { action(BrowserMenuAction.REFRESH) }))
-            add(DropdownItem(text = "搜索", summary = "搜索当前目录",
-                icon = { CuIcon(CuSymbols.search, null, modifier = it, size = 21.dp) },
-                onClick = { action(BrowserMenuAction.SEARCH) }))
+            add(DropdownItem(text = if (searching) "退出搜索" else "搜索",
+                summary = if (searching) "恢复目录列表" else "搜索当前目录",
+                icon = { CuIcon(if (searching) CuSymbols.cancel else CuSymbols.search, null, modifier = it, size = 21.dp) },
+                onClick = { if (searching) state.closeSearch() else action(BrowserMenuAction.SEARCH) }))
             add(DropdownItem(text = "全选", summary = selectSummary,
                 icon = { CuIcon(CuSymbols.selectAll, null, modifier = it, size = 21.dp) },
                 onClick = { action(BrowserMenuAction.SELECT_ALL) }))

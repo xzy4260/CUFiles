@@ -419,6 +419,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     // 浏览器（`initialRoute` 的结论），此时恢复一个"上次进设置前侧栏是开的"毫无意义
     // （甚至会莫名其妙地弹出一个抽屉）。`remember` 在进程重建时归零，正是要的语义。
     var sidebarOpen by remember { mutableStateOf(false) }
+    val directorySearch = remember(navHostNavigator) { com.cufiles.ui.browser.DirectorySearch() }
     var sidebarWasOpen by remember { mutableStateOf(false) }
 
     /**
@@ -793,6 +794,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 )
                 Route.Notices -> com.cufiles.ui.guide.NoticesPage(onBack = { popOnce() }, onMessage = showAppMessage)
                 Route.Browser -> BrowserScreen(
+                    directorySearch = directorySearch,
                     fileOrigin = fileOrigin,
                     htmlDraft = previewHtml.orEmpty(),
                     onPreviewHtml = { html ->

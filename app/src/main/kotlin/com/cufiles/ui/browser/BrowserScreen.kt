@@ -172,6 +172,7 @@ import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 @Composable
 fun BrowserScreen(
     onExitToOnboarding: () -> Unit,
+    directorySearch: DirectorySearch,
     htmlDraft: String,
     onPreviewHtml: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -359,6 +360,7 @@ fun BrowserScreen(
     val state = remember(activeRepository) {
         BrowserState(
             navigator = navigator,
+            search = directorySearch,
             repository = activeRepository,
             scope = scope,
             onMessage = { message ->
@@ -1427,6 +1429,7 @@ fun BrowserScreen(
                     pathMode = pathMode,
                     pathText = pathTextState,
                     onBeginEdit = {
+                        state.closeSearch()
                         val current = state.current(state.activeSlot)
                         val text = pathBarMachine.beginEditing(current)
                         // ── 1.5.0 用户第 ⑩ 条：远程位置在输入框里显示成
@@ -1503,7 +1506,7 @@ fun BrowserScreen(
                         // 两者在点过一次面包屑之后就不一样了。
                         state.navigateFromBreadcrumb(state.activeSlot, index)
                     },
-                    onOpenSidebar = { setSidebarOpen(true) },
+                    onOpenSidebar = { state.closeSearch(); setSidebarOpen(true) },
                     // ── 1.5.0 用户第 ⑥ 条：长按笔图标复制当前路径 ─────────────
                     //
                     // ## 复制的是"当前激活栏的路径"，而且是它**在界面上显示的那一条**
@@ -1545,7 +1548,12 @@ fun BrowserScreen(
                     onMenuAction = { action ->
                         when (action) {
                             BrowserMenuAction.REFRESH -> state.refreshBoth(showHint = true)
-                            BrowserMenuAction.SEARCH -> state.openSearch()
+                            BrowserMenuAction.SEARCH -> {
+                                if (pathMode == PathBarMode.EDITING) {
+                                    cancelEditing(pathMode, keyboardController, pathBarMachine) { pathMode = it }
+                                }
+                                state.openSearch()
+                            }
                             BrowserMenuAction.SELECT_ALL -> state.toggleSelectAllOnActive()
                         }
                     },
@@ -1616,12 +1624,7 @@ fun BrowserScreen(
                         // 内容区自己铺灰底：顶/底栏的白条到此为止，卡片从这里开始浮。
                         .background(colors.background),
                 ) {
-                    BrowserSearchBar(
-                        visible = state.searchVisible,
-                        query = state.searchQuery,
-                        onQueryChange = state::onSearchQueryChange,
-                        onClose = state::closeSearch,
-                    )
+                    BrowserSearchBar(state)
 
                     // ── 0.1.35 t66：信息栏（任务状态，右半）─────────────────────
                     //
@@ -3535,6 +3538,16 @@ private fun BrowserInfoBar(
     // 0.1.83：信息栏目录大小统计同样延后并在滚动时暂停/取消（初次启动滑动不掉帧）。
     val pane = state.pane(activeSlot)
     val revision = pane.listingRevision
+    val searchStatus = if (state.searchVisible) {
+        val scopeLabel = state.slotLabel(activeSlot) + " · 当前目录"
+        when {
+            pane.error != null -> "$scopeLabel · 读取失败"
+            pane.loading -> "$scopeLabel · 正在读取"
+            pane.filtering -> "$scopeLabel · 正在搜索"
+            pane.keyword.isBlank() -> "$scopeLabel · ${activeEntries.size} 项"
+            else -> "$scopeLabel · 匹配 ${activeEntries.size} / ${pane.directoryEntries.size} 项"
+        } + if (selectedCount > 0) " · 已选 $selectedCount 项" else ""
+    } else null
     var activeSizeText by remember(activeDir, activeSlot) { mutableStateOf<String?>(null) }
     LaunchedEffect(activeDir, activeSlot, revision, pane.error) {
         val path = (activeDir as? FileLocation.LocalPath)?.path ?: ""
@@ -3582,7 +3595,8 @@ private fun BrowserInfoBar(
         }
     }
     InfoBarRow(
-        counts = infoBarCountsOf(
+        searchStatus = searchStatus,
+        counts = if (searchStatus != null) InfoBarCounts(0, 0, null) else infoBarCountsOf(
             activeEntries,
             activeSizeText,
             selectedCount = selectedCount,

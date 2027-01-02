@@ -4,13 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,7 +25,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** WebView and editor content starts below its controls. Sample it once, in the bar's coordinates. */
+/** Editor text starts below the controls. Sample its leading edge in the bar's coordinates. */
 private class ViewportEdge(private val layer: LayerBackdrop) : Backdrop by layer {
     override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
         layerBlock: (GraphicsLayerScope.() -> Unit)?, downscaleFactor: Float) {
@@ -47,12 +42,11 @@ private class ViewportEdge(private val layer: LayerBackdrop) : Backdrop by layer
 internal class ScrollHeader(private val source: LayerBackdrop?, private val color: Color, private val reveal: State<Float>,
                             private val pinned: Boolean) {
     private val sample = if (source != null && pinned) ViewportEdge(source) else source
-    // Keep a WebView on the same recording layer when it crosses the top of the page.
-    fun content(stableLayer: Boolean = false): Modifier =
-        if (source != null && (stableLayer || reveal.value > 0f)) Modifier.layerBackdrop(source) else Modifier
+    fun content(): Modifier =
+        if (source != null && reveal.value > 0f) Modifier.layerBackdrop(source) else Modifier
 
     @Composable
-    fun Bar(modifier: Modifier = Modifier, html: Boolean = false, content: @Composable () -> Unit) {
+    fun Bar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         Box(modifier.fillMaxWidth().pointerInput(Unit) {
             // This layer also prevents a tap on empty header space from reaching a row underneath.
             awaitPointerEventScope { while (true) awaitPointerEvent() }
@@ -68,21 +62,7 @@ internal class ScrollHeader(private val source: LayerBackdrop?, private val colo
                 CuProgressiveBlurTopBar(sample, fallbackColor = color, modifier = band, reveal = reveal.value,
                     fixedViewport = pinned)
             }
-            // HTML controls its own colors. Contrast the foreground against the actual blurred page
-            // without dimming the backdrop or reading WebView pixels back to the CPU.
-            val invertInk = if (html && source != null && color.luminance() > .5f) remember {
-                ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-                    -1f, 0f, 0f, 0f, 255f,
-                    0f, -1f, 0f, 0f, 255f,
-                    0f, 0f, -1f, 0f, 255f,
-                    0f, 0f, 0f, 1f, 0f,
-                )))
-            } else null
-            val foreground = if (html && source != null && reveal.value > 0f) Modifier.graphicsLayer {
-                blendMode = BlendMode.Difference
-                colorFilter = invertInk
-            } else Modifier
-            Box(foreground.fillMaxWidth()) { content() }
+            content()
         }
     }
 }
@@ -98,18 +78,15 @@ internal fun rememberScrollHeader(scrolled: Boolean, color: Color = MiuixTheme.c
 /** WebView owns its viewport and handles scroll events internally. */
 @Composable
 internal fun WebPreviewScaffold(
-    title: String, onBack: () -> Unit, scrolled: Boolean,
+    title: String, onBack: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val header = rememberScrollHeader(scrolled, pinned = true)
     Scaffold(containerColor = MiuixTheme.colorScheme.background, topBar = {
-        header.Bar(modifier = Modifier.statusBarsPadding(), html = true) {
-            SmallTopAppBar(title = title, color = Color.Transparent, defaultWindowInsetsPadding = false, navigationIcon = {
-                IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
-            })
-        }
+        SmallTopAppBar(title = title, color = MiuixTheme.colorScheme.background, navigationIcon = {
+            IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
+        })
     }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).then(header.content(stableLayer = true))
+        Box(Modifier.fillMaxSize().padding(padding)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).consumeWindowInsets(padding),
             contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
             content()

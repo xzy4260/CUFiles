@@ -67,11 +67,10 @@ internal fun EditorScreen(
     val format = remember(entry.name) { previewFormat(entry.extension) }
     val previewing = page?.previewing == true && format != null
     val searching = page?.find?.expanded == true
-    val scrolled = if (previewing) page?.previewFind?.scrolled else page?.textScrolled
-    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled == true, pinned = true)
+    val header = com.cufiles.ui.glass.rememberScrollHeader(!previewing && page?.textScrolled == true, pinned = true)
     val useBlur = Build.VERSION.SDK_INT >= 31 && !com.cufiles.data.AppSettings.lightRendering
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
-        header.Bar(html = previewing && format == PreviewFormat.HTML) {
+        header.Bar {
             AnimatedContent(searching, modifier = Modifier.fillMaxWidth(), label = "editorToolbar",
                 transitionSpec = {
                     val direction = if (targetState) 1 else -1
@@ -101,8 +100,9 @@ internal fun EditorScreen(
             }
         }
         // Keep the text field, selection and scroll states mounted under the reveal.
-        Box(Modifier.weight(1f).fillMaxWidth().then(header.content(stableLayer = format != null))) {
-            Column(Modifier.fillMaxSize().then(if (previewing) Modifier.clearAndSetSemantics {} else Modifier)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Keep only the editor in the toolbar capture. The web renderer is a sibling even during transitions.
+            Column(Modifier.fillMaxSize().then(header.content()).then(if (previewing) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if (!searching) {
                     if (page != null && state.format != null) DocumentSummary(entry, page.buffer, state.format, onInfo)
                     else Spacer(Modifier.height(34.dp))

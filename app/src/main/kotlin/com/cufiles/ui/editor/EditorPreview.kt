@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -93,7 +92,6 @@ internal fun previewAsset(folder: File, path: String): File? {
 
 @Stable
 internal class PreviewFindState {
-    var scrolled by mutableStateOf(false)
     var open by mutableStateOf(false)
     var query by mutableStateOf("")
         private set
@@ -114,7 +112,6 @@ internal class PreviewFindState {
     }
 
     fun detach(view: WebView) {
-        scrolled = false
         view.setFindListener(null)
         if (web === view) web = null
     }
@@ -185,7 +182,7 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
 internal fun HtmlPreviewScreen(html: String, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val find = remember { PreviewFindState() }
-    com.cufiles.ui.glass.WebPreviewScaffold("单文件 HTML 预览", onBack, find.scrolled) {
+    com.cufiles.ui.glass.WebPreviewScaffold("单文件 HTML 预览", onBack) {
         WebPreview(null, PreviewFormat.HTML, html, false, find)
     }
 }
@@ -203,7 +200,6 @@ private fun WebPreview(folder: File?, format: PreviewFormat, text: String, parti
     val web = remember(folder, format, find) {
         try {
             WebView(context).apply {
-                setOnScrollChangeListener { _, _, y, _, _ -> find.scrolled = y > 0 }
                 settings.apply {
                     allowFileAccess = false
                     allowContentAccess = false
@@ -226,9 +222,11 @@ private fun WebPreview(folder: File?, format: PreviewFormat, text: String, parti
                 return@Box
             }
             var rendering by remember { mutableStateOf(false) }
-            AndroidView(factory = { web.also(find::attach) }, modifier = Modifier.fillMaxSize().imePadding().clipToBounds(),
-                onRelease = { find.detach(it); it.stopLoading(); it.destroy() }, update = {})
-            LaunchedEffect(web, text, surface, ink, accent) {
+            // Chromium owns the accelerated surface. Never record this AndroidView in a blur backdrop.
+            AndroidView(factory = { web.also(find::attach) }, modifier = Modifier.fillMaxSize().imePadding(),
+                onRelease = { find.detach(it); it.destroy() }, update = {})
+            val palette = if (markdown) Triple(surface, ink, accent) else null
+            LaunchedEffect(web, text, palette) {
                 rendering = true
                 try {
                     val html = if (markdown) withContext(Dispatchers.Default) {

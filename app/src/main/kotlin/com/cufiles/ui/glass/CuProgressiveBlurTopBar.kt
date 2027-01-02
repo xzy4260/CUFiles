@@ -41,7 +41,7 @@ internal fun CuProgressiveBlurTopBar(
         return
     }
 
-    // 正文可从顶栏下通过时，沿用设置页的渐变。WebView 的原生图层只允许单次采样。
+    // 正文可从顶栏下通过时，沿用设置页的渐变。网页预览不参与背景采样。
     val progressive = !fixedViewport && isRuntimeShaderSupported()
     val gradient = remember(progressive) {
         if (progressive) ProgressiveBlur(angle = 90f, startFraction = .65f, endFraction = 1f) else null

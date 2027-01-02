@@ -114,6 +114,99 @@ class BrowserStateTest {
     private fun initialHome(): FileLocation = loc(root)
 
     @Test
+    fun `search typing and cancellation only project the current sorted directory`() {
+        val names = listOf("Foo-1", "目录2", "abc", "FOO-10", "工作目录")
+        val repo = FakeRepository(mapOf(root to names))
+        val state = newState(repo, CoroutineScope(Dispatchers.Unconfined))
+        state.load(Slot.LEFT)
+        state.load(Slot.RIGHT)
+        val keys = Slot.entries.map(state::loadKey)
+        state.openSearch()
+        state.onSearchQueryChange("  foo ")
+        assertEquals(listOf("Foo-1", "FOO-10"), state.left.entries.map { it.name })
+        assertEquals(names, state.right.entries.map { it.name })
+        state.selectAllOnActive()
+        assertEquals(2, state.selectedEntries(Slot.LEFT).size)
+        state.onSearchQueryChange("目录")
+        assertFalse(state.left.hasSelection)
+        assertEquals(listOf("目录2", "工作目录"), state.left.entries.map { it.name })
+        state.onSearchQueryChange("no-such-name")
+        assertTrue(state.left.entries.isEmpty())
+        state.onSearchQueryChange("  ")
+        assertTrue(state.searchVisible)
+        assertEquals(names, state.left.entries.map { it.name })
+        state.closeSearch()
+        state.onSearchQueryChange("late IME callback")
+        assertFalse(state.searchVisible)
+        assertEquals("", state.searchQuery)
+        assertEquals(keys, Slot.entries.map(state::loadKey))
+        assertEquals(2, repo.calls.size)
+    }
+
+    @Test
+    fun `search ends on pane or directory change and never hides children`() {
+        val names = listOf("1", "other")
+        val repo = FakeRepository(mapOf(root to names, onePath to listOf("child")))
+        val state = newState(repo, CoroutineScope(Dispatchers.Unconfined))
+        state.load(Slot.LEFT)
+        state.load(Slot.RIGHT)
+        state.openSearch()
+        state.onSearchQueryChange("other")
+        state.activate(Slot.RIGHT)
+        assertFalse(state.searchVisible)
+        assertEquals(names, state.left.entries.map { it.name })
+        assertEquals(names, state.right.entries.map { it.name })
+        state.openSearch()
+        state.onSearchQueryChange("1")
+        state.onEntryClick(Slot.RIGHT, state.right.entries.single())
+        assertFalse(state.searchVisible)
+        state.load(Slot.RIGHT)
+        assertEquals("child", state.right.entries.single().name)
+    }
+
+    @Test
+    fun `search survives a file preview without leaking into another browser or cache`() {
+        val retention = BrowserContentRetention()
+        val session = DirectorySearch()
+        val repo = FakeRepository(mapOf(root to listOf("alpha", "beta")))
+        fun browser(search: DirectorySearch) = BrowserState(DualPaneNavigator(initialHome(), initialHome(), Slot.LEFT),
+            repo, CoroutineScope(Dispatchers.Unconfined), {}, retention = retention, search = search)
+        val state = browser(session)
+        state.load(Slot.LEFT)
+        state.openSearch()
+        state.onSearchQueryChange("alpha")
+        val restored = browser(session)
+        assertTrue(restored.searchVisible)
+        assertEquals("alpha", restored.left.entries.single().name)
+        val other = browser(DirectorySearch())
+        assertFalse(other.searchVisible)
+        assertEquals(2, other.left.entries.size)
+        restored.closeSearch()
+        assertEquals(2, restored.left.entries.size)
+    }
+
+    @Test
+    fun `search cancels a stale large scan and refresh uses the latest query`() = runBlocking {
+        val pane = PaneUiState(this)
+        val many = List(5000) { dirEntry(root, "file-$it") }
+        pane.setResult(initialHome(), many)
+        pane.filterNames("file-1")
+        pane.filterNames("file-4999")
+        kotlinx.coroutines.withTimeout(4000) { while (pane.filtering) kotlinx.coroutines.yield() }
+        assertEquals(many.last(), pane.entries.single())
+        pane.filterNames("file-2")
+        val fresh = listOf(dirEntry(root, "file-2-new"), dirEntry(root, "unrelated"))
+        pane.setResult(initialHome(), fresh)
+        kotlinx.coroutines.yield()
+        assertEquals(fresh.first(), pane.entries.single())
+        pane.setResult(initialHome(), many)
+        pane.filterNames("")
+        kotlinx.coroutines.yield()
+        assertFalse(pane.filtering)
+        assertEquals(many, pane.entries)
+    }
+
+    @Test
     fun `provider retry requires leaving CUFiles and applies only once to the original pane`() {
         val target = com.cufiles.data.TreeRecord(7, "content://sample/tree/r", "r", "Demo").location
         val actions = TreeActions()

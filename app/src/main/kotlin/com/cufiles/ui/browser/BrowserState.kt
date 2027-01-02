@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import com.cufiles.core.DualPaneNavigator
 import com.cufiles.core.DualPaneSnapshot
@@ -36,11 +37,14 @@ import com.cufiles.data.SortField
 import com.cufiles.data.SortOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -62,7 +66,7 @@ internal data class ChangedEntryMark(
  * 本类只缓存「当前目录列出来的东西」与「界面上的选择集合」。
  */
 @Stable
-class PaneUiState {
+class PaneUiState(private val scope: CoroutineScope? = null) {
 
     /**
      * **已加载内容所属**的位置。
@@ -84,9 +88,64 @@ class PaneUiState {
     var requested: FileLocation? by mutableStateOf(null)
         private set
 
-    /** 已按 [SortOrder] / [ListFilter] 处理过的条目。 */
-    var entries: List<FileEntry> by mutableStateOf(emptyList())
+    /** Keep the original sorted listing so typing and cancellation never need another directory read. */
+    internal var directoryEntries: List<FileEntry> by mutableStateOf(emptyList(), referentialEqualityPolicy())
         private set
+    internal var keyword by mutableStateOf("")
+        private set
+    internal var filtering by mutableStateOf(false)
+        private set
+    private var filterJob: Job? = null
+
+    /** Only visible entries participate in selection, menus, drag and media navigation. */
+    var entries: List<FileEntry> by mutableStateOf(emptyList(), referentialEqualityPolicy())
+        private set
+
+    internal fun filterNames(query: String) {
+        val term = query.trim()
+        if (term == keyword) return
+        keyword = term
+        projectEntries()
+    }
+
+    private fun replaceDirectory(loaded: List<FileEntry>) {
+        directoryEntries = loaded
+        projectEntries()
+    }
+
+    private fun projectEntries() {
+        filterJob?.cancel()
+        filterJob = null
+        swipeAnchorId = null
+        val source = directoryEntries
+        val term = keyword
+        fun publish(result: List<FileEntry>) {
+            entries = result
+            if (selectedIds.isNotEmpty()) {
+                val selected = selectedIds
+                selectedIds = result.mapNotNullTo(hashSetOf()) { it.id.takeIf(selected::contains) }
+            }
+            filtering = false
+        }
+        if (term.isEmpty() || source.isEmpty()) {
+            publish(source)
+        } else if (scope == null || source.size <= 512) {
+            publish(source.filter { it.name.contains(term, ignoreCase = true) })
+        } else {
+            filtering = true
+            entries = emptyList()
+            filterJob = scope.launch {
+                val result = withContext(Dispatchers.Default) {
+                    val context = currentCoroutineContext()
+                    source.filterIndexed { index, item ->
+                        if (index % 128 == 0) context.ensureActive()
+                        item.name.contains(term, ignoreCase = true)
+                    }
+                }
+                if (isActive && source === directoryEntries && keyword == term) publish(result)
+            }
+        }
+    }
 
     /** 是否正在读取。 */
     var loading: Boolean by mutableStateOf(false)
@@ -216,7 +275,7 @@ class PaneUiState {
     }
 
     /** 是否已勾选至少一项。 */
-    val hasSelection: Boolean get() = selectedIds.isNotEmpty()
+    val hasSelection: Boolean get() = !filtering && selectedIds.isNotEmpty()
 
     /** 是否全部条目都已勾选（空列表不算全选，避免空目录显示全选态）。 */
     val allSelected: Boolean
@@ -263,7 +322,7 @@ class PaneUiState {
         if (this.location != location) previousLocation = this.location
         encryptedArchive = false
         this.location = location
-        this.entries = loaded
+        replaceDirectory(loaded)
         this.error = failure
         this.requested = location
         this.expected = null
@@ -290,7 +349,7 @@ class PaneUiState {
         val previous = location
         val previousList = entries
         location = target
-        entries = loaded
+        replaceDirectory(loaded)
         loading = false
         error = null
         if (previous != null && previous != target) {
@@ -299,13 +358,6 @@ class PaneUiState {
             rememberPageSnapshot(previous, previousList)
         }
         settleExpectation()
-        // 目录内容变了以后，已经不存在的条目不应继续留在选择集合里。
-        val available = loaded.mapTo(HashSet()) { it.id }
-        if (!available.containsAll(selectedIds)) {
-            selectedIds = selectedIds.intersect(available)
-        }
-        // 列表内容刷新或换目录 = 非右滑动作，连续右滑锚点作废（0.1.83）。
-        swipeAnchorId = null
         return true
     }
 
@@ -327,7 +379,7 @@ class PaneUiState {
         val previous = location
         val previousList = entries
         location = target
-        entries = emptyList()
+        replaceDirectory(emptyList())
         loading = false
         error = failure
         selectedIds = emptySet()
@@ -551,6 +603,7 @@ class BrowserState(
     private val onPreviewFont: ((FileEntry) -> Unit)? = null,
     private val onOpenTree: ((TreeOpen) -> Unit)? = null,
     private val onPreviewMedia: ((FileEntry, List<FileEntry>) -> Unit)? = null,
+    private val search: DirectorySearch = DirectorySearch(),
 ) {
 
     /**
@@ -561,7 +614,7 @@ class BrowserState(
         private set
 
     /** 左栏列表状态。 */
-    val left: PaneUiState = PaneUiState()
+    val left: PaneUiState = PaneUiState(scope)
     internal val archivePrompt = ArchivePrompt(scope)
 
     /** 若保留区里有一份与当前口径匹配的内容，直接搬进 [pane]。 */
@@ -573,7 +626,7 @@ class BrowserState(
     }
 
     /** 右栏列表状态。 */
-    val right: PaneUiState = PaneUiState()
+    val right: PaneUiState = PaneUiState(scope)
 
     /**
      * 列表排序偏好（两栏共享）。
@@ -585,12 +638,11 @@ class BrowserState(
         private set
 
     /** 列表过滤偏好（两栏共享）。初值同 [sortOrder]。 */
-    var listFilter: ListFilter by mutableStateOf(retention?.filterOrDefault() ?: ListFilter.DEFAULT)
+    var listFilter: ListFilter by mutableStateOf(retention?.filterOrDefault()?.copy(keyword = "") ?: ListFilter.DEFAULT)
         private set
 
     /** 顶栏搜索框是否展开。 */
-    var searchVisible: Boolean by mutableStateOf(false)
-        private set
+    val searchVisible: Boolean get() = search.slot != null
 
     /** 正在显示刷新指示器的槽位集合（每栏独立，互不干扰）。 */
     private var refreshingSlots: Set<Slot> by mutableStateOf(emptySet())
@@ -745,6 +797,10 @@ class BrowserState(
 
     /** 把导航器的真实状态同步进可观察快照。所有写操作之后都必须调用。 */
     private fun pushSnapshot() {
+        val owner = search.slot
+        if (owner != null && (navigator.activePane != owner || navigator.current(owner) != search.directory)) {
+            closeSearch()
+        }
         snapshot = navigator.snapshot()
     }
 
@@ -765,6 +821,9 @@ class BrowserState(
      * ⚠️ 这里**没有任何 I/O**：只是从内存里拷两个引用。
      */
     init {
+        if (search.slot == activeSlot && search.directory == current(activeSlot)) {
+            pane(activeSlot).filterNames(search.query)
+        } else search.reset()
         if (retention != null) {
             adoptRetained(left, Slot.LEFT)
             adoptRetained(right, Slot.RIGHT)
@@ -782,21 +841,11 @@ class BrowserState(
     fun loadKey(slot: Slot): PaneLoadKey = PaneLoadKey(
         location = current(slot),
         sortOrder = sortOrder,
-        listFilter = filterFor(slot),
+        listFilter = listFilter,
         refreshTick = refreshTick,
     )
 
-    /**
-     * 该槽位实际生效的过滤条件。
-     *
-     * 搜索关键词只作用于**激活槽**（需求原文是「过滤当前目录」）；
-     * 隐藏文件 / 仅目录这类显示偏好对两栏同时生效。
-     */
-    fun filterFor(slot: Slot): ListFilter =
-        if (slot == activeSlot) listFilter else listFilter.copy(keyword = "")
-
-    /** 某槽位的搜索关键词（只有激活槽会命中）。 */
-    fun keywordFor(slot: Slot): String = filterFor(slot).keyword
+    fun keywordFor(slot: Slot): String = pane(slot).keyword
 
     /** 读取单个槽位的当前目录（由界面在 [loadKey] 变化时调用）。 */
     fun load(slot: Slot) {
@@ -842,7 +891,7 @@ class BrowserState(
         loadJobs[slot] = scope.launch {
             // 0.1.65：仓库异常 / 挂起都不能让 `pane.loading` 永远停在 true
             // （之前没有 try/catch + 超时：一次抛异常就会让该栏永久「正在加载…」转圈）。
-            when (val result = safeList(slot, target, "load($slot)")) {
+            when (val result = safeList(target, "load($slot)")) {
                 is FileResult.Ok -> {
                     if (reads[slot] != readId || !pane.setResult(target, result.value)) return@launch
                     key?.let { retention?.store(it, result.value, null) }
@@ -890,7 +939,7 @@ class BrowserState(
             channel = repository.contentSignature(),
             location = target,
             sortOrder = sortOrder,
-            filter = filterFor(slot),
+            filter = listFilter,
         )
     }
 
@@ -953,7 +1002,7 @@ class BrowserState(
         val target = current(slot)
         scope.launch {
             try {
-                val result = safeList(slot, target, "refreshPane($slot)")
+                val result = safeList(target, "refreshPane($slot)")
                 if (reads[slot] != readId) return@launch
                 when (result) {
                     is FileResult.Ok -> pane.setResult(target, result.value)
@@ -987,7 +1036,7 @@ class BrowserState(
                     val pane = pane(slot)
                     val target = current(slot)
                     val readId = nextRead(slot)
-                    val result = safeList(slot, target, "refreshBoth($slot)")
+                    val result = safeList(target, "refreshBoth($slot)")
                     if (reads[slot] != readId) continue
                     when (result) {
                         is FileResult.Ok -> pane.setResult(target, result.value)
@@ -1010,12 +1059,11 @@ class BrowserState(
      * 而不是无限骨架 + 刷新圆环。
      */
     private suspend fun safeList(
-        slot: Slot,
         target: FileLocation,
         label: String,
     ): FileResult<List<FileEntry>> = try {
         withTimeout(loadTimeoutMs) {
-            repository.list(target, sortOrder, filterFor(slot))
+            repository.list(target, sortOrder, listFilter)
         }
     } catch (e: TimeoutCancellationException) {
         val failure = FileOperationError.IoFailure(
@@ -1967,24 +2015,26 @@ class BrowserState(
 
     /** 小悬窗「搜索」：展开顶栏搜索条。 */
     fun openSearch() {
-        searchVisible = true
+        if (searchVisible) return
+        search.slot = activeSlot
+        search.directory = current(activeSlot)
     }
 
     fun closeSearch() {
-        searchVisible = false
-        if (listFilter.keyword.isNotEmpty()) {
-            listFilter = listFilter.copy(keyword = "")
-        }
+        val owner = search.slot ?: return
+        search.reset()
+        pane(owner).filterNames("")
     }
 
-    /** 搜索框文本变化：只改过滤词，读取由 [loadKey] 驱动。 */
     fun onSearchQueryChange(query: String) {
-        if (listFilter.keyword == query) return
-        listFilter = listFilter.copy(keyword = query)
+        val owner = search.slot ?: return
+        if (activeSlot != owner || current(owner) != search.directory) return
+        search.query = query
+        pane(owner).filterNames(query)
     }
 
     /** 当前搜索关键词。 */
-    val searchQuery: String get() = listFilter.keyword
+    val searchQuery: String get() = search.query
 
     // ---------------------------------------------------------------- 全选
 
@@ -1992,7 +2042,11 @@ class BrowserState(
     fun toggleSelectAllOnActive() {
         val pane = pane(navigator.activePane)
         if (pane.entries.isEmpty()) {
-            onMessage("当前目录没有可选择的条目")
+            onMessage(when {
+                pane.filtering -> "正在搜索"
+                pane.keyword.isNotEmpty() -> "没有可选择的匹配项"
+                else -> "当前目录没有可选择的条目"
+            })
             return
         }
         pane.toggleSelectAll()
@@ -2079,11 +2133,7 @@ class BrowserState(
             when (result) {
                 is FileResult.Ok -> {
                     val created = result.value.name
-                    val clearFilter = slot == activeSlot && current(slot) == parent && listFilter.keyword.isNotEmpty()
-                    if (clearFilter) {
-                        listFilter = listFilter.copy(keyword = "")
-                        searchVisible = false
-                    }
+                    if (search.slot == slot && search.directory == parent) closeSearch()
                     // 0.1.71：新建成功 ⇒ 新名字标小米品牌色（同目录自动重读保留，直到刷新）。
                     markChanged(slot, parent, setOf(created))
                     if (current(slot) == parent) newlyCreated[slot] = parent to created
@@ -2091,8 +2141,7 @@ class BrowserState(
                     for (affected in Slot.entries) {
                         if (current(affected) != parent) continue
                         retention?.invalidate(affected)
-                        if (affected != slot || !clearFilter) load(affected)
-                        // 清除搜索词本身会更改 loadKey，交给该栏的 LaunchedEffect 读取一次。
+                        load(affected)
                     }
                     onResult?.invoke(null)
                     onMessage("已创建「" + created + "」")
@@ -2118,6 +2167,19 @@ class BrowserState(
  * 这是在**没有 compose-ui-test** 的前提下验证「进设置再返回不重读」最直接的手段。
  */
 private const val TAG_LOAD = "BrowserLoad"
+
+/** A query belongs to the browser route and never enters the shared directory cache. */
+@Stable
+class DirectorySearch {
+    internal var slot by mutableStateOf<Slot?>(null)
+    internal var directory: FileLocation? = null
+    internal var query by mutableStateOf("")
+    internal fun reset() {
+        slot = null
+        directory = null
+        query = ""
+    }
+}
 
 /**
  * 单次目录读取超时（毫秒），0.1.65。

@@ -71,9 +71,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun InfoBarLine(
     counts: InfoBarCounts,
     modifier: Modifier = Modifier,
+    searchStatus: String? = null,
 ) {
-    val labels = infoBarLabels(counts)
     val color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    if (searchStatus != null) {
+        Text(searchStatus, modifier = modifier, fontSize = Dimens.infoBarFontSize, color = color,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    val labels = infoBarLabels(counts)
     val sizeText = counts.sizeText?.takeIf { it.isNotBlank() }
 
     // 0.1.69（用户：「顶栏下面的那一小栏的所有数字变更时用向上滑动的动画」）：
@@ -309,6 +315,7 @@ fun InfoBarLine(
 fun InfoBarRow(
     counts: InfoBarCounts,
     modifier: Modifier = Modifier,
+    searchStatus: String? = null,
     right: @Composable RowScope.() -> Unit,
 ) {
     Box(
@@ -362,6 +369,7 @@ fun InfoBarRow(
             InfoBarLine(
                 counts = counts,
                 modifier = Modifier.weight(1f),
+                searchStatus = searchStatus,
             )
             // 左半与右半之间的**最小**呼吸（固定宽，不参与分配）。
             Spacer(Modifier.width(Dimens.infoBarItemGap))

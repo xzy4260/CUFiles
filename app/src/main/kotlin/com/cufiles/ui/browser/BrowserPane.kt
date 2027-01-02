@@ -694,7 +694,7 @@ fun BrowserPane(
             //
             // 幂等由 [BrowserState.activate] 保证（已激活时直接 return，不写状态、
             // 不触发重组），所以按住同一栏、或在一栏里连续操作，都不会有多余刷新。
-            .pointerInput(slot) {
+            .pointerInput(slot, state) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -948,20 +948,25 @@ private fun PaneList(
     // 从 `/DCIM`（5 项）回到 `/Android`（300 项）会拿 DCIM 的位置去套 —— 那是
     // 另一种错，而且比"回到顶部"更难解释。
     // 加载中的占位列表会把非零索引夹回 0，退场页也不能用空列表覆盖历史位置。
-    val canRestore = contentReady && !suppressEntryReveal && pane.error == null && pane.entries.isNotEmpty()
+    val searchTerm = if (contentReady) pane.keyword else ""
+    val canRestore = contentReady && !suppressEntryReveal && pane.error == null && pane.directoryEntries.isNotEmpty()
     val previousItems = if (!contentReady) pane.entriesFor(location) else null
     val remembered = remember(location, canRestore, previousItems != null) {
         when {
-            canRestore -> scrollMemory.resolve(scrollMemory.peek(slot, location), pane.entries, pane.previousLocation)
+            canRestore -> scrollMemory.resolve(scrollMemory.peek(slot, location), pane.directoryEntries, pane.previousLocation)
             previousItems != null -> scrollMemory.peek(slot, location)
             else -> null
         }
     }
-    val listState = key(location, canRestore || previousItems != null) {
+    val directoryList = key(location, canRestore || previousItems != null) {
         rememberLazyListState(
             initialFirstVisibleItemIndex = remembered?.index ?: 0,
             initialFirstVisibleItemScrollOffset = remembered?.offset ?: 0,
         )
+    }
+    // Retain the original viewport separately so search cannot overwrite the directory's scroll history.
+    val listState = if (searchTerm.isEmpty()) directoryList else key(location, searchTerm) {
+        rememberLazyListState()
     }
     // 0.1.83：右滑多选的手势状态（一次只位移一行；状态挂在本页，换页自然重置）。
     val swipeSelectState = remember(listState) { RowSwipeSelectState() }
@@ -1004,7 +1009,7 @@ private fun PaneList(
     LaunchedEffect(listState, state, slot) {
         snapshotFlow { listState.isScrollInProgress }.collect { active ->
             state.pane(slot).updateScrolling(active)
-            if (!active && canRestore && state.current(slot) == location) {
+            if (!active && searchTerm.isEmpty() && canRestore && state.current(slot) == location) {
                 scrollMemory.remember(slot, location, listState)
             }
         }
@@ -1016,7 +1021,7 @@ private fun PaneList(
     // 每帧写入：滚动期间不需要持续记账，只有"要走了"这一刻的值有意义。
     DisposableEffect(slot, location, listState) {
         onDispose {
-            if (canRestore && listState.layoutInfo.totalItemsCount > 1) {
+            if (searchTerm.isEmpty() && canRestore && listState.layoutInfo.totalItemsCount > 1) {
                 scrollMemory.remember(slot, location, listState)
             }
         }
@@ -1178,6 +1183,8 @@ private fun PaneList(
             // ⚠️ 不能退化成 `pageEntries.isEmpty()` 的空态分支：那会显示
             // 「此目录为空」，而此刻我们**还不知道**它是空还是没读完 —— 那是
             // 本工程已经修过两次的「空 vs 读不到」诚实性问题。
+        } else if (pageIsCurrent && pane.filtering) {
+            item(key = "pane-filtering", contentType = "loading") { PaneLoadingHeader(loading = true) }
         } else if (pageEntries.isEmpty() && !(pageIsCurrent && pane.loading)) {
             item(key = "pane-empty", contentType = "empty") {
                 PaneEmptyState(
@@ -1200,10 +1207,10 @@ private fun PaneList(
                 // 该行"参数变了"从而跳过重组优化 —— 一屏 20 行就是每帧 20 次失效。
                 // 用 `remember(entry.id)` 后，同一个条目在滚动期间拿到的是**同一个**
                 // lambda 实例，行可以真正被跳过。
-                val onRightSwipeSelect: () -> SwipeSelectionUndo = remember(entry.id, slot, state) {
+                val onRightSwipeSelect: () -> SwipeSelectionUndo = remember(entry, slot, state) {
                     { state.onRowRightSwipeSelect(slot, entry) }
                 }
-                val onRowClick = remember(entry.id, dragHost, listState) {
+                val onRowClick = remember(entry, dragHost, listState, state) {
                     {
                         // ⭐ 0.1.31 t54：**长按已接管本次手势 ⇒ 跳过点击。**
                         //
@@ -1228,7 +1235,7 @@ private fun PaneList(
                         // 若将来用户抱怨「长按后有涟漪」，那需要 `Initial` pass 真正 `consume` ——
                         // 但那与"弹面板后提前结束手势"互斥（见 `BrowserScreen` 的方案 A 注释）。
                         if (dragHost?.wasLongPressConsumed() == true) return@remember
-                        if (!pane.hasSelection && entry.isDirectory) scrollMemory.remember(slot, location, listState)
+                        if (searchTerm.isEmpty() && !pane.hasSelection && entry.isDirectory) scrollMemory.remember(slot, location, listState)
                         state.activate(slot)
                         state.onEntryClick(slot, entry)
                     }
@@ -1451,7 +1458,7 @@ private fun PaneList(
                 )
             }
             // 从路径直接进入后返回，即使原文件夹在列表末尾，也能把它对齐视口顶部。
-            if (remembered?.pinChild == true && remembered.index in 1..pageEntries.size) {
+            if (searchTerm.isEmpty() && remembered?.pinChild == true && remembered.index in 1..pageEntries.size) {
                 val remaining = pageEntries.size - remembered.index + 1
                 item(key = "pane-return-space", contentType = "return-space") {
                     Spacer(Modifier.layout { measurable, constraints ->
@@ -2767,7 +2774,7 @@ private fun PaneEmptyState(
             text = when {
                 error?.cause is com.cufiles.data.ArchivePasswordRequired -> "输入密码后可查看目录"
                 error != null -> error.userMessage()
-                keyword.isNotEmpty() -> "没有匹配「" + keyword + "」的条目"
+                keyword.isNotEmpty() -> "没有匹配的文件或文件夹"
                 else -> "此目录为空"
             },
             style = textStyles.footnote2,
