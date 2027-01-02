@@ -128,6 +128,7 @@ fun RemoteCredentialForm(handle: RemoteFormHandle, listState: LazyListState = re
                         }, keyboardType = KeyboardType.Number, onFocusLost = {
                             port.toIntOrNull()?.takeIf { it in 1..65535 }?.let { handle.edit { setPort(it) } }
                         })
+                        if (config.ftp != null) FtpEncryptionRow(handle)
                         if (config.s3 != null) {
                             RemoteFormRow("Bucket", config.bucket, { handle.edit { setS3Bucket(it) } })
                             var region by remember { mutableStateOf(config.region) }
@@ -287,9 +288,11 @@ private fun ProtocolHero(config: RemoteConfig, modifier: Modifier, progress: () 
             }.squircleClip(18.dp).background(Brush.linearGradient(listOf(accent.copy(.72f), accent))),
                 contentAlignment = Alignment.Center) { StorageIcon(protocolSymbol(protocol), 30.dp, Color.White) }
             Column(Modifier.weight(1f)) {
-                AnimatedContent(protocol, label = "protocol") { Text(it.displayName, style = MiuixTheme.textStyles.title3) }
-                Text(hint, style = MiuixTheme.textStyles.footnote1, color = colors.onSurfaceVariantSummary,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(protocol.displayName, style = MiuixTheme.textStyles.title3)
+                AnimatedContent(hint, label = "connectionMode") { detail ->
+                    Text(detail, style = MiuixTheme.textStyles.footnote1, color = colors.onSurfaceVariantSummary,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

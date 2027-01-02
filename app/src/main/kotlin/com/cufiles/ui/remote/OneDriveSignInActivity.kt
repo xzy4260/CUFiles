@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.cufiles.BuildConfig
 import com.cufiles.data.remote.OneDriveLogin
 import com.cufiles.data.remote.RemoteError
 import com.cufiles.theme.CuFilesTheme
@@ -38,9 +39,7 @@ class OneDriveSignInActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
-        val client = intent.getStringExtra("clientId").orEmpty()
-        if (!OneDriveLogin.valid(client)) { finish(); return }
-        login = OneDriveLogin(client)
+        login = OneDriveLogin(BuildConfig.ONEDRIVE_CLIENT_ID)
         setContent {
             CuFilesTheme {
                 Scaffold(containerColor = MiuixTheme.colorScheme.background, contentWindowInsets = WindowInsets(0)) {
@@ -81,21 +80,18 @@ class OneDriveSignInActivity : ComponentActivity() {
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
-                if (url.scheme != "https") return true
-                if (!request.isForMainFrame) return false
-                if (url.toString().substringBefore('?') == OneDriveLogin.REDIRECT) {
+                if (request.isForMainFrame && url.scheme == "cufiles") {
                     if (isFinishing) return true
                     try {
                         val code = login.codeFrom(url.toString()) ?: return true
-                        setResult(RESULT_OK, Intent().putExtra("clientId", login.clientId)
-                            .putExtra("code", code).putExtra("verifier", login.verifier))
+                        setResult(RESULT_OK, Intent().putExtra("code", code).putExtra("verifier", login.verifier))
                     } catch (error: RemoteError) {
                         setResult(RESULT_CANCELED, Intent().putExtra("error", error.userMessage))
                     }
                     finish()
                     return true
                 }
-                return false
+                return url.scheme != "https"
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {

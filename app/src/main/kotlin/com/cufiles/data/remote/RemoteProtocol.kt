@@ -41,7 +41,7 @@ enum class RemoteProtocol(
     FTP("ftp", "FTP", 21),
 
     /** FTPS（FTP over TLS，显式 `AUTH TLS` / 隐式）。 */
-    FTPS("ftps", "FTPS", 21),
+    FTPS("ftps", "FTP", 21),
 
     /** SFTP（SSH 文件传输，**不是** FTP over SSH）。 */
     SFTP("sftp", "SFTP", 22),
@@ -115,7 +115,7 @@ enum class RemoteProtocol(
     /** 面向用户的协议一句话说明（协议选择菜单的副标题）。 */
     val description: String
         get() = when (this) {
-            FTP -> "明文文件传输；可在表单里切换为显式 / 隐式 FTPS"
+            FTP -> "文件传输，可选择不加密、显式 TLS 或隐式 TLS"
             FTPS -> "FTP over TLS，加密传输（显式 21 / 隐式 990）"
             SFTP -> "SSH 文件传输，端口 22；支持私钥与跳板机"
             SMB -> "Windows 共享 / NAS，端口 445；需要共享名"

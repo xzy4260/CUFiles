@@ -199,8 +199,7 @@ internal fun protocolColor(protocol: RemoteProtocol): Color = when (protocol) {
  * 规则见 [RemoteProtocolBadge] 的表格：≤4 字符原样，>4 字符取有辨识度的尾段。
  */
 fun remoteProtocolAbbreviation(protocol: RemoteProtocol): String = when (protocol) {
-    RemoteProtocol.FTP -> "FTP"
-    RemoteProtocol.FTPS -> "FTPS"
+    RemoteProtocol.FTP, RemoteProtocol.FTPS -> "FTP"
     RemoteProtocol.SFTP -> "SFTP"
     RemoteProtocol.SMB -> "SMB"
     // >4 字符：去掉通用前缀 "Web"，保留 DAV。
@@ -316,7 +315,7 @@ fun BoxScope.CuProtocolMorphMenu(
             anchorAlpha = 0f,
         ) {
             LocalTreeOption { onDismiss(); onPickTree() }
-            RemoteProtocol.entries.forEach { protocol ->
+            storageProtocols.forEach { protocol ->
                 ProtocolMenuItem(
                     protocol = protocol,
                     onBoundsChange = { optionBounds[protocol] = it },
@@ -359,7 +358,9 @@ private fun RecallBackdrop(host: CuGlassMenuBackdropHost?, show: Boolean) {
 }
 
 /** 协议浮层的高度上限（六行 44dp + 上下 6dp 内边距 + 行间分隔余量）。 */
-internal val ProtocolMenuMaxHeight: Dp = ProtocolRowHeight * RemoteProtocol.entries.size + 20.dp
+// FTPS remains a persisted transport key. Both menus offer encryption inside FTP.
+internal val storageProtocols = RemoteProtocol.entries.filterNot { it == RemoteProtocol.FTPS }
+internal val ProtocolMenuMaxHeight: Dp = ProtocolRowHeight * storageProtocols.size + 20.dp
 private val StorageMenuMaxHeight = ProtocolMenuMaxHeight + ProtocolRowHeight
 
 @Composable
@@ -467,7 +468,7 @@ fun BoxScope.RemoteProtocolPickerPopup(
         contentPadding = PaddingValues(vertical = 6.dp),
     ) {
         if (onPickTree != null) LocalTreeOption { onDismiss(); onPickTree() }
-        RemoteProtocol.entries.forEach { protocol ->
+        storageProtocols.forEach { protocol ->
             ProtocolMenuItem(
                 protocol = protocol,
                 onBoundsChange = { optionBounds[protocol] = it },

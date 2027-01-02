@@ -32,7 +32,7 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 | --- | --- |
 | 文件管理 | 搜索、排序、重命名、跨栏传输、多选分享，或把文件夹打包为 ZIP 分享 |
 | 本地存储 | 通过 Android 系统文件夹选择器接入本机目录及其他应用公开的文档树，在侧栏和 `/storage` 管理访问记录 |
-| 网络存储 | 连接 FTP、FTPS、SFTP、SMB、WebDAV、S3 兼容存储和 OneDrive，支持跨栏传输 |
+| 网络存储 | 连接 FTP（可选 TLS）、SFTP、SMB、WebDAV、S3 兼容存储和 OneDrive，支持跨栏传输 |
 | 本地 FTP | 将选定目录共享给局域网内的 FTP 客户端，显示收发速度和连接数 |
 | MCP | 通过 Streamable HTTP 向客户端提供目录、文件、归档和媒体工具，支持逐项授权和后台确认 |
 | APK 提取 | 浏览用户应用和系统应用，将安装包提取到本地目录 |
@@ -75,18 +75,20 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 
 点侧栏右上角的「＋」，选择协议。输入服务器地址或粘贴完整 URL 后，CUFiles 会在离开输入框时解析端口和路径。可先测试连接，也可以直接保存。长按或右滑侧栏记录可以编辑名称或移除连接。移除记录会清除本机保存的凭证，网盘中的文件会保留。
 
-在两栏中打开源目录和目标目录。长按文件或文件夹可改名、删除、复制或移动。跨存储移动会在核对目标后再删除源文件。S3 的改名通过复制对象再删除源对象实现，中断时可能同时保留两份。列表只为大小已知且不超过 2 MiB 的网络文件读取缩略图，点开更大或大小未知的文件前会询问。未加密的 FTP 和 HTTP 会以明文传输凭证和文件，建议使用 FTPS、SFTP 或 HTTPS。
+在 FTP 的「连接 → 加密模式」选择不加密、显式 TLS 或隐式 TLS。切换时默认端口会随模式调整，手动指定的非默认端口会保留。旧版保存的 FTPS 连接沿用原有加密模式，可从同一个 FTP 页面编辑。
+
+在两栏中打开源目录和目标目录。长按文件或文件夹可改名、删除、复制或移动。跨存储移动会在核对目标后再删除源文件。S3 的改名通过复制对象再删除源对象实现，中断时可能同时保留两份。列表只为大小已知且不超过 2 MiB 的网络文件读取缩略图，点开更大或大小未知的文件前会询问。未加密的 FTP 和 HTTP 会以明文传输凭证和文件，建议使用启用 TLS 的 FTP、SFTP 或 HTTPS。
 
 ### OneDrive 登录
 
-点「OneDrive」并确认，在应用内的 Microsoft 页面登录并授权。授权完成后页面会自动关闭，侧栏会加载网盘，并使用 Microsoft 帐户显示名称。同一网盘再次登录会更新凭证，保留自定义名称。刷新令牌通过 Android Keystore 加密保存。撤销 Microsoft 授权后需重新登录。
+CUFiles 已预置 Microsoft 应用程序 ID。点「OneDrive」并确认，在应用内的 Microsoft 页面登录并授权。授权完成后页面会自动关闭，侧栏会加载网盘，并使用 Microsoft 帐户显示名称。同一网盘再次登录会更新凭证，保留自定义名称。刷新令牌通过 Android Keystore 加密保存。撤销 Microsoft 授权后需重新登录。
 
-没有预置客户端 ID 的构建在首次登录时需要填写应用程序 ID。可在 [Microsoft Entra 应用注册](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) 中为 CUFiles 建立公共客户端。
+独立构建可在 [Microsoft Entra 应用注册](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) 中建立自己的公共客户端。
 
 1. 选择支持所需帐户的类型。若需同时支持工作、学校和个人帐户，选择任何组织目录及个人 Microsoft 帐户。
-2. 在「身份验证」中添加「移动和桌面应用程序」平台。选中[嵌入式浏览器的重定向 URI](https://learn.microsoft.com/entra/identity-platform/scenario-desktop-app-registration) `https://login.microsoftonline.com/common/oauth2/nativeclient`。
+2. 在「身份验证」中添加「移动和桌面应用程序」平台，设置自定义重定向 URI `cufiles://oauth`。应用内登录窗口直接接收回调并验证本次登录状态。
 3. 使用 Microsoft Graph 委托权限 `User.Read`、`Files.ReadWrite` 和 `offline_access`。复制概述中的「应用程序（客户端）ID」。无需创建或填写客户端密码。
-4. 可在首次登录时填写，也可在构建时设置环境变量 `CUFILES_ONEDRIVE_CLIENT_ID` 或 Gradle 属性 `-Pcufiles.oneDriveClientId=应用程序ID`。登录采用[授权码与 PKCE](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow)。部分组织的条件访问策略可能限制嵌入式登录。
+4. 构建时可设置环境变量 `CUFILES_ONEDRIVE_CLIENT_ID` 或 Gradle 属性 `-Pcufiles.oneDriveClientId=应用程序ID`。登录采用[授权码与 PKCE](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow)。部分组织的条件访问策略可能限制嵌入式登录。
 
 ## 本地 FTP
 

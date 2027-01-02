@@ -10,6 +10,7 @@ import com.cufiles.ui.remote.hasAddressLine
 import com.cufiles.ui.remote.networkRowAddressLine
 import com.cufiles.ui.remote.networkRowTitle
 import com.cufiles.ui.remote.remoteProtocolAbbreviation
+import com.cufiles.ui.remote.storageProtocols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,10 +23,7 @@ import org.junit.Test
  * 与 `SidebarNetworkTest` 同一套思路：不测像素，只把"改动的边界"钉住，
  * 防止后来的人一次随手调整就把用户这一轮的反馈改回去。
  *
- * 为什么这些断言值得写：下面每一条都对应**一个用户能一眼看出来的错误**。
- * 例如缩写规则错一条，列表里就会出现两个都叫 `FTP` 的行（`FTP` 与 `FTPS` 缩成
- * 同一个前缀时用户根本分不出哪个是加密的）；灰字规则错一条，开了「隐藏地址」的用户
- * 会发现地址还明晃晃挂在侧栏上。
+ * FTP 的两种存档键共用一个入口和名称。加密选项仍决定握手方式与默认端口。
  */
 class SidebarProtocolBadgeTest {
 
@@ -42,7 +40,7 @@ class SidebarProtocolBadgeTest {
     fun `protocol badges use the agreed abbreviations`() {
         val expected = mapOf(
             RemoteProtocol.FTP to "FTP",
-            RemoteProtocol.FTPS to "FTPS",
+            RemoteProtocol.FTPS to "FTP",
             RemoteProtocol.SFTP to "SFTP",
             RemoteProtocol.SMB to "SMB",
             RemoteProtocol.WEBDAV to "DAV",
@@ -75,7 +73,8 @@ class SidebarProtocolBadgeTest {
      */
     @Test
     fun `abbreviations fit the badge and stay unique`() {
-        val all = RemoteProtocol.entries.map { remoteProtocolAbbreviation(it) }
+        assertEquals(listOf("FTP", "SFTP", "SMB", "WebDAV", "S3", "OneDrive"), storageProtocols.map { it.displayName })
+        val all = storageProtocols.map { remoteProtocolAbbreviation(it) }
         all.forEach { abbreviation ->
             assertTrue(
                 "缩写「$abbreviation」有 ${abbreviation.length} 个字符，26dp 徽标放不下（上限 4）",
@@ -189,13 +188,13 @@ class SidebarProtocolBadgeTest {
      */
     @Test
     fun `protocol menu is shorter than the old two line version`() {
-        val rows = ProtocolRowHeight.value * RemoteProtocol.entries.size
+        val rows = ProtocolRowHeight.value * storageProtocols.size
         assertTrue(
             "协议行超出浮层上限",
             rows + 12 <= ProtocolMenuMaxHeight.value,
         )
         // 旧版：两行文字的行高按 miuix 的 52dp 量（body2 + footnote2 + 内边距）。
-        val oldSixRows = 52f * RemoteProtocol.entries.size
+        val oldSixRows = 52f * storageProtocols.size
         assertTrue(
             "浮层上限 ${ProtocolMenuMaxHeight.value}dp 没有比旧版的 ${oldSixRows}dp 更紧",
             ProtocolMenuMaxHeight.value < oldSixRows,

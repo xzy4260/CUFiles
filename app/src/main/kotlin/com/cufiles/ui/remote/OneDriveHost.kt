@@ -1,7 +1,6 @@
 package com.cufiles.ui.remote
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.cufiles.BuildConfig
 import com.cufiles.data.RemoteStoreStore
@@ -41,37 +39,23 @@ internal fun StoragePrompt(title: String, message: String, confirm: String, enab
 @Composable
 internal fun OneDriveHost(controller: RemoteStoreController) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("onedrive", Context.MODE_PRIVATE) }
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@rememberLauncherForActivityResult
         if (result.resultCode == Activity.RESULT_OK) {
-            val client = data.getStringExtra("clientId") ?: return@rememberLauncherForActivityResult
             val verifier = data.getStringExtra("verifier") ?: return@rememberLauncherForActivityResult
             val code = data.getStringExtra("code") ?: return@rememberLauncherForActivityResult
-            controller.finishOneDrive(OneDriveLogin(client, verifier), code)
+            controller.finishOneDrive(OneDriveLogin(BuildConfig.ONEDRIVE_CLIENT_ID, verifier), code)
         } else data.getStringExtra("error")?.let(controller.toastSink)
     }
     val config = controller.editing?.takeIf { it.protocol == RemoteProtocol.ONEDRIVE } ?: return
     RemotePickerHost {
         if (controller.editingIsNew) {
-            val preset = BuildConfig.ONEDRIVE_CLIENT_ID
-            var id by remember { mutableStateOf(preset.ifBlank { prefs.getString("client", "").orEmpty() }) }
-            var configure by remember { mutableStateOf(id.isBlank()) }
             StoragePrompt("OneDrive", "你即将登录 OneDrive，请按页面指示操作。", "确定",
-                enabled = OneDriveLogin.valid(id) && !controller.loadingDrive, onDismiss = controller::dismissEditing,
+                enabled = !controller.loadingDrive, onDismiss = controller::dismissEditing,
                 onConfirm = {
                     controller.dismissEditing()
-                    if (preset.isEmpty()) prefs.edit().putString("client", id).apply()
-                    login.launch(Intent(context, OneDriveSignInActivity::class.java).putExtra("clientId", id))
-                }) {
-                if (configure) {
-                    Text("请填写 Microsoft Entra 中为 CUFiles 注册的应用程序 ID。", style = MiuixTheme.textStyles.footnote1)
-                    GlassTextField(id, { id = it.trim() }, label = "应用程序（客户端）ID", singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), insideMargin = DpSize(12.dp, 10.dp))
-                } else if (preset.isEmpty()) {
-                    top.yukonga.miuix.kmp.basic.Button(onClick = { configure = true }) { Text("更改应用 ID") }
-                }
-            }
+                    login.launch(Intent(context, OneDriveSignInActivity::class.java))
+                })
         } else {
             var name by remember(config.id) { mutableStateOf(config.displayName) }
             StoragePrompt("重命名 OneDrive", "只更改侧栏名称，留空恢复为 ${config.user}。", "保存",

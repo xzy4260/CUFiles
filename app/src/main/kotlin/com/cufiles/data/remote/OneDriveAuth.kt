@@ -3,6 +3,8 @@ package com.cufiles.data.remote
 import com.cufiles.data.RemoteStoreStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.net.URI
+import java.net.URLDecoder
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import okhttp3.FormBody
@@ -29,10 +31,18 @@ internal class OneDriveLogin(val clientId: String, val verifier: String = nonce(
 
     fun codeFrom(url: String): String? {
         if (url.substringBefore('?') != REDIRECT) return null
-        val callback = url.toHttpUrl()
-        if (callback.queryParameterValues("state").singleOrNull() != state) throw RemoteError.Auth("登录状态不匹配，请重试")
-        if (callback.queryParameter("error") == "access_denied") throw RemoteError.Auth("已取消 OneDrive 授权")
-        return callback.queryParameterValues("code").singleOrNull()?.takeIf { it.isNotBlank() }
+        // HttpUrl only accepts HTTP(S). Split the raw query before decoding so escaped delimiters stay in the code.
+        val params = try {
+            URI(url).rawQuery.orEmpty().split('&').groupBy(
+                { URLDecoder.decode(it.substringBefore('='), "UTF-8") },
+                { URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") },
+            )
+        } catch (_: IllegalArgumentException) { throw RemoteError.Auth("Microsoft 登录回调无效") }
+        catch (_: java.net.URISyntaxException) { throw RemoteError.Auth("Microsoft 登录回调无效") }
+        if (params["state"]?.singleOrNull() != state) throw RemoteError.Auth("登录状态不匹配，请重试")
+        if ("error" in params) throw RemoteError.Auth(if (params["error"]?.singleOrNull() == "access_denied")
+            "已取消 OneDrive 授权" else "Microsoft 授权未完成，请重试")
+        return params["code"]?.singleOrNull()?.takeIf { it.isNotBlank() }
             ?: throw RemoteError.Auth("未取得 Microsoft 授权，请检查应用注册和帐户权限")
     }
 
@@ -58,12 +68,11 @@ internal class OneDriveLogin(val clientId: String, val verifier: String = nonce(
 
     companion object {
         const val GRAPH = "https://graph.microsoft.com/v1.0"
-        const val REDIRECT = "https://login.microsoftonline.com/common/oauth2/nativeclient"
+        const val REDIRECT = "cufiles://oauth"
         private const val AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
         private const val SCOPE = "offline_access User.Read Files.ReadWrite"
         private fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         private fun nonce() = encode(ByteArray(32).also { SecureRandom().nextBytes(it) })
-        fun valid(id: String) = runCatching { java.util.UUID.fromString(id).toString().equals(id, true) }.getOrDefault(false)
 
         private fun tokens(clientId: String, http: OkHttpClient, grant: FormBody.Builder): JSONObject {
             val form = grant.add("client_id", clientId).add("scope", SCOPE).build()

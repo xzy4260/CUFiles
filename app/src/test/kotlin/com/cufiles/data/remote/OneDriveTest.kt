@@ -53,11 +53,19 @@ class OneDriveTest {
         val login = OneDriveLogin(spec.clientId)
         val auth = login.authorizationUrl.toHttpUrl()
         assertEquals("login.microsoftonline.com", auth.host)
+        assertEquals("cufiles://oauth", auth.queryParameter("redirect_uri"))
+        assertEquals(spec.clientId, auth.queryParameter("client_id"))
         assertEquals("S256", auth.queryParameter("code_challenge_method"))
         assertFalse(auth.toString().contains(login.verifier))
         val redirect = OneDriveLogin.REDIRECT + "?code=test%2Bcode&state=${login.state}"
         assertEquals("test+code", login.codeFrom(redirect))
-        assertNull(login.codeFrom(redirect.replace("nativeclient", "nativeclient2")))
+        assertEquals("a&b=c+", login.codeFrom("cufiles://oauth?code=a%26b%3Dc%2B&state=${login.state}#_"))
+        for (other in listOf("https://oauth", "cufiles://oauth.example", "cufiles://oauth/extra", "cufiles://other@oauth", "cufiles://oauth:443")) {
+            assertNull(login.codeFrom(redirect.replace(OneDriveLogin.REDIRECT, other)))
+        }
+        assertThrows(RemoteError.Auth::class.java) { login.codeFrom("$redirect&code=other") }
+        assertThrows(RemoteError.Auth::class.java) { login.codeFrom("$redirect&error=access_denied") }
+        assertThrows(RemoteError.Auth::class.java) { login.codeFrom("$redirect&bad=%") }
         assertThrows(RemoteError.Auth::class.java) { login.codeFrom("$redirect&state=other") }
         assertThrows(RemoteError.Auth::class.java) { login.codeFrom(redirect.replace(login.state, "other")) }
         val account = login.exchange("test+code", mock { request ->
@@ -65,6 +73,8 @@ class OneDriveTest {
                 "/common/oauth2/v2.0/token" -> {
                     val grant = Buffer().apply { request.body!!.writeTo(this) }.readUtf8()
                     assertTrue(grant.contains("code_verifier=${login.verifier}"))
+                    assertTrue(grant.contains("redirect_uri=cufiles%3A%2F%2Foauth"))
+                    assertTrue(grant.contains("client_id=${spec.clientId}"))
                     assertFalse(grant.contains("client_secret"))
                     200 to """{"access_token":"access","refresh_token":"refresh"}"""
                 }

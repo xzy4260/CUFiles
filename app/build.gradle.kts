@@ -29,7 +29,8 @@ val actionNumber = if (onActions) providers.environmentVariable("GITHUB_RUN_NUMB
     .also { require(it.matches(Regex("[1-9][0-9]*"))) } else ""
 val oneDriveClientId = providers.gradleProperty("cufiles.oneDriveClientId")
     .orElse(providers.environmentVariable("CUFILES_ONEDRIVE_CLIENT_ID")).orNull?.trim().orEmpty()
-    .also { require(it.isEmpty() || UUID.fromString(it).toString().equals(it, true)) }
+    .ifBlank { "706acab5-dcdf-445c-a7f7-b28dc026af7f" }
+    .also { require(UUID.fromString(it).toString().equals(it, true)) }
 val actionSha = if (onActions) providers.environmentVariable("GITHUB_SHA").get()
     .also { require(it.matches(Regex("[0-9a-fA-F]{40}"))) } else ""
 // A local test package may identify a verified public commit without claiming an Actions run.
@@ -57,8 +58,8 @@ android {
         minSdk = 24 // Miuix UI / Glass 0.9.5-rc07 支持 Android 7.0，模糊效果单独按能力启用。
         targetSdk = 37
         // 0.2.x 从 1 重新计数，versionCode 接续 0.1.111，每次迭代两者各加 1。
-        versionCode = 128
-        versionName = "0.2.17"
+        versionCode = 129
+        versionName = "0.2.18"
         buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "SOURCE_SHA", "\"$sourceSha\"")
