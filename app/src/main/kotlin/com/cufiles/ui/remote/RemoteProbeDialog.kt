@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,14 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.cufiles.data.remote.RemoteProbe
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -95,19 +93,8 @@ fun RemoteProbeDialog(
     if (report == null) return
     val colors = MiuixTheme.colorScheme
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.surface)
-                .heightIn(max = 460.dp)
-                .navigationBarsPadding(),
-        ) {
+    RemoteDialog(onDismiss) { close ->
+        Box(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // ── 顶栏：标题 + 结果摘要 ───────────────────────────────────
                 Row(
@@ -171,7 +158,8 @@ fun RemoteProbeDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .weight(1f, fill = false).overScrollVertical(),
+                    overscrollEffect = null,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -231,20 +219,16 @@ fun RemoteProbeDialog(
                         modifier = Modifier.weight(1f),
                     )
                     if (onContinue != null) {
-                        Button(
-                            onClick = onDismiss,
-                            colors = ButtonDefaults.buttonColors(
-                                color = colors.surfaceContainerHigh,
-                                contentColor = colors.onSurface,
-                            ),
+                        GlassDialogButton(
+                            onClick = { close(onDismiss) }, minWidth = 0.dp,
                             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Text(text = "取消", style = MiuixTheme.textStyles.button)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = onContinue,
-                            colors = ButtonDefaults.buttonColorsPrimary(),
+                        GlassDialogButton(
+                            onClick = { close(onContinue) }, minWidth = 0.dp,
+                            role = GlassDialogButtonRole.Primary,
                             insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                         ) {
                             Text(
@@ -254,9 +238,9 @@ fun RemoteProbeDialog(
                             )
                         }
                     } else {
-                        Button(
-                            onClick = onDismiss,
-                            colors = ButtonDefaults.buttonColorsPrimary(),
+                        GlassDialogButton(
+                            onClick = { close(onDismiss) }, minWidth = 0.dp,
+                            role = GlassDialogButtonRole.Primary,
                             insideMargin = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                         ) {
                             Text(

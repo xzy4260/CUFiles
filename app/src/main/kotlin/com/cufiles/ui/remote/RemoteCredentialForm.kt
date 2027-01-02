@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import com.cufiles.data.PrivilegeLog
 import com.cufiles.data.remote.RemoteFormState
 import com.cufiles.data.remote.RemoteProbe
-import com.cufiles.data.remote.RemoteProbeRunner
 import com.cufiles.data.remote.RemoteProtocol
 import com.cufiles.data.remote.SmbDialect
 import com.cufiles.data.remote.SftpAuth
@@ -45,8 +44,8 @@ import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -124,7 +123,6 @@ fun RemoteCredentialForm(
      */
     onToast: (String) -> Unit = {},
 ) {
-    val state = handle.state
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -191,8 +189,8 @@ fun RemoteCredentialForm(
 
     // ── 测试悬窗（规格：完成后**不自动关闭**）─────────────────────────
     RemoteProbeDialog(
-        report = state.probeReport,
-        onDismiss = { handle.edit { dismissProbeReport() } },
+        report = handle.probeReport,
+        onDismiss = handle::dismissTest,
     )
 
     // ── 内置密钥选择器（导入前先置空再填充，见 rememberKeyImportAction）──
@@ -339,8 +337,8 @@ private fun RemoteFormActionBar(
     onToast: (String) -> Unit,
 ) {
     val colors = MiuixTheme.colorScheme
-    val state = handle.state
-    val probing = state.probeReport?.running == true
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val probing = handle.probeReport?.running == true
     val canSave = handle.canSave
     val missing = handle.missingFields
 
@@ -373,44 +371,12 @@ private fun RemoteFormActionBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // ── 测试：用**当前填充数据**真连一次，结果进悬窗（不自动关闭）──
-            Button(
+            GlassDialogButton(
                 onClick = {
-                    if (probing) return@Button
-                    val startedAt = System.currentTimeMillis()
-                    handle.edit { startProbe(handle.state.config.urlFor(), startedAt) }
-                    val snapshot = handle.state.config
-                    val credentials = handle.state.credentials
-                    scope.launch {
-                        RemoteProbeRunner.run(
-                            context = context,
-                            config = snapshot,
-                            credentials = credentials,
-                            onUpdate = { index, status, detail ->
-                                handle.state.updateProbeStep(index, status, detail)
-                                handle.bump()
-                            },
-                            // ── 0.1.23 用户第 7 条：终态一定要 (a) 停转圈 (b) 出 toast ──
-                            //
-                            // `onFinished` 由 `RemoteProbeRunner` 的**唯一收尾点**调用，
-                            // 因此成功 / 失败 / 超时三种情况都会走到这里，各弹一条：
-                            //   · 成功 → 「测试成功：根目录 /root」
-                            //   · 失败 → 「<步骤名>失败：<原因>」（如「读取根目录失败：…」）
-                            //   · 超时 → 协议层把 timeout 翻译成某一步的失败，同样带上步骤名
-                            //
-                            // 转圈本身读 `state.probeReport?.running`，而收尾点已经保证
-                            // `finishedAt` 被盖上 ⇒ 这里的 `handle.bump()` 会立刻让它停。
-                            onFinished = { finalReport ->
-                                handle.state.applyProbeFinished(finalReport)
-                                handle.bump()
-                                onToast(RemoteProbe.summaryLine(finalReport))
-                            },
-                        )
-                    }
+                    focus.clearFocus(force = true)
+                    handle.testConnection(scope, context) { onToast(RemoteProbe.summaryLine(it)) }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    color = colors.surfaceContainerHigh,
-                    contentColor = colors.primary,
-                ),
+                enabled = !probing, minWidth = 0.dp,
                 insideMargin = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -442,27 +408,24 @@ private fun RemoteFormActionBar(
             Spacer(Modifier.weight(1f))
 
             // ── 取消：与外壳的"叉 / 返回 / 点遮罩"完全同一条路径 ──────────
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(
-                    color = colors.surfaceContainerHigh,
-                    contentColor = colors.onSurface,
-                ),
+            GlassDialogButton(
+                onClick = onDismiss, minWidth = 0.dp,
                 insideMargin = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 Text(text = "取消", style = MiuixTheme.textStyles.button)
             }
 
             // ── 保存：凭证先写 Keystore 再写配置（见 RemoteFormHandle.save）──
-            Button(
+            GlassDialogButton(
                 onClick = {
+                    focus.clearFocus(force = true)
                     handle.save { saved ->
                         onDismiss()
                         PrivilegeLog.debug("RemoteForm", "已保存网络存储：${saved.redacted().displayName}")
                     }
                 },
                 enabled = canSave,
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                role = GlassDialogButtonRole.Primary, minWidth = 0.dp,
                 insideMargin = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
             ) {
                 Text(text = "保存", style = MiuixTheme.textStyles.button)

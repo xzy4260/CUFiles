@@ -36,8 +36,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import com.cufiles.data.PrivilegeLog
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
@@ -123,18 +123,8 @@ fun KeyFilePickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.surface)
-                .heightIn(max = 520.dp),
-        ) {
+    RemoteDialog(onDismiss) { close ->
+        Box(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // 顶栏：返回上一层 + 标题（当前路径）+ 关闭
                 Row(
@@ -144,20 +134,10 @@ fun KeyFilePickerDialog(
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    // 上一层；已经是根列表时关闭。
-                                    val dir = current
-                                    if (dir == null) onDismiss() else current = dir.parentFile
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    GlassIconButton(size = 44.dp, shadow = null, stroke = null, onClick = {
+                        val dir = current
+                        if (dir == null) close(onDismiss) else current = dir.parentFile
+                    }) {
                         CuIcon(
                             symbol = if (current == null) CuSymbols.cancel else CuSymbols.back,
                             contentDescription = if (current == null) "关闭" else "上一级",
@@ -175,16 +155,7 @@ fun KeyFilePickerDialog(
                         modifier = Modifier.weight(1f),
                     )
                     if (current != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { onDismiss() },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        GlassIconButton(size = 44.dp, shadow = null, stroke = null, onClick = { close(onDismiss) }) {
                             CuIcon(
                                 symbol = CuSymbols.cancel,
                                 contentDescription = "关闭",
@@ -215,7 +186,8 @@ fun KeyFilePickerDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .weight(1f, fill = false).overScrollVertical(),
+                    overscrollEffect = null,
                     contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
                     items(entries, key = { it.absolutePath }) { file ->
@@ -234,7 +206,7 @@ fun KeyFilePickerDialog(
                                             if (text.isNullOrBlank()) {
                                                 error = "读不出这个文件（空文件 / 不是文本 / 没有权限）"
                                             } else {
-                                                onPicked(file.absolutePath, text)
+                                                close { onPicked(file.absolutePath, text) }
                                             }
                                         }
                                     },

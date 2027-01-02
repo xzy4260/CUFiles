@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.SideEffect
@@ -42,6 +43,10 @@ import com.cufiles.data.GrantStateStore
 import com.cufiles.data.NativePermissionProbe
 import com.cufiles.data.OnboardingStore
 import com.cufiles.ui.browser.BrowserScreen
+import com.cufiles.ui.browser.LocalFtpPanel
+import com.cufiles.ui.glass.cuGlassMenuBackdrop
+import com.cufiles.ui.glass.rememberCuGlassMenuBackdropHost
+import com.cufiles.data.ftp.LocalFtp
 import com.cufiles.ui.components.CuToastHost
 import com.cufiles.ui.components.CuToastHostState
 import com.cufiles.ui.components.CuToastTone
@@ -419,6 +424,21 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     // 浏览器（`initialRoute` 的结论），此时恢复一个"上次进设置前侧栏是开的"毫无意义
     // （甚至会莫名其妙地弹出一个抽屉）。`remember` 在进程重建时归零，正是要的语义。
     var sidebarOpen by remember { mutableStateOf(false) }
+    // The notification may arrive over an editor or a picker. Keep that page and its draft alive.
+    val main = LocalActivity.current as? com.cufiles.MainActivity
+    var ftpOpen by rememberSaveable {
+        val launch = main?.intent
+        mutableStateOf(launch?.action == LocalFtp.SHOW_PANEL &&
+            launch.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0)
+    }
+    DisposableEffect(main) {
+        val listener = androidx.core.util.Consumer<android.content.Intent> { intent ->
+            if (intent.action == LocalFtp.SHOW_PANEL) ftpOpen = true
+        }
+        main?.addOnNewIntentListener(listener)
+        onDispose { main?.removeOnNewIntentListener(listener) }
+    }
+    val ftpHost = rememberCuGlassMenuBackdropHost()
     val directorySearch = remember(navHostNavigator) { com.cufiles.ui.browser.DirectorySearch() }
     val taskScope = rememberCoroutineScope()
     val browserTasks = remember(navHostNavigator, taskScope) { com.cufiles.ui.browser.BrowserTasks(taskScope) }
@@ -788,7 +808,8 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
             // `AnimatedContent` 的 enter/exit 变换作用在**整个 content lambda 的子树**上
             // （内部通过 `Modifier.animateEnterExit` 挂在包裹层），所以这个 Box 的
             // 页面与遮罩天然共享同一个 graphiceLayer 位移。
-            Box(modifier = Modifier.fillMaxSize()) {
+            // Never record a WebView or media surface, including the outgoing frame during a pop.
+            Box(modifier = Modifier.fillMaxSize().cuGlassMenuBackdrop(ftpHost.takeIf { current == route && current.canSampleForFtp() })) {
                 when (current) {
                 Route.Welcome, Route.Grant -> com.cufiles.ui.guide.FirstRun(
                     resumeAccess = current == Route.Grant,
@@ -796,6 +817,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 )
                 Route.Notices -> com.cufiles.ui.guide.NoticesPage(onBack = { popOnce() }, onMessage = showAppMessage)
                 Route.Browser -> BrowserScreen(
+                    onLocalFtp = { ftpOpen = true },
                     browserTasks = browserTasks,
                     directorySearch = directorySearch,
                     fileOrigin = fileOrigin,
@@ -903,7 +925,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 Route.HtmlPreview -> {
                     val html = previewHtml
                     if (html == null) LaunchedEffect(Unit) { popOnce() }
-                    else com.cufiles.ui.editor.HtmlPreviewScreen(html) { popOnce() }
+                    else com.cufiles.ui.editor.HtmlPreviewScreen(html, transition.currentState == EnterExitState.Visible) { popOnce() }
                 }
                 Route.MediaViewer -> {
                     val request = mediaRequest
@@ -1006,6 +1028,37 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = bottomBarOffset),
         )
+        if (ftpOpen && route != Route.Grant && route != Route.Welcome) {
+            LocalFtpPanel(ftpHost.takeIf { route.canSampleForFtp() }, onDismiss = { ftpOpen = false })
+        }
+    }
+}
+
+private fun Route.canSampleForFtp() = this != Route.HtmlPreview && this != Route.Editor && this != Route.MediaViewer
+
+/** A full-screen tool can share its caller's live state while using the same page motion as the root. */
+@Composable
+internal fun <T : Any> ToolPageHost(
+    child: T?,
+    detail: @Composable (T) -> Unit,
+    parent: @Composable () -> Unit,
+) {
+    val forward = child != null
+    AnimatedContent(targetState = child, modifier = Modifier.fillMaxSize(), transitionSpec = {
+        val enter = slideInHorizontally(Motion.navPageEnter(forward)) { width ->
+            if (forward) width else -(width * Motion.NavPagePopReveal).toInt()
+        }
+        val exit = slideOutHorizontally(Motion.navPageExit(forward)) { width ->
+            if (forward) -(width * Motion.NavPagePopReveal).toInt() else width
+        }
+        (enter togetherWith exit).apply { targetContentZIndex = if (forward) 1f else -1f }
+    }, label = "toolPage") { page ->
+        Box(Modifier.fillMaxSize()) {
+            if (page == null) parent() else detail(page)
+            PageDimScrim(forward = forward)
+        }
+        // An exiting page still owns its BackHandler until the animation ends.
+        androidx.activity.compose.BackHandler(enabled = page != child) { }
     }
 }
 
@@ -1098,7 +1151,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
  *   在两个方向上**不是同一页**。
  */
 @Composable
-private fun AnimatedContentScope.PageDimScrim(forward: Boolean, aboutReturn: Boolean) {
+private fun AnimatedContentScope.PageDimScrim(forward: Boolean, aboutReturn: Boolean = false) {
     // `Transition<EnterExitState>` 暴露 `currentState` / `targetState`
     // （`initialState` 只在 `AnimatedContentTransitionScope` 上，`AnimatedContentScope.transition` 没有）：
     //

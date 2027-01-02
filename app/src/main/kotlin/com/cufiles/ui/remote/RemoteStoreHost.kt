@@ -779,8 +779,7 @@ fun rememberRemoteStoreController(
  * 编译器会替我们保证这一点 —— 若将来有人把它挪到非 BoxScope 里，
  * **编译期就会报错**，而不是运行时"浮窗长在奇怪的位置"。
  *
- * 长按动作面板（[RemoteStoreActionsSheet]）仍是 `Dialog`：它本来就从底部升起、
- * 不承载表单，没有形变收益（理由见它在 `RemoteProtocolPicker.kt` 里的文档）。
+ * 长按动作面板使用独立的 Miuix 宿主，退出后释放。
  */
 @Composable
 fun BoxScope.RemoteStoreHost(controller: RemoteStoreController) {
@@ -826,20 +825,22 @@ fun BoxScope.RemoteStoreHost(controller: RemoteStoreController) {
     val actionsVisible = actionTargetNow != null
     val sheetTarget = actionTargetNow ?: heldActionTarget
     if (sheetTarget != null) {
-        RemoteStoreActionsSheet(
-            visible = actionsVisible,
-            config = sheetTarget,
-            onDismiss = controller::dismissActions,
-            onDismissed = {
-                if (controller.actionTarget == null) heldActionTarget = null
-            },
-            onEdit = { controller.edit(sheetTarget) },
-            onDelete = { controller.delete(sheetTarget) },
-            onConnect = {
-                controller.dismissActions()
-                controller.openStore(sheetTarget)
-            },
-        )
+        RemotePickerHost {
+            RemoteStoreActionsSheet(
+                visible = actionsVisible,
+                config = sheetTarget,
+                onDismiss = controller::dismissActions,
+                onDismissed = {
+                    if (controller.actionTarget == null) heldActionTarget = null
+                },
+                onEdit = { controller.edit(sheetTarget) },
+                onDelete = { controller.delete(sheetTarget) },
+                onConnect = {
+                    controller.dismissActions()
+                    controller.openStore(sheetTarget)
+                },
+            )
+        }
     }
 
 }

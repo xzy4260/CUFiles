@@ -5,12 +5,15 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,18 +39,26 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.cufiles.core.SizeText
 import com.cufiles.data.*
+import com.cufiles.ui.Motion
+import com.cufiles.ui.ToolPageHost
 import com.cufiles.ui.components.*
 import com.cufiles.ui.glass.*
 import com.cufiles.ui.picker.SaveDirectoryPicker
 import com.cufiles.ui.remote.StorageIcon
 import com.cufiles.ui.settings.CuSmallTitle
 import com.cufiles.ui.settings.SettingsCardHorizontalOutset
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.glass.GlassDialogButton
-import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Android
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.material.GlassCapsule
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -71,24 +86,39 @@ internal fun ApkExtractorPage(tasks: FileContextMenuState, toast: CuToastHostSta
     val userList = rememberLazyListState()
     val systemList = rememberLazyListState()
     val list = if (tab == 0) userList else systemList
-    val header = rememberScrollHeader(list.canScrollBackward)
+    val bars = if (isGlassFeatureEnabled()) rememberLayerBackdrop(backgroundColor = colors.background) else null
+    var bounce by remember(list) { mutableFloatStateOf(0f) }
+    val scrolled by remember(list) { derivedStateOf { list.canScrollBackward || bounce < -1f } }
+    val threshold = with(LocalDensity.current) { 48.dp.toPx() }
+    val armed by remember(list, threshold) { derivedStateOf { bounce <= -threshold } }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshed by remember { mutableStateOf(false) }
+    fun refresh() {
+        if (!refreshing) {
+            refreshing = true
+            refreshed = false
+            reload++
+        }
+    }
+    // The library reports the damped overscroll including spring frames. Only a real release can reload.
+    LaunchedEffect(list, threshold) {
+        list.interactionSource.interactions.collect { event ->
+            if (event is DragInteraction.Stop && armed && !list.canScrollForward) refresh()
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (refreshOnResume) { refreshOnResume = false; reload++ }
+        if (refreshOnResume) { refreshOnResume = false; refresh() }
     }
     LaunchedEffect(reload) {
         error = null
-        catalog = null
-        try { catalog = InstalledApks.list(context.applicationContext) }
+        try {
+            catalog = InstalledApks.list(context.applicationContext)
+            refreshed = refreshing
+        }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message ?: "无法读取应用列表" }
-    }
-    val request = picker
-    if (request != null) {
-        SaveDirectoryPicker(request.fileName, onCancel = { picker = null }) { folder ->
-            picker = null
-            tasks.extractApk(request, folder)
-        }
-        return
+        finally { refreshing = false }
+        if (refreshed) { delay(900); refreshed = false }
     }
     val query = search.text.toString().trim()
     val data = catalog
@@ -98,7 +128,9 @@ internal fun ApkExtractorPage(tasks: FileContextMenuState, toast: CuToastHostSta
             it.label.contains(query, true) || it.packageName.contains(query, true)
         }
     }
-    LaunchedEffect(query) { if (query.isNotEmpty()) list.scrollToItem(0) }
+    LaunchedEffect(query) {
+        if (query.isNotEmpty()) { userList.scrollToItem(0); systemList.scrollToItem(0) }
+    }
     val output = tasks.apkDestination
     fun back() {
         when {
@@ -110,33 +142,18 @@ internal fun ApkExtractorPage(tasks: FileContextMenuState, toast: CuToastHostSta
             else -> onBack()
         }
     }
-    BackHandler { back() }
-    CompositionLocalProvider(LocalCuGlassMenuBackdropHost provides host, LocalCuGlassMenus provides menus) {
-        Scaffold(containerColor = colors.background, snackbarHost = { CuToastHost(toast) }, topBar = {
-            header.Bar {
-                SmallTopAppBar(title = "APK 提取", color = Color.Transparent, navigationIcon = {
-                    IconButton(onClick = ::back) { CuIcon(CuSymbols.back, "返回") }
-                }, actions = {
-                    CuTaskStatusBar(tasks, anchor, { taskPanel = it })
-                }, bottomContent = {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextField(state = search, modifier = Modifier.fillMaxWidth(), label = "搜索应用名或包名",
-                            useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine,
-                            colors = TextFieldDefaults.textFieldColors(backgroundColor = colors.surfaceContainer,
-                                labelColor = colors.onSurfaceVariantSummary),
-                            insideMargin = DpSize(14.dp, 0.dp), cornerRadius = 24.dp,
-                            leadingIcon = { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                                CuIcon(CuSymbols.search, null, size = 19.dp, tint = colors.onSurfaceVariantSummary)
-                            } }, trailingIcon = { if (search.text.isNotEmpty()) SearchClearButton(
-                                onClick = { search.clearText() }, modifier = Modifier.size(44.dp), contentDescription = "清空搜索内容") })
-                        TabRowWithContour(tabs = listOf("用户应用 ${groups.first.size}", "系统应用 ${groups.second.size}"),
-                            selectedTabIndex = tab, onTabSelected = { focus.clearFocus(); tab = it },
-                            modifier = Modifier.fillMaxWidth(), minWidth = 1.dp, height = 42.dp)
-                    }
-                })
+    BackHandler(enabled = picker == null) { back() }
+    ToolPageHost(child = picker, detail = { request ->
+        SaveDirectoryPicker(request.fileName, onCancel = { picker = null }) { folder ->
+            if (picker === request) {
+                picker = null
+                tasks.extractApk(request, folder)
             }
-        }, popupHost = {
+        }
+    }) {
+    CompositionLocalProvider(LocalCuGlassMenuBackdropHost provides host, LocalCuGlassMenus provides menus) {
+        // Overlay sampling includes the title and both controls. The bar itself only samples the list.
+        Scaffold(contentWindowInsets = WindowInsets(0), containerColor = Color.Transparent, popupHost = {
             CuGlassMenuLayer(menus)
             Box(Modifier.fillMaxSize()) { CuTaskPanelHost(tasks, anchor, taskPanel, { taskPanel = it }, tasks::openDetail) }
             FileTransferDetailHost(tasks)
@@ -157,20 +174,36 @@ internal fun ApkExtractorPage(tasks: FileContextMenuState, toast: CuToastHostSta
                 }
             }
             MiuixPopupHost()
-        }) { padding ->
-            Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(host).then(header.content()), contentAlignment = Alignment.TopCenter) {
+        }) {
+        Scaffold(Modifier.fillMaxSize().cuGlassMenuBackdrop(host), containerColor = colors.background,
+            snackbarHost = { CuToastHost(toast) }, popupHost = {}, topBar = {
+                GlassTopAppBar(title = "APK 提取", expandable = false, isContentScrolled = scrolled,
+                    backdrop = bars, progressiveBlur = bars != null,
+                    modifier = if (bars == null) Modifier.background(colors.background) else Modifier,
+                    navigationIcon = {
+                        GlassIconButton(onClick = ::back) {
+                            CuIcon(MiuixIcons.Symbol.ChevronBackward, "返回", size = 28.dp)
+                        }
+                    }, actions = { CuTaskStatusBar(tasks, anchor, { taskPanel = it }) },
+                    bottomContent = {
+                        ApkFilters(search, listOf("用户应用 ${groups.first.size}", "系统应用 ${groups.second.size}"),
+                            tab, bars, scrolled) { focus.clearFocus(); tab = it }
+                    })
+            }) { padding ->
+            Box(Modifier.fillMaxSize().then(if (bars != null) Modifier.layerBackdrop(bars) else Modifier)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding(),
+                contentAlignment = Alignment.TopCenter) {
                 if (data == null && error == null) {
                     InfiniteProgressIndicator(color = colors.primary, modifier = Modifier.align(Alignment.Center))
                 } else key(tab) {
-                    LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().overScrollVertical(), state = list,
+                    LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().consumeWindowInsets(padding)
+                        .overScrollVertical(onOffsetChanged = { bounce = it })
+                        .semantics { customActions = listOf(CustomAccessibilityAction("刷新应用列表") { refresh(); true }) },
+                        state = list,
                         contentPadding = PaddingValues(top = padding.calculateTopPadding() + 4.dp,
                             bottom = padding.calculateBottomPadding() + 18.dp), overscrollEffect = null) {
                         item {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CuSmallTitle(text = "${data?.channel ?: "应用列表"} · ${entries.size} 项",
-                                    modifier = Modifier.weight(1f), insideMargin = PaddingValues(horizontal = 8.dp))
-                                IconButton(onClick = { reload++ }) { CuIcon(CuSymbols.refresh, "刷新应用列表", size = 20.dp) }
-                            }
+                            CuSmallTitle(text = "${data?.channel ?: "应用列表"} · ${entries.size} 项")
                         }
                         if (data?.restricted == true || error != null) item {
                             Card(Modifier.fillMaxWidth().padding(horizontal = SettingsCardHorizontalOutset, vertical = 6.dp)) {
@@ -200,9 +233,57 @@ internal fun ApkExtractorPage(tasks: FileContextMenuState, toast: CuToastHostSta
                             }
                         }
                     }
+                    val pulling by remember(list) { derivedStateOf { bounce < -12f } }
+                    androidx.compose.animation.AnimatedVisibility(pulling || refreshing || refreshed,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 6.dp),
+                        enter = androidx.compose.animation.fadeIn(Motion.stateChange()),
+                        exit = androidx.compose.animation.fadeOut(Motion.stateChange())) {
+                        Card(cornerRadius = 22.dp, insideMargin = PaddingValues(0.dp)) {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                if (refreshing) InfiniteProgressIndicator(size = 16.dp, color = colors.primary)
+                                Text(when {
+                                    refreshing -> "正在刷新"
+                                    refreshed -> "刷新完成"
+                                    armed -> "松开刷新"
+                                    else -> "上滑刷新"
+                                }, style = MiuixTheme.textStyles.footnote1, color = if (armed) colors.primary else colors.onSurface)
+                            }
+                        }
+                    }
                 }
             }
         }
+        }
+    }
+    }
+}
+
+@Composable
+private fun ApkFilters(search: TextFieldState, tabs: List<String>, selected: Int, bars: LayerBackdrop?,
+                       scrolled: Boolean, onSelect: (Int) -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    val glass = scrolled && bars != null
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val width = Modifier.widthIn(max = 736.dp).fillMaxWidth()
+        val shape = GlassCapsule
+        val effect = if (glass) Modifier.glassPanel(backdrop = bars, shape = shape,
+            material = GlassSearchOverlayDefaults.material(), stroke = GlassSearchOverlayDefaults.stroke(),
+            shadow = GlassSearchOverlayDefaults.shadow(), shading = false) else Modifier
+        GlassTextField(state = search, modifier = width.then(effect), label = "搜索应用名或包名",
+            useLabelAsPlaceholder = true, lineLimits = TextFieldLineLimits.SingleLine,
+            colors = GlassTextFieldDefaults.textFieldColors(
+                backgroundColor = if (glass) Color.Transparent else colors.surfaceContainer,
+                labelColor = colors.onSurfaceVariantSummary),
+            insideMargin = DpSize(14.dp, 0.dp), cornerRadius = 24.dp,
+            leadingIcon = { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                CuIcon(CuSymbols.search, null, size = 21.dp, tint = colors.onSurfaceVariantSummary)
+            } }, trailingIcon = { if (search.text.isNotEmpty()) SearchClearButton(
+                onClick = { search.clearText() }, modifier = Modifier.size(44.dp), contentDescription = "清空搜索内容") })
+        GlassSegmentedTabRow(tabs = tabs, selectedIndex = selected, onSelect = onSelect,
+            backdrop = bars ?: rememberLayerBackdrop(), surfaceAlpha = if (glass) 1f else 0f,
+            modifier = width, height = 44.dp)
     }
 }
 
@@ -214,7 +295,7 @@ private fun AppBadge(app: InstalledApk, size: Dp) {
         value = AppIconResolver.get(context).icon(app.packageName, px)
     }
     val bitmap = icon
-    if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.size(size))
+    if (bitmap != null) Image(bitmap.asImageBitmap(), null, Modifier.size(size).squircleClip(size * .24f))
     else StorageIcon(MiuixIcons.Symbol.Android, size, Color(0xFF16BC7B))
 }
 
@@ -231,7 +312,7 @@ private fun AppInfoDialog(app: InstalledApk, onDismiss: () -> Unit, onPick: (Apk
     }
     CuGlassDialog(show = visible, centered = true, title = null, summary = null, onDismissRequest = { visible = false },
         onDismissFinished = { onDismiss(); if (pick) request?.let(onPick) }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
+        Column(Modifier.fillMaxWidth().overScrollVertical().verticalScroll(rememberScrollState(), overscrollEffect = null), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppBadge(app, 60.dp)
             Text(app.label, style = MiuixTheme.textStyles.title3, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)

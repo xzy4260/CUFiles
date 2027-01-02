@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.DpSize
+import com.cufiles.ui.glass.CuGlassDialog
+import top.yukonga.miuix.kmp.basic.Scaffold
 import com.cufiles.data.remote.RemoteConfig
 import com.cufiles.ui.Dimens
 import com.cufiles.ui.components.CuIcon
@@ -77,10 +81,8 @@ fun RemoteCredentialDialog(
     val handle = rememberRemoteFormHandle(initial = initial, isNew = onDelete == null)
     val colors = MiuixTheme.colorScheme
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    Scaffold(containerColor = colors.background) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -117,4 +119,20 @@ fun RemoteCredentialDialog(
             }
         }
     }
+}
+
+/** The secondary dialog stays in the full-window host through its exit animation. */
+@Composable
+internal fun RemoteDialog(onDismiss: () -> Unit, content: @Composable (close: (() -> Unit) -> Unit) -> Unit) {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var afterExit by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val close: (() -> Unit) -> Unit = { next ->
+        if (afterExit == null) {
+            focus.clearFocus(force = true)
+            afterExit = next
+        }
+    }
+    CuGlassDialog(show = afterExit == null, centered = true, title = null, summary = null,
+        insideMargin = DpSize(0.dp, 6.dp), onDismissRequest = { close(onDismiss) },
+        onDismissFinished = { afterExit?.invoke() }) { content(close) }
 }

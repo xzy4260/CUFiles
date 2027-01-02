@@ -11,7 +11,11 @@ import com.cufiles.data.RemoteStoreStore
 import com.cufiles.data.remote.RemoteConfig
 import com.cufiles.data.remote.RemoteCredentials
 import com.cufiles.data.remote.RemoteFormState
+import com.cufiles.data.remote.RemoteProbe
+import com.cufiles.data.remote.RemoteProbeRunner
 import com.cufiles.data.remote.SecureCredentialStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -62,6 +66,37 @@ class RemoteFormHandle internal constructor(
         }
 
     val title: String get() = state.title
+
+    val probeReport: RemoteProbe.Report?
+        get() {
+            revision
+            return state.probeReport
+        }
+
+    private var probeJob: Job? = null
+
+    fun testConnection(scope: CoroutineScope, context: android.content.Context, onResult: ((RemoteProbe.Report) -> Unit)?) {
+        if (probeJob?.isActive == true) return
+        val snapshot = config
+        val login = credentials
+        edit { startProbe(snapshot.urlFor()) }
+        probeJob = scope.launch {
+            val report = RemoteProbeRunner.run(context, snapshot, login, onUpdate = { index, status, detail ->
+                // The runner calls this from IO. Return to the form's scope and ignore late steps.
+                launch {
+                    if (state.probeReport?.running == true) edit { updateProbeStep(index, status, detail) }
+                }
+            })
+            edit { applyProbeFinished(report) }
+            onResult?.invoke(report)
+        }
+    }
+
+    fun dismissTest() {
+        probeJob?.cancel()
+        probeJob = null
+        edit { dismissProbeReport() }
+    }
 
     val canSave: Boolean
         get() {

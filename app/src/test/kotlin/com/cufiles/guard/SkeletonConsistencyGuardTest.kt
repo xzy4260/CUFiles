@@ -1,5 +1,6 @@
 package com.cufiles.guard
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -33,18 +34,13 @@ import java.io.File
  * |---|---|---|
  * | T2-b  Card 内硬编码 horizontal == 0 | 🟢 绿 | 实测 0 |
  * | T3-a  `BasicComponent` ⊆ 白名单 | 🟢 绿 | 9 文件 / 14 点 |
- * | T3-b  miuix `SmallTitle` import == 0 | 🟢 绿 | 见下方"为什么 T3-b 是绿的" |
+ * | T3-b  Miuix `SmallTitle` | 统一封装 | 仅 `CuSmallTitle` 负责颜色和边距 |
  * | T3-e  5 协议文件对 15 原语 == 0 | 🟢 绿 | 实测 0 |
  * | T3-f  行壳函数 0 协议类型 | 🟢 绿 | 15 个顶层函数 / 0 违规 |
  * | T3-d  新 UI 文件必须登记 | 🟢 绿 | 首次录入 |
  * | T3-c  侧栏网络组 `BasicComponent` ≥ 1 | 🔴 **@Ignore** | 现在是 0（侧栏未重做） |
  * | T2-a/T2-c 卡片外边距令牌 == 1 且 12dp | 🔴 **@Ignore** | 现在 2 处声明 |
  * | T1-a/T1-b 分组标题定义 == 1 | 🔴 **@Ignore** | 现在 2 处定义 |
- *
- * ⚠️ **T3-b 的"绿"有个前提**（0.1.22 期间的变化，必须写清）：
- * `ui/remote` 收口后，miuix 原生 `SmallTitle` 的 import 已归零；
- * 而 `AgreementScreen` / `GrantScreen` 两处**仍在使用**（由 T1-b 的 `@Ignore` 断言覆盖，
- * 与 T1-a 同批解除）。**本文件里 T3-b 只断言 import 数 == 0，解除条件见 T1-b。**
  *
  * ## 三条本文件的实现铁律（违反任一条，守门就变成装饰）
  *
@@ -379,44 +375,22 @@ class SkeletonConsistencyGuardTest {
         return out
     }
 
-    /**
-     * **T3-b**：不许 `import top.yukonga.miuix.kmp.basic.SmallTitle`。
-     *
-     * 分组标题只允许一个实现（T1-a）。miuix 原生那个与本项目的 `CuSmallTitle`
-     * **在深色下颜色不同**（`onBackgroundVariant` 带蓝紫 vs `#8F9CAE` 中性灰）——
-     * 同一页里两个分组标题不同色，是"看着像但不像"的直接来源。
-     */
-    private fun smallTitleImports(): List<String> {
-        val out = mutableListOf<String>()
-        for (f in mainSources()) {
-            f.readLines().forEachIndexed { i, line ->
-                if (line.trim() == "import top.yukonga.miuix.kmp.basic.SmallTitle") {
-                    out += "${f.rel()}:第 ${i + 1} 行"
-                }
-            }
-        }
-        return out
+    private fun smallTitleUses(files: List<File>) = files.associate { it.rel() to sanitize(it.readText()) }
+        .filterValues { hits(it, "SmallTitle") > 0 || it.contains("import top.yukonga.miuix.kmp.basic.SmallTitle") }
+
+    /** Check call sites as well as explicit imports. Wildcard imports must not bypass the shared palette. */
+    @Test
+    fun `only CuSmallTitle owns Miuix SmallTitle and its colors`() {
+        val wrapper = "com/cufiles/ui/settings/CuSmallTitle.kt"
+        val uses = smallTitleUses(mainSources())
+        assertEquals(setOf(wrapper), uses.keys)
+        assertEquals(1, hits(uses.getValue(wrapper), "SmallTitle"))
+        assertTrue(uses.getValue(wrapper).contains("MiuixTheme.colorScheme"))
     }
 
     @Test
-    fun `no file imports the miuix SmallTitle`() {
-        val v = smallTitleImports()
-        assertTrue(
-            "这些文件仍在 import miuix 原生 SmallTitle：" + v.joinToString("\n") +
-                "\n\n它与 CuSmallTitle 在深色下颜色不同（onBackgroundVariant 带蓝紫 vs #8F9CAE）。" +
-                "分组标题只允许一个实现。",
-            v.isEmpty(),
-        )
-    }
-
-    /** 反例：造一个 import，必须被抓。 */
-    @Test
-    fun `T3-b catches the miuix SmallTitle import`() {
-        val line = "import top.yukonga.miuix.kmp.basic.SmallTitle"
-        assertTrue(
-            "反例没被抓到 —— T3-b 是空的",
-            line.trim() == "import top.yukonga.miuix.kmp.basic.SmallTitle",
-        )
+    fun `T3-b catches direct calls through star imports`() {
+        assertEquals(1, hits("import top.yukonga.miuix.kmp.basic.*\nSmallTitle(title)\nCuSmallTitle(title)", "SmallTitle"))
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -1211,9 +1185,7 @@ class SkeletonConsistencyGuardTest {
             "T3-a  BasicComponent ⊆ 白名单      " to
                 "violations=${basicComponentViolations(sources).size} → " +
                 if (basicComponentViolations(sources).isEmpty()) "GREEN" else "RED",
-            "T3-b  miuix SmallTitle import      " to
-                "violations=${smallTitleImports().size} → " +
-                if (smallTitleImports().isEmpty()) "GREEN" else "RED(@Ignore)",
+            "T3-b  Miuix SmallTitle            " to "owners=${smallTitleUses(sources).keys}",
             "T3-e  5 协议 × 15 原语             " to run {
                 val root = File(mainSourceRoot())
                 val n = fieldDeclarationFiles.sumOf {

@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +38,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -87,10 +92,12 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AllSdCardData
+import top.yukonga.miuix.kmp.icon.symbol.MyDevice
 import top.yukonga.miuix.kmp.icon.symbol.Android
-import top.yukonga.miuix.kmp.icon.symbol.Router
+import top.yukonga.miuix.kmp.icon.symbol.MiTransfer
+import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -405,10 +412,10 @@ fun CuSidebar(
         ) {
             // 面板形状：**只有右侧两角圆**。贴屏幕左沿的那一侧必须是直角 ——
             // 否则会从圆角里漏出一条底色缝，MIUI 的抽屉也不是那样。
-            val shape = RoundedCornerShape(
+            val shape = rememberSquircleShape(RoundedCornerShape(
                 topEnd = SidebarPanelCornerRadius,
                 bottomEnd = SidebarPanelCornerRadius,
-            )
+            ))
             Box(
                 modifier = Modifier
                     .width(panelWidth)
@@ -599,10 +606,14 @@ private fun SidebarContent(
     // 展开 → `ChevronForward` 转 90° = `⌄`（"点我收起"）；
     // 收起 → 转 0° = `>`（"点我展开"）。与 `CuSymbols.upRotation` 同一套口径。
     val scroll = rememberScrollState()
-    val header = rememberScrollHeader(scroll.canScrollBackward)
-    val headHeight = SidebarHeaderTopPadding + SidebarHeaderActionSize + SidebarHeaderBottomPadding
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.fillMaxSize().then(header.content()).overScrollVertical()
+    // A short drawer can rebound under the header without changing scroll.value at all.
+    var bounce by remember { mutableFloatStateOf(0f) }
+    val overlapped by remember(scroll) { derivedStateOf { scroll.value - bounce > 1f } }
+    val header = rememberScrollHeader(overlapped)
+    val headHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        SidebarHeaderTopPadding + SidebarHeaderActionSize + SidebarHeaderBottomPadding
+    Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().then(header.content()).overScrollVertical(onOffsetChanged = { bounce = it })
             .verticalScroll(scroll, overscrollEffect = null).padding(top = headHeight)) {
             SidebarGroupHeader("本地存储", localExpanded, { localExpanded = !localExpanded })
             AnimatedVisibility(
@@ -651,7 +662,7 @@ private fun SidebarContent(
                             SidebarSwipeActions("tree:${record.number}", treeSwipes, 0,
                                 onClick = { onOpenTree(record) }, onEdit = { onEditTree(record) },
                                 onDelete = { onDeleteTree(record) }) { modifier, click ->
-                                SidebarLocationRow(SidebarSymbols.root, record.title,
+                                SidebarLocationRow(MiuixIcons.Symbol.Folder, record.title,
                                     "${record.location.displayPath} · ${record.original}", click,
                                     modifier = modifier, onLongClick = { onTreeActions(record) })
                             }
@@ -708,13 +719,13 @@ private fun SidebarContent(
                     cornerRadius = SidebarGroupCornerRadius, insideMargin = PaddingValues(0.dp),
                     colors = CardDefaults.defaultColors(color = colors.surfaceContainer, contentColor = colors.onSurface)) {
                     SidebarLocationRow(MiuixIcons.Symbol.HtmlViewer, "单文件 HTML 预览", null, onHtmlPreview,
-                        accent = Color(0xFFFF742E))
+                        accent = Color(0xFFFF7530))
                     HorizontalDivider(Modifier.padding(start = SidebarDividerInset), color = colors.dividerLine)
                     SidebarLocationRow(MiuixIcons.Symbol.Android, "APK 提取", null, onExtractApk,
-                        accent = Color(0xFF16BC7B))
+                        accent = Color(0xFF10B981))
                     HorizontalDivider(Modifier.padding(start = SidebarDividerInset), color = colors.dividerLine)
-                    SidebarLocationRow(MiuixIcons.Symbol.Router, "本地 FTP", null, onLocalFtp,
-                        accent = Color(0xFF7761FA))
+                    SidebarLocationRow(MiuixIcons.Symbol.MiTransfer, "本地 FTP", null, onLocalFtp,
+                        accent = Color(0xFF8161FF))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -724,6 +735,7 @@ private fun SidebarContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(
                         start = SidebarHeaderHorizontalPadding,
                         end = SidebarHeaderHorizontalPadding - SidebarHeaderIconInset,
@@ -887,10 +899,9 @@ private object SidebarSymbols {
      * 用户要的是"根目录"这个**位置**，文件夹图标在本应用里正是这个语义，
      * 且与列表里的文件夹行视觉同源 —— 比一个画坏了的房子更清楚。
      */
-    val root: VariableSymbol = MiuixIcons.Symbol.Folder
+    val root: VariableSymbol = MiuixIcons.Symbol.FolderFill
 
-    /** 「设备存储」：Miuix `AllSdCardData`（存储卡）—— 与"根目录"区分开。 */
-    val storage: VariableSymbol = MiuixIcons.Symbol.AllSdCardData
+    val storage: VariableSymbol = MiuixIcons.Symbol.MyDevice
 
 }
 
@@ -917,7 +928,7 @@ internal val SidebarGroupHorizontalPadding = 8.dp
 internal val SidebarGroupTitlePadding = PaddingValues(horizontal = 18.dp, vertical = 5.dp)
 internal val SidebarGroupCornerRadius = 15.dp
 internal val SidebarRowHeight = 48.dp
-internal val SidebarRowIconSize = 24.dp
+internal val SidebarRowIconSize = 26.dp
 internal val SidebarRowPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
 // Miuix BasicComponent 在图标列和文字之间留 8dp。
 internal val SidebarDividerInset = 10.dp + SidebarRowIconSize + 8.dp

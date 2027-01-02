@@ -147,7 +147,21 @@ internal fun PreviewFindBar(find: PreviewFindState) {
     }
 }
 
-private class PreviewClient(private val folder: File?, val failed: () -> Unit) : WebViewClient() {
+private class PreviewClient(private val folder: File?, val ready: () -> Unit, val failed: () -> Unit) : WebViewClient() {
+    private var frameRequested = false
+
+    // loadDataWithBaseURL only enqueues the document. Wait for Chromium to make the new frame drawable.
+    override fun onPageCommitVisible(view: WebView, url: String?) = requestFrame(view)
+    override fun onPageFinished(view: WebView, url: String?) = requestFrame(view)
+
+    private fun requestFrame(view: WebView) {
+        if (frameRequested) return
+        frameRequested = true
+        view.postVisualStateCallback(0L, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = ready()
+        })
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         request.url.host != PreviewHost || request.url.fragment == null || request.url.path != "/"
 
@@ -180,12 +194,21 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
 }
 
 @Composable
-internal fun HtmlPreviewScreen(html: String, onBack: () -> Unit) {
+internal fun HtmlPreviewScreen(html: String, entered: Boolean, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val find = remember { PreviewFindState() }
     var title by remember(html) { mutableStateOf("") }
     com.cufiles.ui.glass.WebPreviewScaffold(title.ifBlank { "单文件 HTML 预览" }, onBack) {
-        WebPreview(null, PreviewFormat.HTML, html, false, find, onTitle = { title = it })
+        // Draw the loading UI before the first, potentially expensive, system WebView constructor.
+        if (entered) WebPreview(null, PreviewFormat.HTML, html, false, find, onTitle = { title = it })
+        else PreviewLoading()
+    }
+}
+
+@Composable
+private fun PreviewLoading() {
+    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surfaceContainer), contentAlignment = Alignment.Center) {
+        MediaLoadingIndicator(32.dp)
     }
 }
 
@@ -213,7 +236,6 @@ private fun WebPreview(folder: File?, format: PreviewFormat, text: String, parti
                     builtInZoomControls = true
                     displayZoomControls = false
                 }
-                webViewClient = PreviewClient(folder) { error = "网页渲染已停止，请退出预览后重试" }
                 if (onTitle != null) webChromeClient = object : WebChromeClient() {
                     override fun onReceivedTitle(view: WebView, title: String?) {
                         val value = title.orEmpty().trim().take(512)
@@ -232,25 +254,25 @@ private fun WebPreview(folder: File?, format: PreviewFormat, text: String, parti
                 Text(error ?: "系统 WebView 不可用，请安装或启用后重试", color = ink, modifier = Modifier.padding(24.dp))
                 return@Box
             }
-            var rendering by remember { mutableStateOf(false) }
+            val palette = if (markdown) Triple(surface, ink, accent) else null
+            var rendering by remember(web, text, palette) { mutableStateOf(true) }
             // Chromium owns the accelerated surface. Never record this AndroidView in a blur backdrop.
             AndroidView(factory = { web.also(find::attach) }, modifier = Modifier.fillMaxSize().imePadding(),
                 onRelease = { find.detach(it); it.webChromeClient = null; it.destroy() }, update = {})
-            val palette = if (markdown) Triple(surface, ink, accent) else null
             LaunchedEffect(web, text, palette) {
-                rendering = true
                 try {
                     val html = if (markdown) withContext(Dispatchers.Default) {
                         markdownPage(text, surface.css(), ink.css(), accent.css())
                     } else text
+                    web.webViewClient = PreviewClient(folder, ready = { rendering = false },
+                        failed = { error = "网页渲染已停止，请退出预览后重试" })
                     web.loadDataWithBaseURL("https://$PreviewHost/", html, "text/html", "UTF-8", null)
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { error = "无法加载预览" }
                 catch (_: StackOverflowError) { error = "文档嵌套过深，无法预览" }
                 catch (_: OutOfMemoryError) { error = "可用内存不足，无法预览" }
-                finally { rendering = false }
             }
-            if (rendering) MediaLoadingIndicator(24.dp)
+            if (rendering) PreviewLoading()
         }
     }
 }

@@ -107,7 +107,7 @@ fun BoxScope.CuGlassBottomSheet(
     onDismissRequest: () -> Unit,
     onDismissed: () -> Unit,
     title: String?,
-    backdrop: top.yukonga.miuix.kmp.blur.LayerBackdrop,
+    backdrop: top.yukonga.miuix.kmp.blur.LayerBackdrop?,
     modifier: Modifier = Modifier,
     maxWidth: Dp = 560.dp,
     cornerRadius: Dp = 28.dp,

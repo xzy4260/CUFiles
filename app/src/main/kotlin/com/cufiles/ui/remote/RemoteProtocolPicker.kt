@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
@@ -66,8 +63,9 @@ import top.yukonga.miuix.kmp.icon.symbol.CloudCloudDrive
 import top.yukonga.miuix.kmp.icon.symbol.CloudService
 import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.NetworkCollaboration
 import top.yukonga.miuix.kmp.icon.symbol.Router
+import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -150,7 +148,7 @@ internal val ProtocolRowHeight: Dp = 44.dp
  * 8sp 的字压上去糊成一团）。方形徽标是 MIUI 里"应用图标"的标准形态，
  * 与列表的 44dp 行高、`BasicComponent` 的图标列都能对上。
  *
- * 菜单、连接列表和后台连接共用同一套协议色，白色文字与符号在两种主题下保持一致。
+ * 菜单使用 Miuix 彩色符号，已保存的连接用相同的颜色显示协议缩写。
  *
  * @param size 徽标边长（默认 26dp：比 24dp 图标大 1dp 边，够 8sp 的字不贴边）。
  */
@@ -160,7 +158,9 @@ fun RemoteProtocolBadge(
     modifier: Modifier = Modifier,
     size: Dp = RemoteProtocolBadgeSize,
 ) {
-    StorageIconTile(size, protocolColor(protocol), modifier) { accent ->
+    val accent = protocolColor(protocol)
+    Box(modifier.size(size).squircleClip(size * RemoteProtocolBadgeCornerRatio)
+        .background(accent.copy(alpha = RemoteProtocolBadgeFillAlpha)), contentAlignment = Alignment.Center) {
         Text(
             text = remoteProtocolAbbreviation(protocol),
             color = accent,
@@ -175,14 +175,8 @@ fun RemoteProtocolBadge(
 }
 
 @Composable
-private fun StorageIconTile(size: Dp, color: Color, modifier: Modifier = Modifier, icon: @Composable (Color) -> Unit) {
-    Box(modifier.size(size).squircleClip(size * RemoteProtocolBadgeCornerRatio).background(color),
-        contentAlignment = Alignment.Center) { icon(Color.White) }
-}
-
-@Composable
 internal fun StorageIcon(symbol: VariableSymbol, size: Dp = RemoteProtocolBadgeSize, accent: Color = Color(0xFFFFAD21)) {
-    StorageIconTile(size, accent) { color -> CuIcon(symbol, null, size = size * .69f, tint = color) }
+    CuIcon(symbol, null, size = size, weight = SymbolWeights.Medium, tint = accent)
 }
 
 private fun protocolColor(protocol: RemoteProtocol): Color = when (protocol) {
@@ -380,9 +374,9 @@ private fun ProtocolMenuItem(
     onClick: () -> Unit,
 ) {
     val symbol = when (protocol) {
-        RemoteProtocol.FTP -> MiuixIcons.Symbol.NetworkCollaboration
+        RemoteProtocol.FTP -> MiuixIcons.Symbol.Router
         RemoteProtocol.FTPS -> MiuixIcons.Symbol.Lock
-        RemoteProtocol.SFTP -> MiuixIcons.Symbol.Router
+        RemoteProtocol.SFTP -> MiuixIcons.Symbol.PrivacySecurity
         RemoteProtocol.SMB -> MiuixIcons.Symbol.Computer
         RemoteProtocol.WEBDAV -> MiuixIcons.Symbol.CloudService
         RemoteProtocol.S3 -> MiuixIcons.Symbol.CloudCloudDrive
@@ -521,23 +515,6 @@ fun BoxScope.RemoteStoreActionsSheet(
     onConnect: (() -> Unit)? = null,
 ) {
     val host = LocalCuGlassMenuBackdropHost.current
-    val useGlass = isGlassFeatureEnabled() && host != null
-    if (!useGlass) {
-        if (!visible) {
-            androidx.compose.runtime.LaunchedEffect(Unit) { onDismissed() }
-            return
-        }
-        RemoteStoreActionsFallbackSheet(
-            visible = true,
-            config = config,
-            onDismiss = onDismiss,
-            onEdit = onEdit,
-            onDelete = onDelete,
-            onConnect = onConnect,
-        )
-        return
-    }
-
     val colors = MiuixTheme.colorScheme
     var reveal by remember { mutableStateOf(false) }
     LaunchedEffect(visible) {
@@ -552,7 +529,7 @@ fun BoxScope.RemoteStoreActionsSheet(
         onDismissRequest = onDismiss,
         onDismissed = onDismissed,
         title = networkRowTitle(config),
-        backdrop = host.backdrop,
+        backdrop = host?.backdrop,
         maxWidth = 560.dp,
         cornerRadius = 28.dp,
         showHandle = true,
@@ -605,115 +582,6 @@ fun BoxScope.RemoteStoreActionsSheet(
     }
 }
 
-/**
- * 无 glass 能力 / 无 root 宿主时的退化动作面板（原自绘底部 Dialog）。
- * 有 glass 时不会走这里。
- */
-@Composable
-private fun RemoteStoreActionsFallbackSheet(
-    visible: Boolean,
-    config: RemoteConfig,
-    onDismiss: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onConnect: (() -> Unit)?,
-) {
-    if (!visible) return
-    val colors = MiuixTheme.colorScheme
-    var reveal by remember(visible) { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(visible) {
-        kotlinx.coroutines.delay(16)
-        reveal = true
-    }
-
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.windowDimming)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                    .background(colors.surface)
-                    .navigationBarsPadding()
-                    .padding(bottom = 12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(colors.dividerLine),
-                    )
-                }
-                Row(
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RemoteProtocolBadge(protocol = config.protocol)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = networkRowTitle(config),
-                            style = MiuixTheme.textStyles.title4,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = networkRowAddressLine(config) ?: config.urlFor(),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colors.onSurfaceVariantSummary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-
-                AnimatedVisibility(
-                    visible = reveal,
-                    enter = fadeIn(Motion.stateChange()) + expandVertically(Motion.stateChange()),
-                    exit = fadeOut(Motion.stateChange()) + shrinkVertically(Motion.stateChange()),
-                ) {
-                    Column {
-                        if (onConnect != null) {
-                            SheetAction(
-                                symbol = CuSymbols.sync,
-                                title = "连接并打开",
-                                onClick = onConnect,
-                            )
-                        }
-                        SheetAction(
-                            symbol = CuSymbols.pencil,
-                            title = "编辑",
-                            onClick = onEdit,
-                        )
-                        SheetAction(
-                            symbol = CuSymbols.cancel,
-                            title = "删除这条网络存储",
-                            destructive = true,
-                            onClick = onDelete,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 /** 面板里的一行动作（图标 + 文字，按压有下沉反馈）。 */
 @Composable
 private fun SheetAction(

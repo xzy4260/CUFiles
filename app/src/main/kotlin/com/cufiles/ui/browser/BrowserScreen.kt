@@ -176,6 +176,7 @@ fun BrowserScreen(
     directorySearch: DirectorySearch,
     htmlDraft: String,
     onPreviewHtml: (String) -> Unit,
+    onLocalFtp: () -> Unit,
     modifier: Modifier = Modifier,
     // binder 代次：**必须在本函数体外算出来**，再显式传进 `rememberDefaultRepository`。
     // 默认参数的求值顺序在 Compose 里是「按声明顺序、在函数体内」，
@@ -1015,7 +1016,6 @@ fun BrowserScreen(
     val glassMenuBackdropHost = rememberCuGlassMenuBackdropHost()
     val sidebarDialogs = rememberCuGlassMenuBackdropHost()
     var apkPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var ftpPanel by remember { mutableStateOf(false) }
 
     // 文件名最大行数（1.2.0 用户第 ⑥ 条）：`data/AppSettings` 是唯一真值源，
     // 这里只是把它搬进组合。
@@ -1128,7 +1128,7 @@ fun BrowserScreen(
         onMessage = messageSink,
     )
 
-    if (apkPage) {
+    com.cufiles.ui.ToolPageHost(child = Unit.takeIf { apkPage }, detail = {
         ApkExtractorPage(fileMenu, toastHostState, onBack = { apkPage = false }, onVisit = { file ->
             apkPage = false
             val slot = state.activeSlot
@@ -1136,8 +1136,7 @@ fun BrowserScreen(
             if (state.current(slot) != target) state.navigateTo(slot, target)
             state.revealIncoming(target, file.name, slot)
         })
-        return
-    }
+    }) {
     CompositionLocalProvider(
         LocalCuGlassMenus provides glassMenus,
         LocalCuGlassMenuBackdropHost provides glassMenuBackdropHost,
@@ -1956,7 +1955,7 @@ fun BrowserScreen(
             // 因此不构成可见问题。
             CuSidebar(
                 onExtractApk = { setSidebarOpen(false); apkPage = true },
-                onLocalFtp = { ftpPanel = true },
+                onLocalFtp = onLocalFtp,
                 onHtmlPreview = { treeUi.show(SidebarDialog.Html(htmlDraft)) },
                 treeRecords = treeRecords,
                 onPickTree = pickTree,
@@ -2110,37 +2109,28 @@ fun BrowserScreen(
                 onRetryRemote = { remote.retryOpen() },
             )
 
-            // ── 网络存储的三块界面（协议选择 / 凭证录入 / 长按动作）─────────────
-            //
-            // 必须**挂在这棵树的最后一层**（`CuSidebar` 之后、同一个 Box 里）：
-            // - 1.6.0 起**凭证界面是形变浮窗**（不再是独立 `Dialog`）：它按 window
-            //   坐标绝对定位、要一个**全屏 BoxScope**，这层正好是；
-            // - 浮窗要在侧栏**之上**绘制（用户从加号进来时抽屉还开着）——
-            //   本 Box 的子节点按声明顺序绘制，`RemoteStoreHost` 排在 `CuSidebar`
-            //   之后，所以覆盖关系天然正确；
-            // - 关闭后回到侧栏，展开态不丢（侧栏的 `show` 不在这次交互里被改）。
-            //
-            // 长按动作面板仍是 `Dialog`（自带独立 window），理由见它的文档。
-            //
-            // **只挂一次**：`RemoteStoreHost` 内部把三个对话框的"开一个就关另一个"
-            // 收在一处（见 `ui/remote/RemoteStoreHost.kt` 的说明）。分散挂的话，
-            // 一旦某个入口漏挂，表现是"点了加号什么都没发生"。
-            RemoteStoreHostInBox(remote)
-
-            // 临时连接的两段悬窗（探测 / 精简配置）。与 `RemoteStoreHost` 同层：
-            // 它们也是"覆盖在页面之上的浮层"，且要能盖住侧栏。
-            com.cufiles.ui.remote.TemporaryConnectDialog(
-                controller = temporaryConnect,
-                onDismiss = { temporaryConnect.cancel() },
-            )
+        }
+            // Record the file page and drawer together. Keep sheets, dialogs and scrims out of that layer.
+            CompositionLocalProvider(LocalCuGlassMenuBackdropHost provides sidebarDialogs) {
+                RemoteStoreHostInBox(remote)
+                // Scaffold tracks pointer input. An empty host above the file page would consume its taps.
+                if (temporaryConnect.phase != null) {
+                    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0)) {
+                        com.cufiles.ui.remote.TemporaryConnectDialog(
+                            controller = temporaryConnect,
+                            onDismiss = { temporaryConnect.cancel() },
+                        )
+                    }
+                }
+            }
 
             // 0.1.67：长按顶栏笔图标复制路径的专属小提示（蓝底白字、圆角、小尺寸，
             // 在笔图标附近随机位置显示）。Popup 独立于页面布局，盖在侧栏与浮层之上。
             CuCopyPathHintHost(state = copyPathHintState)
-        }
             TreeStorageHost(trees, treeUi, state, messageSink, sidebarDialogs, onPreviewHtml) { setSidebarOpen(false) }
-            if (ftpPanel) LocalFtpPanel(sidebarDialogs, onDismiss = { ftpPanel = false })
         }
+    }
     }
 }
 

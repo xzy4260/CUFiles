@@ -31,6 +31,7 @@ internal data class FtpStatus(
 ) { val running get() = address.isNotEmpty() }
 
 internal object LocalFtp {
+    const val SHOW_PANEL = "com.cufiles.ftp.SHOW_PANEL"
     private const val PREFS = "local_ftp"
     private val current = MutableStateFlow(FtpStatus())
     val status = current.asStateFlow()
@@ -98,9 +99,10 @@ class LocalFtpService : Service() {
             Notification.Builder(this, CHANNEL)
         } else Notification.Builder(this)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = Intent(this, MainActivity::class.java).setAction(LocalFtp.SHOW_PANEL)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         val stop = Intent(this, LocalFtpService::class.java).setAction(STOP)
-        return builder.setSmallIcon(R.drawable.ic_file_operation).setContentTitle("CUFiles · 本地 FTP")
+        return builder.setSmallIcon(R.drawable.ic_local_ftp).setContentTitle("CUFiles · 本地 FTP")
             .setContentText(text).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(this, ID, open, flags))
             .addAction(Notification.Action.Builder(null, "停止", PendingIntent.getService(this, ID, stop, flags)).build()).build()

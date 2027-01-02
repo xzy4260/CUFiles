@@ -102,11 +102,11 @@ class Release077GuardTest {
         val remote = stripComments(read("app/src/main/kotlin/com/cufiles/ui/remote/RemoteProtocolPicker.kt"))
         val sheetStart = remote.indexOf("fun BoxScope.RemoteStoreActionsSheet(")
         assertTrue("RemoteStoreActionsSheet 必须是 BoxScope 扩展（才能挂 glass 底部面板）", sheetStart >= 0)
-        val sheet = remote.substring(sheetStart, remote.indexOf("private fun RemoteStoreActionsFallbackSheet("))
-        assertTrue("网络存储动作面板优先使用 CuGlassBottomSheet", sheet.contains("CuGlassBottomSheet(") && sheet.contains("backdrop = host.backdrop"))
-        assertTrue("仅无 glass 能力 / 无宿主时退回原 Dialog", sheet.contains("if (!useGlass)") && sheet.contains("RemoteStoreActionsFallbackSheet("))
-        val fallback = remote.substringAfter("private fun RemoteStoreActionsFallbackSheet(").take(1200)
-        assertTrue("退化路径仍保留原 Dialog 实现", fallback.contains("androidx.compose.ui.window.Dialog("))
+        val sheet = remote.substring(sheetStart, remote.indexOf("private fun SheetAction("))
+        assertTrue("网络存储动作面板由 Miuix 管理，关闭模糊时使用组件自带的实色背景",
+            sheet.contains("CuGlassBottomSheet(") && sheet.contains("backdrop = host?.backdrop") &&
+                sheet.contains("onDismissed = onDismissed"))
+        assertFalse("不应在侧栏上再创建独立窗口", remote.contains("androidx.compose.ui.window.Dialog"))
 
         val host = stripComments(read("app/src/main/kotlin/com/cufiles/ui/remote/RemoteStoreHost.kt"))
         assertTrue("RemoteStoreHost 保留隐藏后的 actionTarget 以播退场", host.contains("var heldActionTarget by remember") && host.contains("val sheetTarget = actionTargetNow ?: heldActionTarget"))

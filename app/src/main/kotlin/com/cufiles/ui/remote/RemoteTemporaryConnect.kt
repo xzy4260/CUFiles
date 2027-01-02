@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -35,13 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.cufiles.data.PrivilegeLog
 import com.cufiles.data.RemoteStoreStore
 import com.cufiles.data.remote.FtpEncryption
@@ -64,8 +58,8 @@ import com.cufiles.ui.components.CuIcon
 import com.cufiles.ui.components.CuSymbols
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -252,20 +246,7 @@ class TemporaryConnectController internal constructor(
 
     /** 表单里的「测试」：用当前填写值跑一次完整探测（结果留在 [RemoteFormState.probeReport]）。 */
     fun testForm(context: android.content.Context) {
-        val handle = form ?: return
-        val snapshot = handle.config
-        val credentials = handle.credentials
-        scope.launch {
-            RemoteProbeRunner.run(
-                context = context,
-                config = snapshot,
-                credentials = credentials,
-                onUpdate = { index, status, detail ->
-                    handle.state.updateProbeStep(index, status, detail)
-                    handle.bump()
-                },
-            )
-        }
+        form?.testConnection(scope, context, onResult = null)
     }
 
     /**
@@ -435,19 +416,8 @@ fun TemporaryConnectDialog(
     var keyPickerVisible by remember { mutableStateOf(false) }
     val onKeyPicked = rememberKeyImportAction(handle) { keyPickerVisible = false }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.surface)
-                .heightIn(max = 520.dp)
-                .navigationBarsPadding(),
-        ) {
+    RemoteDialog(onDismiss) { close ->
+        Box(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             RemotePickerHost {
             Column(modifier = Modifier.fillMaxSize()) {
                 // ── 标题条 ────────────────────────────────────────────────
@@ -529,39 +499,26 @@ fun TemporaryConnectDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = {
-                            // 悬窗第一帧先建好"全部待办"，再由 runner 逐步点亮。
-                            handle.edit {
-                                startProbe(handle.state.config.urlFor(), System.currentTimeMillis())
-                            }
-                            controller.testForm(context)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            color = colors.surfaceContainerHigh,
-                            contentColor = colors.primary,
-                        ),
+                    GlassDialogButton(
+                        onClick = { controller.testForm(context) },
+                        minWidth = 0.dp,
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
                     ) {
                         Text(text = "测试", style = MiuixTheme.textStyles.button)
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(
-                            color = colors.surfaceContainerHigh,
-                            contentColor = colors.onSurface,
-                        ),
+                    GlassDialogButton(
+                        onClick = { close(onDismiss) }, minWidth = 0.dp,
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
                     ) {
                         Text(text = "取消", style = MiuixTheme.textStyles.button)
                     }
-                    Button(
+                    GlassDialogButton(
                         onClick = {
                             controller.connect(context)
                         },
                         enabled = handle.canSave && controller.phase == TemporaryConnectController.Phase.CREDENTIALS,
-                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary, minWidth = 0.dp,
                         insideMargin = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
                     ) {
                         Text(
@@ -578,8 +535,8 @@ fun TemporaryConnectDialog(
 
     // 表单自己的测试悬窗（与配置界面同一个组件，同样**不自动关闭**）。
     RemoteProbeDialog(
-        report = state.probeReport,
-        onDismiss = { handle.edit { dismissProbeReport() } },
+        report = handle.probeReport,
+        onDismiss = handle::dismissTest,
     )
     KeyFilePickerDialog(
         visible = keyPickerVisible,
