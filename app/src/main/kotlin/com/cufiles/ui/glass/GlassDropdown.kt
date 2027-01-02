@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -268,7 +269,12 @@ fun CuGlassDropdownPreference(
     enabled: Boolean = true,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     inWindow: Boolean = false,
+    destructive: Boolean = false,
 ) {
+    val titleColor = if (destructive) BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error)
+        else BasicComponentDefaults.titleColor()
+    val summaryColor = if (destructive) BasicComponentDefaults.summaryColor(color = MiuixTheme.colorScheme.error)
+        else BasicComponentDefaults.summaryColor()
     // 走哪条路径由**同一个纯函数**判据决定（见 [glassDropdownAvailable]）：
     // 测试钉住的那条判据就是这里真正在用的那一条，不存在"测试测 A、生产走 B"。
     if (!glassDropdownAvailable(hasHost = backdropHost != null, capability = isGlassFeatureEnabled())) {
@@ -283,6 +289,8 @@ fun CuGlassDropdownPreference(
             items = items,
             selectedIndex = selectedIndex,
             title = title,
+            titleColor = titleColor,
+            summaryColor = summaryColor,
             modifier = modifier,
             summary = summary,
             enabled = enabled,
@@ -315,6 +323,8 @@ fun CuGlassDropdownPreference(
         items = items,
         selectedIndex = selectedIndex,
         title = title,
+        titleColor = titleColor,
+        summaryColor = summaryColor,
         modifier = modifier,
         summary = summary,
         enabled = enabled,

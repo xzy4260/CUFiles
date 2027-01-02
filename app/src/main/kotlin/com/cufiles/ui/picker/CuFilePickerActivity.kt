@@ -68,7 +68,7 @@ class CuFilePickerActivity : ComponentActivity() {
         setContent {
             val themeMode by AppSettings.themeMode.collectAsState()
             CuFilesTheme(darkTheme = themeMode.resolveDarkTheme(isSystemInDarkTheme())) {
-                com.cufiles.ui.SystemBarAppearance(MiuixTheme.colorScheme.surfaceContainer)
+                com.cufiles.ui.SystemBarAppearance(MiuixTheme.colorScheme.background)
                 PickerScreen(request, root, start, onCancel = { finish() }, resolve = { paths ->
                     if (request.mode == PickerRequest.Mode.PICK_DIRECTORY) {
                         PickerResult.encodeTree(root, paths.first(), authority)
@@ -201,25 +201,20 @@ private fun <T : Any> PickerScreen(
         }
     }
 
-    var scrolled by remember(current) { mutableStateOf(false) }
-    val surface = MiuixTheme.colorScheme.surfaceContainer
-    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled, surface)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = surface,
+        containerColor = MiuixTheme.colorScheme.background,
         snackbarHost = { CuToastHost(toast) },
         topBar = {
-            header.Bar {
-                PickerTopBar(
-                    title = request.title,
-                    selectedCount = state.selectedCount,
-                    pathText = PickerRoots.displayPath(current),
-                    showsConfirm = state.showsConfirm,
-                    confirmEnabled = state.confirmEnabled && !checking && pane.location == current && pane.error == null,
-                    onClose = onCancel,
-                    onConfirm = { confirm(state.confirmPaths()) },
-                )
-            }
+            PickerTopBar(
+                title = request.title,
+                selectedCount = state.selectedCount,
+                pathText = PickerRoots.displayPath(current),
+                showsConfirm = state.showsConfirm,
+                confirmEnabled = state.confirmEnabled && !checking && pane.location == current && pane.error == null,
+                onClose = onCancel,
+                onConfirm = { confirm(state.confirmPaths()) },
+            )
         },
         bottomBar = {
             Column(Modifier.fillMaxWidth()) {
@@ -234,9 +229,7 @@ private fun <T : Any> PickerScreen(
     ) { padding ->
         PickerPane(
             state = state,
-            modifier = Modifier.fillMaxSize().then(header.content()).padding(bottom = padding.calculateBottomPadding()),
-            topInset = padding.calculateTopPadding(),
-            onScrolled = { scrolled = it },
+            modifier = Modifier.fillMaxSize().padding(padding),
             onRefresh = { browser.refreshPane(state.slot) },
             onRowClicked = { entry ->
                 if (!request.multiSelect && !entry.isDirectory) confirm(listOf(entry.path))

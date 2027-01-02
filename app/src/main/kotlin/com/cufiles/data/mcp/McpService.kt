@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import com.cufiles.MainActivity
 import com.cufiles.R
 import com.cufiles.data.ftp.LocalFtp
@@ -24,12 +25,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+internal data class McpEvent(val number: Int, val tool: String, val time: Long, val success: Boolean? = null)
+
 internal data class McpStatus(val running: Boolean = false, val busy: Boolean = false, val error: String? = null,
-                              val requests: Int = 0, val endpoint: String? = null)
+                             val requests: Int = 0, val endpoint: String? = null, val startedAt: Long = 0,
+                             val calls: Int = 0, val recent: List<McpEvent> = emptyList())
 
 internal object McpServer {
     internal val current = MutableStateFlow(McpStatus())
     val status = current.asStateFlow()
+
+    // Only the tool name and outcome are visible for the current run, never paths, arguments or tokens.
+    fun toolActivity(tool: String, success: Boolean?) {
+        current.update { status ->
+            if (!status.running) status
+            else if (success == null) {
+                val event = McpEvent(status.calls + 1, tool, System.currentTimeMillis())
+                status.copy(calls = event.number, recent = listOf(event) + status.recent.take(2))
+            } else status.copy(recent = status.recent.map { if (it.success == null) it.copy(success = success) else it })
+        }
+    }
 
     fun start(context: Context) {
         if (current.value.running || current.value.busy) return
@@ -83,18 +98,21 @@ class McpService : Service() {
                 require(root == root.canonicalFile && (root == primary || root.path.startsWith(primary.path + "/"))) {
                     "请选择设备共享存储中的目录"
                 }
-                val tools = McpTools(applicationContext, McpFiles(root), media)
+                val tools = McpTools(applicationContext, McpFiles(root, primary), media)
                 launch(Dispatchers.Main.immediate) {
                     McpPreferences.config.collect { if (!it.audio || "ffmpeg" in it.disabled) media.stop() }
                 }
-                val http = McpHttp(if (config.authenticate) McpPreferences.token() else null, tools::respond)
+                val http = McpHttp(McpPreferences.token(config)) { body, peer ->
+                    McpServer.current.update { if (it.running) it.copy(requests = it.requests + 1) else it }
+                    tools.respond(body, peer)
+                }
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(config.address, config.port), 8)
                 val display = if (config.address == "0.0.0.0") LocalFtp.lanAddress()?.hostAddress ?: "127.0.0.1" else config.address
                 val endpoint = "http://$display:${config.port}/mcp"
                 withContext(Dispatchers.Main.immediate) {
                     startForeground(ID, notice(endpoint))
-                    McpServer.current.value = McpStatus(running = true, endpoint = endpoint)
+                    McpServer.current.value = McpStatus(running = true, endpoint = endpoint, startedAt = SystemClock.elapsedRealtime())
                 }
                 while (isActive) {
                     val socket = server.accept()
@@ -103,7 +121,6 @@ class McpService : Service() {
                     launch {
                         try {
                             socket.use { http.serve(it) }
-                            McpServer.current.update { if (it.running) it.copy(requests = it.requests + 1) else it }
                         } catch (e: CancellationException) { throw e }
                         catch (_: IOException) { /* Client left or timed out. */ }
                         catch (_: RuntimeException) { /* A malformed request must not bring down the foreground service. */ }

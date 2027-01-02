@@ -26,7 +26,12 @@ internal class McpTools(
     /** Serialize an entire request, including every step of a script, so relative paths stay coherent. */
     suspend fun respond(body: String, peer: String): String? {
         val config = McpPreferences.config.value
-        val protocol = McpProtocol(config, AppInfo.versionName(context).orEmpty()) { tool, args -> execute(config, peer, tool, args) }
+        val protocol = McpProtocol(config, AppInfo.versionName(context).orEmpty()) { tool, args ->
+            McpServer.toolActivity(tool.title, null)
+            var success = false
+            try { execute(config, peer, tool, args).also { success = true } }
+            finally { McpServer.toolActivity(tool.title, success) }
+        }
         if (operation.tryLock()) return try { protocol.respond(body) } finally { operation.unlock() }
         val pending = runCatching { parseJson(body) as JSONObject }.getOrNull()
         if (pending?.opt("method") != "tools/call" || !pending.has("id")) return protocol.respond(body)
@@ -62,14 +67,18 @@ internal class McpTools(
             }
             else -> null
         }
-        val deletion = if (name == "delete") files.removal(requireNotNull(target), args.optBoolean("recursive"), config) else null
-        val safe = tool.safe || (name == "ffmpeg" && action == "probe") || (name == "app_settings" && args.length() == 0)
-        if (config.needsConsent(name, safe, deletion?.protected == true)) {
+        val deletion = if (name == "delete") files.removal(requireNotNull(target), args.optBoolean("recursive")) else null
+        val relocation = if (name in setOf("move", "rename_file", "rename_folder")) files.protectedPath(requireNotNull(target)) else null
+        val copy = name == "copy" && files.ordinaryCopy(requireNotNull(target), requireNotNull(output))
+        val safe = McpProtection.safeOperation(name, action, args.length() > 0, copy)
+        val ask = config.needsConsent(name, safe, deletion?.protected == true || relocation != null)
+        if (ask) {
             val detail = buildString {
                 append("来源 $peer\n")
                 if (target != null) append("路径 ${target.path}\n")
                 if (output != null) append("目标 ${output.path}\n")
                 if (deletion != null) append(deletion.details).append('\n')
+                if (relocation != null) append("受保护目录 $relocation\n")
                 if (name == "current_directory") append("当前目录 ${base.path}\n")
                 for (key in args.keys()) if (key !in setOf("path", "destination", "name", "recursive")) append("$key = ${args.get(key)}\n")
                 append("本次有效 · ${config.timeout} 秒内确认")
@@ -131,7 +140,10 @@ internal class McpTools(
                 val source = requireNotNull(target)
                 try {
                     when (name) {
-                        "copy" -> files.copy(source, output!!)
+                        "copy" -> {
+                            if (!ask && copy) check(files.ordinaryCopy(source, output)) { "复制目标已变化，请重新请求" }
+                            files.copy(source, output!!)
+                        }
                         "move", "rename_file", "rename_folder" -> files.move(source, output!!)
                         "compress" -> files.compress(source, output!!)
                         "extract" -> files.extract(source, output!!)

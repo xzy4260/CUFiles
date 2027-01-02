@@ -327,7 +327,7 @@ private fun Speed(modifier: Modifier, label: String, color: Color, rate: Long, t
 
 /** The phase is read only while drawing. Traffic adds height to each side of the travelling wave. */
 @Composable
-internal fun ServiceParticles(running: Boolean, sending: Boolean, receiving: Boolean, blue: Color, green: Color) {
+private fun ServiceParticles(running: Boolean, sending: Boolean, receiving: Boolean, blue: Color, green: Color) {
     val light = AppSettings.lightRendering
     val angle = if (light) null else rememberInfiniteTransition(label = "ftpParticles").animateFloat(
         0f, (2 * PI).toFloat(), infiniteRepeatable(tween(12500, easing = LinearEasing)), label = "phase")

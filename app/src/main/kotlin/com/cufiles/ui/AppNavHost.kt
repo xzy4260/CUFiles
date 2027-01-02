@@ -920,7 +920,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                     listState = settingsListState,
                 )
 
-                Route.Mcp -> com.cufiles.ui.settings.McpSettingsScreen { popOnce() }
+                Route.Mcp -> com.cufiles.ui.settings.McpDashboard { popOnce() }
                 Route.About -> AboutScreen(
                     onMessage = showAppMessage,
                     onOpenLicenses = { push(Route.Licenses) },

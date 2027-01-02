@@ -109,8 +109,6 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 fun PickerPane(
     state: PickerState,
-    topInset: Dp,
-    onScrolled: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     /**
      * 点了一行之后交给宿主的钩子。
@@ -199,7 +197,7 @@ fun PickerPane(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
                 pullToRefreshState = pullState,
-                contentPadding = PaddingValues(top = topInset + Motion.PullIndicatorTopInset),
+                contentPadding = PaddingValues(top = Motion.PullIndicatorTopInset),
                 refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新", "刷新完成"),
             ) {
                 DirectoryPushHost(
@@ -216,8 +214,6 @@ fun PickerPane(
                     ) {
                         PickerList(
                             state = state,
-                            topInset = topInset,
-                            onScrolled = onScrolled,
                             page = page,
                             contentReady = page == pane.location,
                             suppressEntryReveal = slideActive && deferEntryReveal && page == animatedLocation,
@@ -257,8 +253,6 @@ private fun pickerForwardTransition(
 @Composable
 private fun PickerList(
     state: PickerState,
-    topInset: Dp,
-    onScrolled: (Boolean) -> Unit,
     page: com.cufiles.core.FileLocation,
     contentReady: Boolean,
     suppressEntryReveal: Boolean = false,
@@ -279,10 +273,6 @@ private fun PickerList(
     // 「..」行要不要画：选文件夹时它是**唯一的导航手段**（列表里没有文件），
     // 选文件时也一样。只要有上级就给。
     val interactive = contentReady && page == state.current && !suppressEntryReveal
-    val latestScrolled by androidx.compose.runtime.rememberUpdatedState(onScrolled)
-    LaunchedEffect(listState, interactive) {
-        if (interactive) androidx.compose.runtime.snapshotFlow { listState.canScrollBackward }.collect { latestScrolled(it) }
-    }
     val canGoUp = interactive && state.canGoUp
 
     LazyColumn(
@@ -292,7 +282,7 @@ private fun PickerList(
             .overScrollVertical()
             .scrollEndHaptic()
             .verticalScrollBar(listState),
-        contentPadding = PaddingValues(top = topInset, bottom = Dimens.listBottomInset),
+        contentPadding = PaddingValues(bottom = Dimens.listBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
         overscrollEffect = null,
     ) {

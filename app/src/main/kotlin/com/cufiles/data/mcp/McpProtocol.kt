@@ -44,14 +44,14 @@ internal data class Arg(val type: String = "string", val note: String, val requi
     fun schema() = json("type" to type, "description" to note).apply { choices?.let { put("enum", JSONArray(it)) } }
 }
 
-internal data class McpTool(val name: String, val title: String, val note: String, val safe: Boolean, val args: Map<String, Arg>) {
+internal data class McpTool(val name: String, val title: String, val note: String, val readOnly: Boolean, val args: Map<String, Arg>) {
     fun schema(): JSONObject {
         val props = JSONObject()
         args.forEach { (key, arg) -> props.put(key, arg.schema()) }
         return json("name" to name, "title" to title, "description" to "$title。$note",
             "inputSchema" to json("type" to "object", "properties" to props,
                 "required" to JSONArray(args.filterValues { it.required }.keys), "additionalProperties" to false),
-            "annotations" to json("readOnlyHint" to safe, "destructiveHint" to (name == "delete" || name == "run_code" || name == "call_tool"),
+            "annotations" to json("readOnlyHint" to readOnly, "destructiveHint" to (name == "delete" || name == "run_code" || name == "call_tool"),
                 "openWorldHint" to false))
     }
 
@@ -78,8 +78,8 @@ internal object McpCatalog {
     private val offset = "offset" to Arg("integer", "起始位置，默认 0", false)
     private val limit = "limit" to Arg("integer", "每页项目数，默认 200，最多 500", false)
     private val directory = "path" to path.second.copy(required = false)
-    private fun tool(name: String, title: String, note: String, safe: Boolean, vararg args: Pair<String, Arg>) =
-        McpTool(name, title, note, safe, mapOf(*args))
+    private fun tool(name: String, title: String, note: String, readOnly: Boolean, vararg args: Pair<String, Arg>) =
+        McpTool(name, title, note, readOnly, mapOf(*args))
 
     val tools = listOf(
         tool("current_directory", "查看当前目录", "查看活动栏路径和允许访问的根目录", true),
@@ -92,7 +92,7 @@ internal object McpCatalog {
         tool("rename_folder", "重命名文件夹", "在原目录更改文件夹名称", false, path, newName),
         tool("extract", "解压", "解压归档到新文件夹，最多 4 GiB、50000 个条目", false, path, destination),
         tool("compress", "压缩", "按目标后缀创建 ZIP、7Z、TAR 等归档，保留原文件", false, path, destination),
-        tool("delete", "删除", "永久删除。命中白名单或超出递归限制必须取得本次授权", false, path,
+        tool("delete", "删除", "永久删除。涉及系统或品牌保护目录、超过 2 层或 32 个子项时必须取得本次授权", false, path,
             "recursive" to Arg("boolean", "删除非空目录必须明确传 true", false)),
         tool("apk_info", "APK 信息", "解析 APK 或拆分安装包的清单、版本、权限、架构和签名", true, path),
         tool("image_info", "图片信息", "读取尺寸、格式、色彩和可用的 EXIF 信息", true, path),

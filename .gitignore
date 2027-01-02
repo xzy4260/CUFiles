@@ -39,6 +39,7 @@ captures/
 !/README.md
 /docs/*
 !/docs/images/
+!/docs/MCP.md
 *.bak-*
 *.after-*
 *.bak

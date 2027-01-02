@@ -288,7 +288,7 @@ fun BrowserBottomBar(
         modifier = modifier
             .fillMaxWidth()
             // 铺满安全区，避免列表从圆角外透出。仅操作行绘制平滑圆角。
-            .background(if (onNewEntry == null && !syncEnabled) colors.surfaceContainer else colors.background)
+            .background(colors.background)
             .navigationBarsPadding()
             .padding(horizontal = Dimens.paneCardInset),
     ) {

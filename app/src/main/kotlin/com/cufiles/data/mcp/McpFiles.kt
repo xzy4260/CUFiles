@@ -14,19 +14,71 @@ import kotlinx.coroutines.ensureActive
 
 internal data class McpItem(val file: File, val folder: Boolean, val length: Long, val modified: Long, val depth: Int)
 
-internal data class Removal(val items: List<McpItem>, val types: Set<String>, val depth: Int, val maxDepth: Int) {
-    val protected get() = types.isNotEmpty() || depth > maxDepth
+/** Relative to the device volume, never to the client-selected subdirectory. See docs/MCP.md. */
+internal object McpProtection {
+    const val MAX_DEPTH = 2
+    const val MAX_CHILDREN = 32
+    const val MAX_COPY_BYTES = 64L shl 20
+
+    // Protect public collections themselves without asking for every download or user document.
+    private val collections = setOf("download", "downloads", "documents", "pictures", "movies", "music", "podcasts",
+        "alarms", "audiobooks", "notifications", "ringtones", "bluetooth", "miui", "huawei", "honor", "samsung")
+    // Match whole path components. A transferred phone backup still matters on another brand's phone.
+    private val trees = listOf(
+        "Android", ".android_secure", "LOST.DIR", "DCIM", "Pictures/Screenshots", "Pictures/Camera",
+        "Recordings", "Record", "Sounds", "Music/Recordings", "Music/Sound_recorder", "Music/Recorder",
+        "MIUI/backup", "MIUI/sound_recorder", "MIUI/Gallery", "MIUI/theme", "download_rom",
+        "Huawei/Backup", "HuaweiBackup", "Honor/Backup", "HonorBackup", "Backup", "opbackup",
+        "Samsung/SmartSwitch", "SmartSwitchBackup", "vivo/Backup", "ColorOS/Backup",
+        "Tencent/MicroMsg", "Tencent/MobileQQ", "WhatsApp/Databases", "WhatsApp/Backups",
+    )
+
+    fun protectedPath(relative: String, directory: Boolean): String? {
+        val path = relative.trim('/')
+        if (directory && path.lowercase(Locale.ROOT) in collections) return path
+        return trees.firstOrNull { prefix ->
+            (directory && path.equals(prefix, true)) || path.startsWith("$prefix/", true) ||
+                (directory && prefix.startsWith("$path/", true))
+        }
+    }
+
+    fun safeOperation(name: String, action: String, changesSettings: Boolean, ordinaryCopy: Boolean): Boolean = when (name) {
+        "current_directory", "list_files", "list_folders", "enter_directory", "open_source",
+        "apk_info", "image_info", "video_info", "audio_info" -> true
+        "ffmpeg" -> action == "probe" || action == "stop"
+        "app_settings" -> !changesSettings
+        "copy" -> ordinaryCopy
+        else -> false
+    }
+}
+
+internal data class Removal(val items: List<McpItem>, val protectedPath: String?) {
+    val depth = items.maxOf { it.depth }
+    val protected get() = protectedPath != null || depth > McpProtection.MAX_DEPTH || items.size - 1 > McpProtection.MAX_CHILDREN
     val details get() = buildString {
         append("永久删除 · ${items.count { !it.folder }} 个文件，${items.count { it.folder }} 个文件夹")
-        append("\n递归深度 $depth 层，限制 $maxDepth 层")
-        if (depth > maxDepth) append("（已超限）")
-        if (types.isNotEmpty()) append("\n命中删除白名单 ${types.joinToString()}")
+        if (depth > McpProtection.MAX_DEPTH) append("\n递归深度 $depth 层，超过 ${McpProtection.MAX_DEPTH} 层")
+        if (items.size - 1 > McpProtection.MAX_CHILDREN) append("\n子项超过 ${McpProtection.MAX_CHILDREN} 个")
+        protectedPath?.let { append("\n受保护目录 $it") }
     }
 }
 
 /** All MCP paths are confined to one shared-storage tree, including archive members and output files. */
-internal class McpFiles(val root: File) {
-    init { require(root.isAbsolute && root == root.canonicalFile && root.isDirectory && root.canRead()) { "不可访问的 MCP 根目录" } }
+internal class McpFiles(val root: File, private val volume: File = root) {
+    init {
+        require(root.isAbsolute && root == root.canonicalFile && root.isDirectory && root.canRead() &&
+            (root == volume || root.path.startsWith(volume.path + File.separator))) { "不可访问的 MCP 根目录" }
+    }
+
+    fun protectedPath(target: File, directory: Boolean = target.isDirectory) =
+        McpProtection.protectedPath(target.relativeTo(volume).invariantSeparatorsPath, directory)
+
+    fun ordinaryCopy(from: File, to: File): Boolean {
+        if (!from.isFile || from.length() > McpProtection.MAX_COPY_BYTES) return false
+        return listOf(from, to).all { item ->
+            protectedPath(item, false) == null && item.relativeTo(volume).invariantSeparatorsPath.split('/').none { it.startsWith('.') }
+        }
+    }
 
     fun contains(file: File) = file == root || file.path.startsWith(root.path + File.separator)
 
@@ -70,15 +122,10 @@ internal class McpFiles(val root: File) {
         return result
     }
 
-    suspend fun removal(target: File, recursive: Boolean, config: McpConfig): Removal {
+    suspend fun removal(target: File, recursive: Boolean): Removal {
         val entries = tree(target)
         require(recursive || entries.size == 1) { "非空目录需显式设置 recursive=true" }
-        val matched = linkedSetOf<String>()
-        for (entry in entries) if (!entry.folder) {
-            val name = entry.file.name.lowercase(Locale.ROOT)
-            config.protectedTypes.filterTo(matched) { it == "*" || name.endsWith(".$it") }
-        }
-        return Removal(entries, matched, entries.maxOf { it.depth }, config.depth)
+        return Removal(entries, protectedPath(target))
     }
 
     suspend fun remove(plan: Removal) {
