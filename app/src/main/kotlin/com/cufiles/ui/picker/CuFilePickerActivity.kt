@@ -68,7 +68,7 @@ class CuFilePickerActivity : ComponentActivity() {
         setContent {
             val themeMode by AppSettings.themeMode.collectAsState()
             CuFilesTheme(darkTheme = themeMode.resolveDarkTheme(isSystemInDarkTheme())) {
-                com.cufiles.ui.SystemBarAppearance()
+                com.cufiles.ui.SystemBarAppearance(MiuixTheme.colorScheme.surfaceContainer)
                 PickerScreen(request, root, start, onCancel = { finish() }, resolve = { paths ->
                     if (request.mode == PickerRequest.Mode.PICK_DIRECTORY) {
                         PickerResult.encodeTree(root, paths.first(), authority)
@@ -202,10 +202,11 @@ private fun <T : Any> PickerScreen(
     }
 
     var scrolled by remember(current) { mutableStateOf(false) }
-    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled, MiuixTheme.colorScheme.surface)
+    val surface = MiuixTheme.colorScheme.surfaceContainer
+    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled, surface)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MiuixTheme.colorScheme.surface,
+        containerColor = surface,
         snackbarHost = { CuToastHost(toast) },
         topBar = {
             header.Bar {

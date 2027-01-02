@@ -47,6 +47,9 @@ internal object AudioDecoder {
     external fun read(handle: Long, buffer: ByteBuffer): Int
     external fun seek(handle: Long, position: Long): Boolean
     external fun close(handle: Long)
+    external fun muxOpen(input: Int, output: Int, format: String, mode: Int): Long
+    external fun muxStep(handle: Long): Int
+    external fun muxClose(handle: Long)
 }
 
 /** 归档及网络流转为可随机读取的匿名文件，描述符关闭后由系统回收。 */

@@ -1654,7 +1654,7 @@ fun DragPreviewOverlay(host: CrossPaneDragHost) {
             symbol = com.cufiles.ui.components.fileTypeSymbol(entry),
             name = entry.name,
             tint = com.cufiles.ui.components.fileTypeTint(entry),
-            thumbnail = null,
+            thumbnail = dragApkIcon(entry),
             iconRes = com.cufiles.ui.components.fileTypeIconRes(entry),
         )
     }

@@ -128,17 +128,8 @@ internal fun FileEntryIcon(
 
 @Composable
 private fun FilePreviewIcon(entry: FileEntry, size: Dp, kind: FileKind) {
-    val context = LocalContext.current.applicationContext
     val side = Dimens.listItemIconBoxSize
-    val pixels = with(LocalDensity.current) { side.roundToPx().coerceIn(24, 192) }
-    val key = remember(entry, pixels) { ThumbnailKey(entry.id, entry.path, entry.lastModified, entry.size, kind, pixels) }
-    var frame by remember(key) { mutableStateOf(FileThumbnails.cached(key)) }
-    LaunchedEffect(key) {
-        if (frame == null) {
-            kotlinx.coroutines.delay(if (entry.remote) 450 else 80)
-            frame = FileThumbnails.load(context, entry, key)
-        }
-    }
+    val frame = rememberThumbnail(entry, kind, dragging = false)
     Box(Modifier.size(side), contentAlignment = Alignment.Center) {
         Crossfade(frame, animationSpec = Motion.stateChange(), label = "fileThumbnail") { bitmap ->
             if (bitmap == null) FileTypeGlyph(entry, size)
@@ -147,6 +138,28 @@ private fun FilePreviewIcon(entry: FileEntry, size: Dp, kind: FileKind) {
                 modifier = Modifier.size(side).squircleClip(if (kind == FileKind.PACKAGE) 6.dp else 5.dp))
         }
     }
+}
+
+/** The drag layer uses the row's exact cache key, even when its tile has a different size. */
+@Composable
+internal fun dragApkIcon(entry: FileEntry): ImageBitmap? {
+    if (thumbnailKind(entry) != FileKind.PACKAGE) return null
+    return rememberThumbnail(entry, FileKind.PACKAGE, dragging = true)?.asImageBitmap()
+}
+
+@Composable
+private fun rememberThumbnail(entry: FileEntry, kind: FileKind, dragging: Boolean): android.graphics.Bitmap? {
+    val context = LocalContext.current.applicationContext
+    val pixels = with(LocalDensity.current) { Dimens.listItemIconBoxSize.roundToPx().coerceIn(24, 192) }
+    val key = remember(entry, pixels) { ThumbnailKey(entry.id, entry.path, entry.lastModified, entry.size, kind, pixels) }
+    var frame by remember(key) { mutableStateOf(FileThumbnails.cached(key)) }
+    LaunchedEffect(key) {
+        if (frame == null) {
+            if (!dragging) kotlinx.coroutines.delay(if (entry.remote) 450 else 80)
+            frame = FileThumbnails.load(context, entry, key)
+        }
+    }
+    return frame
 }
 
 /**

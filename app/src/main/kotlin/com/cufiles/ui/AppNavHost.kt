@@ -91,6 +91,7 @@ sealed interface Route {
      *    内嵌会把它撑成两屏。
      */
     data object About : Route
+    data object Mcp : Route
     data object Licenses : Route
     data object HtmlPreview : Route
 
@@ -133,6 +134,7 @@ sealed interface Route {
             Browser -> 3
             Settings -> 4
             About -> 5
+            Mcp -> 12
             Licenses -> 10
             HtmlPreview -> 11
             // ⚠️ 必须是**没被用过的号**（见 [Editor] 的 KDoc：同号会让两个方向都判成前进）。
@@ -150,6 +152,7 @@ sealed interface Route {
             Browser -> "browser"
             Settings -> "settings"
             About -> "about"
+            Mcp -> "mcp"
             Licenses -> "licenses"
             HtmlPreview -> "html-preview"
             Editor -> "editor"
@@ -168,6 +171,7 @@ sealed interface Route {
             "browser" -> Browser
             "settings" -> Settings
             "about" -> About
+            "mcp" -> Mcp
             "licenses" -> Licenses
             "html-preview" -> HtmlPreview
             else -> Welcome
@@ -309,7 +313,6 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     //    否则转场途中任何一次重组（遮罩自己每帧都在动）都会重算，
     //    而此时持有者已经更新成新页了 ⇒ 又翻成 `true`。
     val directionAnchor = remember { RouteDirectionAnchor(route) }
-    val aboutReturn = remember(route) { directionAnchor.value == Route.About && route == Route.Settings }
     val transitionForward: Boolean = remember(route) {
         // 本块在**组合期**执行，`SideEffect`（更新持有者）还没跑 ⇒ 读到的仍是"上一页"。
         //
@@ -426,6 +429,10 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     var sidebarOpen by remember { mutableStateOf(false) }
     // The notification may arrive over an editor or a picker. Keep that page and its draft alive.
     val main = LocalActivity.current as? com.cufiles.MainActivity
+    DisposableEffect(main, navHostNavigator) {
+        if (main != null) com.cufiles.data.mcp.McpDirectory.attach(navHostNavigator)
+        onDispose { com.cufiles.data.mcp.McpDirectory.detach(navHostNavigator) }
+    }
     var ftpOpen by rememberSaveable {
         val launch = main?.intent
         mutableStateOf(launch?.action == LocalFtp.SHOW_PANEL &&
@@ -764,7 +771,6 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 // （`AnimatedContent` 没有 `isTop` / `directUnder` 这样的观测量），
                 // 而它两侧取的**是同一对常量**，所以不可能再漂成两种速度。
                 val forward = targetState.order >= initialState.order
-                val returningFromAbout = initialState == Route.About && targetState == Route.Settings
 
                 // 角色 → 行程。两条都是**方向无关**的常量。
                 //
@@ -781,20 +787,21 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 val exitTravel = if (forward) underTravel else topTravel
 
                 val enter = slideInHorizontally(
-                    animationSpec = if (returningFromAbout) Motion.aboutReturn() else Motion.navPageEnter(forward),
+                    animationSpec = Motion.navPageEnter(forward),
                     initialOffsetX = { width ->
                         // 栈顶：从右边缘 +1.0w 进来；下层：从左 −0.25w 归位。
                         (width * enterTravel).toInt() * if (forward) 1 else -1
                     },
                 )
                 val exit = slideOutHorizontally(
-                    animationSpec = if (returningFromAbout) Motion.aboutReturn() else Motion.navPageExit(forward),
+                    animationSpec = Motion.navPageExit(forward),
                     targetOffsetX = { width ->
                         // 下层：往左退到 −0.25w；栈顶：往右走到 +1.0w 出屏。
                         (width * exitTravel).toInt() * if (forward) -1 else 1
                     },
                 )
-                enter togetherWith exit
+                // Keep the covering page on top in both directions, including interrupted returns.
+                (enter togetherWith exit).apply { targetContentZIndex = targetState.order.toFloat() }
             },
             label = "onboarding",
         ) { current ->
@@ -904,6 +911,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                     // 1.3.0 第 ② 条：关于是**单独按钮进入**的子页 ⇒ 压栈到 [Route.About]。
                     // 不直接 `route = Route.About`：那是"替换当前页"，返回时会跳过设置页。
                     onOpenAbout = { push(Route.About) },
+                    onOpenMcp = { push(Route.Mcp) },
                     onOpenNotices = { push(Route.Notices) },
                     // 1.7.2（用户第 ② 条）：滚动位置与顶栏折叠态由**本层**持有 ——
                     // 否则进关于页时这一支被 `AnimatedContent` 回收，返回后整页跳一下。
@@ -912,6 +920,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                     listState = settingsListState,
                 )
 
+                Route.Mcp -> com.cufiles.ui.settings.McpSettingsScreen { popOnce() }
                 Route.About -> AboutScreen(
                     onMessage = showAppMessage,
                     onOpenLicenses = { push(Route.Licenses) },
@@ -1010,8 +1019,9 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 // `forward` 必须传下去：miuix 的遮罩画在**被盖住的那页**上
                 // （`scrimFraction = relativeDepth`），而"被盖住"在前进/返回两个方向
                 // 上指的是**不同的那一页**。判据推导见 `PageDimScrim` 的注释。
-                PageDimScrim(forward = transitionForward, aboutReturn = aboutReturn)
+                PageDimScrim(forward = transitionForward)
             }
+            androidx.activity.compose.BackHandler(enabled = current != route) { }
         }
 
         // 0.1.67：导航层专属 Toast（编辑器 / 启动授权失效）—— 底部居中。
@@ -1031,6 +1041,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
         if (ftpOpen && route != Route.Grant && route != Route.Welcome) {
             LocalFtpPanel(ftpHost.takeIf { route.canSampleForFtp() }, onDismiss = { ftpOpen = false })
         }
+        com.cufiles.ui.settings.McpApprovalHost(ftpHost.takeIf { !ftpOpen && route.canSampleForFtp() })
     }
 }
 
@@ -1151,7 +1162,7 @@ internal fun <T : Any> ToolPageHost(
  *   在两个方向上**不是同一页**。
  */
 @Composable
-private fun AnimatedContentScope.PageDimScrim(forward: Boolean, aboutReturn: Boolean = false) {
+private fun AnimatedContentScope.PageDimScrim(forward: Boolean) {
     // `Transition<EnterExitState>` 暴露 `currentState` / `targetState`
     // （`initialState` 只在 `AnimatedContentTransitionScope` 上，`AnimatedContentScope.transition` 没有）：
     //
@@ -1194,7 +1205,7 @@ private fun AnimatedContentScope.PageDimScrim(forward: Boolean, aboutReturn: Boo
     // 不需自起协程、不需 `MutatorMutex`，一次转场里只有**一个**时钟在跑。
     // 这正是"参考实现只有一条 `progress`"在 `AnimatedContent` 世界里的等价物。
     val scrim = transition.animateFloat(
-        transitionSpec = { if (aboutReturn) Motion.aboutReturn() else Motion.navPageExit(forward) },
+        transitionSpec = { Motion.navPageExit(forward) },
         label = "pageDimScrim",
     ) { state ->
         // ⚠️ 这个映射的**唯一正确形状**：`startAt` 必须绑在 `current`（本次转场
@@ -1253,16 +1264,24 @@ private fun AnimatedContentScope.PageDimScrim(forward: Boolean, aboutReturn: Boo
  * 的口径一致，见 `MiuixTheme` 里 `isDark = background.luminance() < 0.5f`）。
  */
 @Composable
-internal fun SystemBarAppearance() {
+internal fun SystemBarAppearance(surface: Color = MiuixTheme.colorScheme.surface) {
     val activity = LocalActivity.current
     val view = LocalView.current
-    val surface = MiuixTheme.colorScheme.surface
     LaunchedEffect(activity, surface) {
+        val color = surface.toArgb()
+        activity?.window?.let { window ->
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                window.isNavigationBarContrastEnforced = false
+                @Suppress("DEPRECATION")
+                if (android.os.Build.VERSION.SDK_INT < 35) window.isStatusBarContrastEnforced = false
+            }
+        }
         if (activity != null && android.os.Build.VERSION.SDK_INT >= 33) {
-            val color = surface.toArgb()
             activity.setTaskDescription(android.app.ActivityManager.TaskDescription.Builder()
                 .setLabel(activity.getString(com.cufiles.R.string.app_name))
-                .setPrimaryColor(color).setBackgroundColor(color).build())
+                .setPrimaryColor(color).setBackgroundColor(color)
+                .setStatusBarColor(color).setNavigationBarColor(color).build())
         }
     }
     val isDarkBackground = MiuixTheme.colorScheme.background.luminance() < 0.5f

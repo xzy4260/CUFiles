@@ -2,7 +2,7 @@
 
 CUFiles uses FFmpeg 7.1.6 from https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz under the GNU Lesser General Public License, version 2.1 or later. The unmodified upstream archive is included here. SHA-256 is `d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f`. See `COPYING.LGPLv2.1` and the copyright headers of the corresponding upstream sources.
 
-The application loads the replaceable `libcufiles_audio.so` library using JNI. The library includes the FFmpeg libraries avformat, avcodec, swresample and avutil. Network protocols, programs, and video decoders are disabled. The Android app and JNI wrapper do not modify FFmpeg. Users may replace the library, including for debugging their modifications. The JNI wrapper `app/src/main/cpp/audio.c` is also distributed here under LGPL-2.1-or-later.
+The application loads the replaceable `libcufiles_audio.so` library using JNI. The library includes the FFmpeg libraries avformat, avcodec, swresample and avutil. It decodes audio and copies encoded audio and video streams between supported containers for MCP. The adapter receives file descriptors from the app. Network protocols, programs, and video decoders are disabled. The Android app and JNI wrapper do not modify FFmpeg. Users may replace the library, including for debugging their modifications. The JNI wrapper `app/src/main/cpp/audio.c` is also distributed here under LGPL-2.1-or-later.
 
 ## Rebuild and relink
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the optional, audio-only JNI library from the unmodified FFmpeg release.
+# Audio decoding and stream-copy muxing from the unmodified FFmpeg release.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source_dir=$(realpath "${FFMPEG_SRC:?Set FFMPEG_SRC to the extracted FFmpeg 7.1.6 directory}")
@@ -19,7 +19,7 @@ for abi in "${abis[@]}"; do
         *) echo "Unknown ABI $abi" >&2; exit 1 ;;
     esac
     cc="$bin/${target}24-clang"
-    out="$root/app/src/main/jniLibs/$abi"
+    out="${AUDIO_OUTPUT_DIR:-$root/app/src/main/jniLibs}/$abi"
     mkdir -p "$work_dir/$abi" "$out"
     cd "$work_dir/$abi"
     if [[ ! -f ffbuild/config.mak || "$root/tools/build-audio.sh" -nt ffbuild/config.mak ]]; then
@@ -29,6 +29,8 @@ for abi in "${abis[@]}"; do
             --disable-autodetect --disable-x86asm --disable-network --disable-programs \
             --disable-avdevice --disable-avfilter --disable-swscale --disable-everything \
             --enable-zlib --enable-static --disable-shared --enable-swresample \
+            --enable-muxer='mp4,matroska,mov,ipod,adts,mp3,flac,ogg,webm,wav' \
+            --enable-parser='h264,hevc,av1,vp9' --enable-bsf='aac_adtstoasc,extract_extradata' \
             --extra-cflags='-Os -ffunction-sections -fdata-sections -fvisibility=hidden' \
             --enable-demuxer='aac,ac3,eac3,aiff,amr,amrnb,amrwb,ape,asf,au,caf,dsf,dts,dtshd,flac,iff,loas,matroska,mlp,mov,mp3,mpc,mpc8,mpegts,ogg,oma,rm,tak,truehd,tta,w64,wav,wv,wve' \
             --enable-decoder='aac,aac_latm,ac3,eac3,alac,amrnb,amrwb,ape,atrac3,atrac3plus,cook,dca,dsd_lsbf,dsd_lsbf_planar,dsd_msbf,dsd_msbf_planar,dst,flac,mlp,mp1float,mp2float,mp3float,mp3on4float,mpc7,mpc8,opus,ra_144,ra_288,ralf,sipr,tak,truehd,tta,vorbis,wavpack,wmalossless,wmapro,wmav1,wmav2,wmavoice,pcm_*,adpcm_ima_wav,adpcm_ima_qt,adpcm_ms,adpcm_yamaha' \

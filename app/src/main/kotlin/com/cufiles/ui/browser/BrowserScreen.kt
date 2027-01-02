@@ -396,6 +396,11 @@ fun BrowserScreen(
             onOpenUnknown = { entry -> showTargets(entry) },
         )
     }
+    val mainBrowser = LocalActivity.current is com.cufiles.MainActivity
+    androidx.compose.runtime.DisposableEffect(state, mainBrowser) {
+        if (mainBrowser) com.cufiles.data.mcp.McpDirectory.show(state)
+        onDispose { com.cufiles.data.mcp.McpDirectory.hide(state) }
+    }
 
 
     // ── 文件操作悬窗（0.1.24 t5）────────────────────────────────────────
@@ -1129,7 +1134,8 @@ fun BrowserScreen(
     )
 
     com.cufiles.ui.ToolPageHost(child = Unit.takeIf { apkPage }, detail = {
-        ApkExtractorPage(fileMenu, toastHostState, onBack = { apkPage = false }, onVisit = { file ->
+        ApkExtractorPage(fileMenu, toastHostState, onBack = { setSidebarOpen(true); apkPage = false }, onVisit = { file ->
+            setSidebarOpen(false)
             apkPage = false
             val slot = state.activeSlot
             val target = FileLocation.LocalPath.of(file.parentFile!!.path)
@@ -1954,7 +1960,7 @@ fun BrowserScreen(
             // 采不到抽屉的内容 —— 但这两者不可能同时展开（点侧栏按钮时面板已收起），
             // 因此不构成可见问题。
             CuSidebar(
-                onExtractApk = { setSidebarOpen(false); apkPage = true },
+                onExtractApk = { apkPage = true },
                 onLocalFtp = onLocalFtp,
                 onHtmlPreview = { treeUi.show(SidebarDialog.Html(htmlDraft)) },
                 treeRecords = treeRecords,

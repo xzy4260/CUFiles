@@ -59,8 +59,7 @@ static void release_preview(Preview *p) {
     free(p);
 }
 
-JNIEXPORT jlong JNICALL JNI(open)(JNIEnv *env, jobject self, jint fd) {
-    (void)env; (void)self;
+static Preview *open_container(int fd) {
     struct stat st;
     if (fstat(fd, &st) || st.st_size <= 0 || !S_ISREG(st.st_mode)) return 0;
     Preview *p = calloc(1, sizeof(*p));
@@ -82,6 +81,16 @@ JNIEXPORT jlong JNICALL JNI(open)(JNIEnv *env, jobject self, jint fd) {
     p->format->probesize = 4 * 1024 * 1024;
     p->format->max_analyze_duration = 3 * AV_TIME_BASE;
     if (avformat_open_input(&p->format, NULL, NULL, NULL) < 0 || avformat_find_stream_info(p->format, NULL) < 0) goto fail;
+    return p;
+fail:
+    release_preview(p);
+    return NULL;
+}
+
+JNIEXPORT jlong JNICALL JNI(open)(JNIEnv *env, jobject self, jint fd) {
+    (void)env; (void)self;
+    Preview *p = open_container(fd);
+    if (!p) return 0;
     const AVCodec *codec = NULL;
     p->index = av_find_best_stream(p->format, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0);
     if (p->index < 0 || !codec) goto fail;
@@ -111,6 +120,125 @@ static jbyteArray copy_bytes(JNIEnv *env, const void *src, int size) {
     jbyteArray result = (*env)->NewByteArray(env, size);
     if (result) (*env)->SetByteArrayRegion(env, result, 0, size, src);
     return result;
+}
+
+/* Stream-copy operations use the same bounded, descriptor-only input as the player.
+ * Kotlin owns the two descriptors and checks cancellation between packet batches. */
+typedef struct {
+    Preview *source;
+    AVFormatContext *output;
+    AVIOContext *io;
+    int fd, mapping[128], has_packets;
+} Muxer;
+
+static int mux_write(void *opaque, const uint8_t *data, int size) {
+    Muxer *mux = opaque;
+    int written = 0;
+    while (written < size) {
+        ssize_t count = write(mux->fd, data + written, (size_t)(size - written));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return AVERROR(count == 0 ? EIO : errno);
+        written += (int)count;
+    }
+    return written;
+}
+
+static int64_t mux_seek(void *opaque, int64_t offset, int whence) {
+    Muxer *mux = opaque;
+    whence &= ~AVSEEK_FORCE;
+    if (whence == AVSEEK_SIZE) {
+        struct stat st;
+        return fstat(mux->fd, &st) ? AVERROR(errno) : st.st_size;
+    }
+    off_t position = lseek(mux->fd, offset, whence);
+    return position < 0 ? AVERROR(errno) : position;
+}
+
+static void release_muxer(Muxer *mux) {
+    if (!mux) return;
+    avformat_free_context(mux->output);
+    if (mux->io) av_freep(&mux->io->buffer);
+    avio_context_free(&mux->io);
+    release_preview(mux->source);
+    free(mux);
+}
+
+JNIEXPORT jlong JNICALL JNI(muxOpen)(JNIEnv *env, jobject self, jint input, jint output, jstring format, jint mode) {
+    (void)self;
+    struct stat st;
+    if (mode < 0 || mode > 2 || fstat(output, &st) || !S_ISREG(st.st_mode) || st.st_size != 0) return 0;
+    Muxer *mux = calloc(1, sizeof(*mux));
+    if (!mux) return 0;
+    mux->fd = output;
+    mux->source = open_container(input);
+    if (!mux->source) goto fail;
+    AVFormatContext *src = mux->source->format;
+    if (src->nb_streams > 128) goto fail;
+    const char *name = (*env)->GetStringUTFChars(env, format, NULL);
+    if (!name) goto fail;
+    int err = avformat_alloc_output_context2(&mux->output, NULL, name, NULL);
+    (*env)->ReleaseStringUTFChars(env, format, name);
+    if (err < 0 || !mux->output || (mux->output->oformat->flags & AVFMT_NOFILE)) goto fail;
+    uint8_t *buffer = av_malloc(65536);
+    if (!buffer) goto fail;
+    mux->io = avio_alloc_context(buffer, 65536, 1, mux, NULL, mux_write, mux_seek);
+    if (!mux->io) { av_free(buffer); goto fail; }
+    mux->output->pb = mux->io;
+    mux->output->flags |= AVFMT_FLAG_CUSTOM_IO;
+    for (unsigned i = 0; i < 128; i++) mux->mapping[i] = -1;
+    for (unsigned i = 0; i < src->nb_streams; i++) {
+        AVStream *in = src->streams[i];
+        enum AVMediaType type = in->codecpar->codec_type;
+        if (type != AVMEDIA_TYPE_VIDEO && type != AVMEDIA_TYPE_AUDIO) continue;
+        if ((in->disposition & AV_DISPOSITION_ATTACHED_PIC) || in->codecpar->codec_id == AV_CODEC_ID_NONE) continue;
+        if (mode == 1 && (type != AVMEDIA_TYPE_AUDIO || mux->output->nb_streams)) continue;
+        if (mode == 2 && type != AVMEDIA_TYPE_VIDEO) continue;
+        AVStream *out = avformat_new_stream(mux->output, NULL);
+        if (!out || avcodec_parameters_copy(out->codecpar, in->codecpar) < 0) goto fail;
+        out->codecpar->codec_tag = 0;
+        out->time_base = in->time_base;
+        out->avg_frame_rate = in->avg_frame_rate;
+        out->disposition = in->disposition;
+        av_dict_copy(&out->metadata, in->metadata, 0);
+        mux->mapping[i] = out->index;
+    }
+    if (!mux->output->nb_streams || avformat_write_header(mux->output, NULL) < 0) goto fail;
+    return (jlong)(intptr_t)mux;
+fail:
+    release_muxer(mux);
+    return 0;
+}
+
+JNIEXPORT jint JNICALL JNI(muxStep)(JNIEnv *env, jobject self, jlong handle) {
+    (void)env; (void)self;
+    Muxer *mux = (Muxer *)(intptr_t)handle;
+    AVFormatContext *src = mux->source->format;
+    AVPacket *packet = mux->source->packet;
+    for (int i = 0; i < 64; i++) {
+        int result = av_read_frame(src, packet);
+        if (result == AVERROR_EOF) {
+            if (!mux->has_packets || av_write_trailer(mux->output) < 0) return -1;
+            avio_flush(mux->io);
+            return mux->io->error < 0 ? -1 : 0;
+        }
+        if (result < 0) return -1;
+        int index = packet->stream_index;
+        if (index >= 0 && index < 128 && mux->mapping[index] >= 0) {
+            AVStream *out = mux->output->streams[mux->mapping[index]];
+            av_packet_rescale_ts(packet, src->streams[index]->time_base, out->time_base);
+            packet->stream_index = out->index;
+            packet->pos = -1;
+            if (av_interleaved_write_frame(mux->output, packet) < 0 || mux->io->error < 0) return -1;
+            mux->has_packets = 1;
+        }
+        av_packet_unref(packet);
+    }
+    return 1;
+}
+
+JNIEXPORT void JNICALL JNI(muxClose)(JNIEnv *env, jobject self, jlong handle) {
+    (void)env; (void)self;
+    release_muxer((Muxer *)(intptr_t)handle);
 }
 
 JNIEXPORT jbyteArray JNICALL JNI(cover)(JNIEnv *env, jobject self, jlong handle) {

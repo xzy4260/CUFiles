@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -69,47 +70,53 @@ internal fun EditorScreen(
     val searching = page?.find?.expanded == true
     val header = com.cufiles.ui.glass.rememberScrollHeader(!previewing && page?.textScrolled == true, pinned = true)
     val useBlur = Build.VERSION.SDK_INT >= 31 && !com.cufiles.data.AppSettings.lightRendering
-    Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
-        header.Bar {
-            AnimatedContent(searching, modifier = Modifier.fillMaxWidth(), label = "editorToolbar",
-                transitionSpec = {
-                    val direction = if (targetState) 1 else -1
-                    ((fadeIn(Motion.standard(Motion.ContentFade)) + slideInVertically(Motion.standard()) { direction * it / 7 }) togetherWith
-                        (fadeOut(Motion.standard(Motion.ItemExit)) + slideOutVertically(Motion.standard()) { -direction * it / 7 }))
-                        .using(SizeTransform { _, _ -> Motion.standard(Motion.StateChange) })
-                }) { inSearch ->
-                val blur by transition.animateFloat(transitionSpec = { Motion.standard(Motion.StateChange) }, label = "toolbarBlur") {
-                    if (it == EnterExitState.Visible) 0f else 1f
-                }
-                Column(Modifier.fillMaxWidth().graphicsLayer {
-                    if (useBlur) {
-                        val px = blur * 4.dp.toPx()
-                        renderEffect = if (px < .15f) null else BlurEffect(px, px, TileMode.Clamp)
-                    }
-                }) {
-                    if (inSearch && page != null) FindReplacePanel(page, onCloseSearch)
-                    else {
-                        DocumentToolbar(page, state.phase == EditorPhase.EDITABLE, state.save is SaveState.Saving,
-                            canSave, onBack, onSave, format, state.phase != EditorPhase.NEEDS_CHARSET) {
-                            keyboard?.hide()
-                            focus.clearFocus(force = true)
-                            page?.previewing = !previewing
+    var toolbarHeight by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
+        Column(Modifier.fillMaxSize()) {
+            // The toolbar and summary share one sample of the editor, excluding both controls.
+            header.Bar {
+                Column {
+                    AnimatedContent(searching, modifier = Modifier.fillMaxWidth().onSizeChanged { toolbarHeight = it.height },
+                        label = "editorToolbar", transitionSpec = {
+                            val direction = if (targetState) 1 else -1
+                            ((fadeIn(Motion.standard(Motion.ContentFade)) + slideInVertically(Motion.standard()) { direction * it / 7 }) togetherWith
+                                (fadeOut(Motion.standard(Motion.ItemExit)) + slideOutVertically(Motion.standard()) { -direction * it / 7 }))
+                                .using(SizeTransform { _, _ -> Motion.standard(Motion.StateChange) })
+                        }) { inSearch ->
+                        val blur by transition.animateFloat(transitionSpec = { Motion.standard(Motion.StateChange) }, label = "toolbarBlur") {
+                            if (it == EnterExitState.Visible) 0f else 1f
+                        }
+                        Column(Modifier.fillMaxWidth().graphicsLayer {
+                            if (useBlur) {
+                                val px = blur * 4.dp.toPx()
+                                renderEffect = if (px < .15f) null else BlurEffect(px, px, TileMode.Clamp)
+                            }
+                        }) {
+                            if (inSearch && page != null) FindReplacePanel(page, onCloseSearch)
+                            else {
+                                DocumentToolbar(page, state.phase == EditorPhase.EDITABLE, state.save is SaveState.Saving,
+                                    canSave, onBack, onSave, format, state.phase != EditorPhase.NEEDS_CHARSET) {
+                                    keyboard?.hide()
+                                    focus.clearFocus(force = true)
+                                    page?.previewing = !previewing
+                                }
+                            }
                         }
                     }
+                    if (!searching) {
+                        if (page != null && state.format != null) DocumentSummary(entry, page.buffer, state.format, onInfo)
+                        else Spacer(Modifier.height(34.dp))
+                    }
                 }
             }
-        }
-        // Keep the text field, selection and scroll states mounted under the reveal.
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            // Keep only the editor in the toolbar capture. The web renderer is a sibling even during transitions.
-            Column(Modifier.fillMaxSize().then(header.content()).then(if (previewing) Modifier.clearAndSetSemantics {} else Modifier)) {
-                if (!searching) {
-                    if (page != null && state.format != null) DocumentSummary(entry, page.buffer, state.format, onInfo)
-                    else Spacer(Modifier.height(34.dp))
-                }
+            Column(Modifier.weight(1f).fillMaxWidth().then(header.content())
+                .then(if (previewing) Modifier.clearAndSetSemantics {} else Modifier)) {
                 EditorWorkspace(page, state, ime, searching, onInfo, body)
             }
-            if (format != null && page != null) {
+        }
+        // WebView stays outside every recorded layer and reveals from the top of the summary.
+        if (format != null && page != null) {
+            Box(Modifier.fillMaxSize().padding(top = with(LocalDensity.current) { toolbarHeight.toDp() })) {
                 androidx.compose.animation.AnimatedVisibility(visible = previewing,
                     enter = expandVertically(Motion.standard(Motion.PageEnter), expandFrom = Alignment.Top),
                     exit = shrinkVertically(Motion.standard(Motion.ContentFade), shrinkTowards = Alignment.Top),

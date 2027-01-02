@@ -97,7 +97,7 @@ internal fun SelectionDragStack(
                         symbol = fileTypeSymbol(entry),
                         name = entry.name,
                         tint = fileTypeTint(entry),
-                        thumbnail = null,
+                        thumbnail = com.cufiles.ui.browser.dragApkIcon(entry),
                         iconRes = fileTypeIconRes(entry),
                     )
                 }

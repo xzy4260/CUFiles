@@ -186,6 +186,9 @@
 
         <service android:name=".data.ftp.LocalFtpService" android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service android:name=".data.mcp.McpService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver android:name=".data.mcp.McpDecisionReceiver" android:exported="false" />
 
         <!-- requestLegacyExternalStorage 对 targetSdk >= 30 已无效，此处只是兜底声明；
              API 29 的降级通道行为由 core.NativePermissionPolicy 判定。 -->

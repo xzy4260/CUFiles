@@ -112,6 +112,7 @@ class App : Application() {
         // 「不可用」而不是抛：应用照常启动，只是新配置的凭证不会被保存，
         // 界面会显示"凭证未保存"。
         SecureCredentialStore.install(this)
+        com.cufiles.data.mcp.McpPreferences.install(this)
 
         // ── 1.5.0：网络存储的已保存列表（用户第 10 条）
         //

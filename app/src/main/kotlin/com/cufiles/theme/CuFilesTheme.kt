@@ -63,6 +63,9 @@ private fun CuSelectionToolbarScope(content: @Composable () -> Unit) {
         ) {
             content()
             CuSelectionToolbarHost(requests = requests, windowBounds = windowBounds)
+            if (androidx.activity.compose.LocalActivity.current !is com.cufiles.MainActivity) {
+                com.cufiles.ui.settings.McpApprovalHost(null)
+            }
         }
     }
 }

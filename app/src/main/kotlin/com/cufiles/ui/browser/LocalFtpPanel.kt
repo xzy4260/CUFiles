@@ -256,7 +256,7 @@ private fun FtpDashboard(status: FtpStatus, config: FtpConfig, ready: Boolean, s
                     tint = if (copied) green else colors.onSurface, size = 20.dp)
             }
         }
-        FtpParticles(status, blue, green)
+        ServiceParticles(status.running, status.sentPerSecond > 0, status.receivedPerSecond > 0, blue, green)
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("${status.connections} 个连接", color = muted, style = MiuixTheme.textStyles.footnote1)
@@ -327,13 +327,13 @@ private fun Speed(modifier: Modifier, label: String, color: Color, rate: Long, t
 
 /** The phase is read only while drawing. Traffic adds height to each side of the travelling wave. */
 @Composable
-private fun FtpParticles(status: FtpStatus, blue: Color, green: Color) {
+internal fun ServiceParticles(running: Boolean, sending: Boolean, receiving: Boolean, blue: Color, green: Color) {
     val light = AppSettings.lightRendering
     val angle = if (light) null else rememberInfiniteTransition(label = "ftpParticles").animateFloat(
         0f, (2 * PI).toFloat(), infiniteRepeatable(tween(12500, easing = LinearEasing)), label = "phase")
-    val live by animateFloatAsState(if (status.running) 1f else 0f, Motion.panelToggle(), label = "live")
-    val send by animateFloatAsState(if (status.sentPerSecond > 0) 1f else 0f, Motion.panelToggle(), label = "send")
-    val receive by animateFloatAsState(if (status.receivedPerSecond > 0) 1f else 0f, Motion.panelToggle(), label = "receive")
+    val live by animateFloatAsState(if (running) 1f else 0f, Motion.panelToggle(), label = "live")
+    val send by animateFloatAsState(if (sending) 1f else 0f, Motion.panelToggle(), label = "send")
+    val receive by animateFloatAsState(if (receiving) 1f else 0f, Motion.panelToggle(), label = "receive")
     val idle = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(72.dp)) {
         val t = angle?.value ?: 0f

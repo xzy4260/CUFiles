@@ -1,4 +1,4 @@
-CUFiles audio and still image previews use FFmpeg 7.1.6, copyright the FFmpeg developers.
+CUFiles media previews and MCP audio and video processing use FFmpeg 7.1.6, copyright the FFmpeg developers.
 The two native libraries are distributed under the GNU LGPL version 2.1 or later.
 See FFmpeg-LGPL-2.1.txt. The CUFiles source distribution contains the corresponding
 unmodified release archive, JNI adapters and rebuild instructions in third_party/ffmpeg,
