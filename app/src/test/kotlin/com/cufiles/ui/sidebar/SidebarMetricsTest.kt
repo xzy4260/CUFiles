@@ -6,18 +6,18 @@ import org.junit.Test
 
 class SidebarMetricsTest {
     @Test
-    fun `phone drawer leaves about one third of the screen visible`() {
+    fun `phone drawer keeps room for tool names and leaves the other pane visible`() {
         for (screen in listOf(360, 393, 411, 432)) {
             val fraction = sidebarPanelWidth(screen).value / screen
-            assertTrue("$screen dp drawer fills $fraction of the screen", fraction in 0.64f..0.69f)
+            assertTrue("$screen dp drawer fills $fraction of the screen", fraction in 0.70f..0.72f)
         }
     }
 
     @Test
     fun `wide screens cap the drawer and narrow screens keep both header actions accessible`() {
-        assertEquals(300f, sidebarPanelWidth(800).value, 0.01f)
-        assertEquals(300f, sidebarPanelWidth(2400).value, 0.01f)
-        assertEquals(244f, sidebarPanelWidth(320).value, 0.01f)
+        assertEquals(320f, sidebarPanelWidth(800).value, 0.01f)
+        assertEquals(320f, sidebarPanelWidth(2400).value, 0.01f)
+        assertEquals(254f, sidebarPanelWidth(320).value, 0.01f)
         assertEquals(224f, sidebarPanelWidth(280).value, 0.01f)
     }
 

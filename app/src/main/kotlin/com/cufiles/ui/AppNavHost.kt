@@ -420,6 +420,8 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
     // （甚至会莫名其妙地弹出一个抽屉）。`remember` 在进程重建时归零，正是要的语义。
     var sidebarOpen by remember { mutableStateOf(false) }
     val directorySearch = remember(navHostNavigator) { com.cufiles.ui.browser.DirectorySearch() }
+    val taskScope = rememberCoroutineScope()
+    val browserTasks = remember(navHostNavigator, taskScope) { com.cufiles.ui.browser.BrowserTasks(taskScope) }
     var sidebarWasOpen by remember { mutableStateOf(false) }
 
     /**
@@ -794,6 +796,7 @@ fun AppNavHost(modifier: Modifier = Modifier, fileOrigin: FileOrigin? = null) {
                 )
                 Route.Notices -> com.cufiles.ui.guide.NoticesPage(onBack = { popOnce() }, onMessage = showAppMessage)
                 Route.Browser -> BrowserScreen(
+                    browserTasks = browserTasks,
                     directorySearch = directorySearch,
                     fileOrigin = fileOrigin,
                     htmlDraft = previewHtml.orEmpty(),

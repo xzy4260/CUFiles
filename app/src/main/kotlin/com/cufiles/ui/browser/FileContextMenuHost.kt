@@ -36,6 +36,8 @@ import com.cufiles.core.FailureNote
 import com.cufiles.core.TransferPhase
 import com.cufiles.theme.CuContextMenuMetrics
 import com.cufiles.data.FileEntry
+import com.cufiles.data.ApkExport
+import com.cufiles.data.InstalledApks
 import com.cufiles.data.Compression
 import com.cufiles.data.PackRequest
 import com.cufiles.data.FileNotices
@@ -69,6 +71,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 长按悬窗的**宿主状态**（0.1.24 t5）—— 把 t4 的容器接到 t2 的数据层上。
@@ -116,6 +120,17 @@ private const val DeleteHasNoByteProgress: Boolean = false
  */
 private const val BulkCancelledHasNoByteProgress: Boolean = false
 
+/** Task identity, progress and cancellation survive a trip to another page in this navigation host. */
+@Stable
+class BrowserTasks(internal val scope: CoroutineScope) {
+    internal val running = mutableStateOf<Map<Long, FileContextMenuState.RunningOperation>>(emptyMap())
+    internal val terminating = mutableStateOf<Set<Long>>(emptySet())
+    internal val lastResult = mutableStateOf<FileContextMenuState.FinishedTransfer?>(null)
+    internal val cancel = mutableMapOf<Long, () -> Unit>()
+    internal var nextId = 1L
+    internal var attached: FileContextMenuState? = null
+}
+
 @Stable
 class FileContextMenuState(
     private val repository: FileRepository,
@@ -137,6 +152,7 @@ class FileContextMenuState(
     private val onEntriesChanged: (Slot, FileLocation, Set<String>) -> Unit,
     /** 0.1.83：读取某栏当前选中的条目（长按多选栏时固化快照用）。 */
     private val selectedEntriesOf: (Slot) -> List<FileEntry>,
+    private val tasks: BrowserTasks = BrowserTasks(scope),
 ) {
 
     /** 当前展开的菜单；`null` = 没展开。 */
@@ -238,11 +254,11 @@ class FileContextMenuState(
      * 外部（信息栏 / 任务面板 / 详情弹窗）**只读**。
      * 判据③「每个任务能单独终止」靠 [cancelTransferOf] 按键取句柄 —— 不提供"清空全部"。
      */
-    var runningOperations: Map<Long, RunningOperation> by mutableStateOf(emptyMap())
+    var runningOperations: Map<Long, RunningOperation> by tasks.running
         private set
 
     /** 取消句柄（按 id）。 */
-    private var cancelById: MutableMap<Long, () -> Unit> = mutableMapOf()
+    private val cancelById = tasks.cancel
 
     /**
      * 下一个传输 id（单调递增）。
@@ -251,12 +267,75 @@ class FileContextMenuState(
      * 复用会让"已结束的 A 的 id"在 B 上复活 ⇒ 详情弹窗显示错任务。
      * `Long` 够用（一秒点一次也跑不完）。
      */
-    private var nextTransferId: Long = 1L
+    private var nextTransferId: Long
+        get() = tasks.nextId
+        set(value) { tasks.nextId = value }
     private val notices = mutableMapOf<Long, FileNotices.Task>()
 
     private fun beginNotice(id: Long) {
         val operation = runningOperations.getValue(id)
         notices[id] = FileNotices.start(operation.label, operation.currentName)
+    }
+
+    internal var apkDestination by mutableStateOf<java.io.File?>(null)
+        private set
+    private var promptAfterExtraction: Long? = null
+    internal fun dismissApkDestination() { apkDestination = null }
+
+    internal fun extractApk(request: ApkExport, directory: java.io.File) {
+        val id = nextTransferId++
+        val operation = RunningOperation(id = id, label = "正在提取 APK", phase = "准备提取",
+            currentName = request.app.label, sourcePath = request.app.packageName,
+            targetDir = directory.path, targetName = request.fileName, bytesDone = 0, bytesTotal = request.bytes)
+        runningOperations = runningOperations + (id to operation)
+        beginNotice(id)
+        openDetail(id)
+        promptAfterExtraction = id
+        val job = tasks.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            var saved: java.io.File? = null
+            try {
+                val file = InstalledApks.export(request, directory) { done, name ->
+                    withContext(Dispatchers.Main.immediate) {
+                        val next = operation.copy(bytesDone = done, phase = "正在提取", currentName = name)
+                        runningOperations = runningOperations + (id to next)
+                        notices[id]?.progress(name, next.phase, done, request.bytes)
+                    }
+                }
+                saved = file
+                val bytes = runningOperations.getValue(id).bytesDone
+                runningOperations = runningOperations + (id to operation.copy(targetName = file.name,
+                    currentName = file.name, bytesDone = bytes, bytesTotal = bytes))
+                captureFinished(id, FinishedKind.DONE, "提取成功", bytesCompleted = true)
+                val location = FileLocation.LocalPath.of(directory.path)
+                val browser = tasks.attached ?: this@FileContextMenuState
+                for (slot in Slot.entries) if (browser.dirOf(slot) == location) {
+                    browser.onEntriesChanged(slot, location, setOf(file.name))
+                    browser.refreshPane(slot)
+                }
+                if (detailFor != id) browser.onMessage("已保存 ${file.name}")
+            } catch (e: CancellationException) {
+                captureFinished(id, FinishedKind.CANCELLED, "已取消提取", BulkCancelledHasNoByteProgress)
+                throw e
+            } catch (e: Exception) {
+                val message = "提取失败：${e.message?.take(110) ?: "请检查可用空间及目录权限"}"
+                captureFinished(id, FinishedKind.FAILED, message, BulkCancelledHasNoByteProgress)
+                onMessage(message)
+            } finally {
+                cancelById.remove(id)
+                terminatingIds = terminatingIds - id
+                runningOperations = runningOperations - id
+            }
+            // Leave the finished state visible briefly, including when a small APK completes in one frame.
+            if (saved != null && detailFor == id && promptAfterExtraction == id) {
+                kotlinx.coroutines.delay(850)
+                if (detailFor == id && promptAfterExtraction == id) {
+                    closeDetail()
+                    apkDestination = saved
+                }
+            }
+        }
+        cancelById[id] = { job.cancel() }
+        job.start()
     }
 
     /**
@@ -309,7 +388,7 @@ class FileContextMenuState(
      * 加入：[cancelOperation] 被调用时。
      * 移除：任务真的从 `runningOperations` 摘掉时（catch 分支 / 正常结束）。
      */
-    var terminatingIds: Set<Long> by mutableStateOf(emptySet())
+    var terminatingIds: Set<Long> by tasks.terminating
         private set
 
     /**
@@ -352,7 +431,7 @@ class FileContextMenuState(
      * 只被 [com.cufiles.ui.components.FileTransferDetailHost] 读来做终态文案。
      * 不是"历史任务列表"（那会让"已完成"混进 [runningOperations] 的语义）。
      */
-    var finishedTransfer: FinishedTransfer? by mutableStateOf(null)
+    var finishedTransfer: FinishedTransfer? by tasks.lastResult
         private set
 
     /**
@@ -434,6 +513,7 @@ class FileContextMenuState(
      * 详情会先闪一下旧任务的「已完成」再换成新任务 —— 那正是"闪一下"的同类形态。
      */
     fun openDetail(id: Long) {
+        if (promptAfterExtraction != id) promptAfterExtraction = null
         finishedTransfer = finishedTransfer?.takeIf { it.operation.id == id }
         detailFor = id
     }
@@ -459,6 +539,7 @@ class FileContextMenuState(
      * 它由下一次 [openDetail] 或下一条终态覆盖，不需要在这里清。
      */
     fun closeDetail() {
+        promptAfterExtraction = null
         detailFor = null
         inlineDeleteId = null
         packing = null
@@ -1970,6 +2051,7 @@ fun PaneSideRef.toSlot(): Slot = when (this) {
 @Composable
 fun rememberFileContextMenuState(
     repository: FileRepository,
+    tasks: BrowserTasks,
     onMessage: (String) -> Unit,
     dirOf: (Slot) -> FileLocation,
     refreshPane: (Slot) -> Unit,
@@ -1978,9 +2060,10 @@ fun rememberFileContextMenuState(
     selectedEntriesOf: (Slot) -> List<FileEntry>,
 ): FileContextMenuState {
     val scope = rememberCoroutineScope()
-    return remember(repository) {
+    val state = remember(repository, tasks) {
         FileContextMenuState(
             repository = repository,
+            tasks = tasks,
             launcher = FileOperationsLauncher(
                 repository = repository,
                 // ⚠️ P0（0.1.24）：**必须显式传挂载表**。
@@ -2042,6 +2125,11 @@ fun rememberFileContextMenuState(
             selectedEntriesOf = selectedEntriesOf,
         )
     }
+    DisposableEffect(state, tasks) {
+        tasks.attached = state
+        onDispose { if (tasks.attached === state) tasks.attached = null }
+    }
+    return state
 }
 
 /**

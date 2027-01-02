@@ -34,8 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -152,9 +150,7 @@ internal val ProtocolRowHeight: Dp = 44.dp
  * 8sp 的字压上去糊成一团）。方形徽标是 MIUI 里"应用图标"的标准形态，
  * 与列表的 44dp 行高、`BasicComponent` 的图标列都能对上。
  *
- * ## 颜色只走令牌
- *
- * 底色与文字均由 [StorageIconTile] 根据主题配色，深色模式提高前景与背景的对比度。
+ * 菜单、连接列表和后台连接共用同一套协议色，白色文字与符号在两种主题下保持一致。
  *
  * @param size 徽标边长（默认 26dp：比 24dp 图标大 1dp 边，够 8sp 的字不贴边）。
  */
@@ -164,7 +160,7 @@ fun RemoteProtocolBadge(
     modifier: Modifier = Modifier,
     size: Dp = RemoteProtocolBadgeSize,
 ) {
-    StorageIconTile(size, modifier) { accent ->
+    StorageIconTile(size, protocolColor(protocol), modifier) { accent ->
         Text(
             text = remoteProtocolAbbreviation(protocol),
             color = accent,
@@ -179,18 +175,23 @@ fun RemoteProtocolBadge(
 }
 
 @Composable
-private fun StorageIconTile(size: Dp, modifier: Modifier = Modifier, icon: @Composable (Color) -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    val dark = colors.background.luminance() < .5f
-    val accent = lerp(colors.primary, colors.onSurface, if (dark) .40f else .22f)
-    val fill = lerp(colors.surfaceContainer, colors.primary, if (dark) .22f else RemoteProtocolBadgeFillAlpha)
-    Box(modifier.size(size).squircleClip(size * RemoteProtocolBadgeCornerRatio).background(fill),
-        contentAlignment = Alignment.Center) { icon(accent) }
+private fun StorageIconTile(size: Dp, color: Color, modifier: Modifier = Modifier, icon: @Composable (Color) -> Unit) {
+    Box(modifier.size(size).squircleClip(size * RemoteProtocolBadgeCornerRatio).background(color),
+        contentAlignment = Alignment.Center) { icon(Color.White) }
 }
 
 @Composable
-internal fun StorageIcon(symbol: VariableSymbol, size: Dp = RemoteProtocolBadgeSize) {
-    StorageIconTile(size) { color -> CuIcon(symbol, null, size = size * .65f, tint = color) }
+internal fun StorageIcon(symbol: VariableSymbol, size: Dp = RemoteProtocolBadgeSize, accent: Color = Color(0xFFFFAD21)) {
+    StorageIconTile(size, accent) { color -> CuIcon(symbol, null, size = size * .69f, tint = color) }
+}
+
+private fun protocolColor(protocol: RemoteProtocol): Color = when (protocol) {
+    RemoteProtocol.FTP -> Color(0xFF1677FF)
+    RemoteProtocol.FTPS -> Color(0xFF03A771)
+    RemoteProtocol.SFTP -> Color(0xFF7653EC)
+    RemoteProtocol.SMB -> Color(0xFF078CC3)
+    RemoteProtocol.WEBDAV -> Color(0xFF3265F4)
+    RemoteProtocol.S3 -> Color(0xFFF07720)
 }
 
 /**
@@ -303,18 +304,13 @@ fun BoxScope.CuProtocolMorphMenu(
             // + `onSurface`）。于是那一瞬用户看到的是"加号突然变成蓝色的圆加号"，
             // 再被形变吃掉 → 观感就是"闪了一下蓝色图标"。
             //
-            // 修法：让起始素材与触发按钮**逐项一致**（同一枚 symbol、同一个颜色令牌、
-            // 同一个 24dp 尺寸）。形变的第一帧因此与原按钮像素级重合，用户看到的是
-            // "这个加号自己长开来"，而不是"换了一个图标"。
-            // 与三点菜单同法：让起始素材与触发按钮逐项一致（MiuixIcons.Symbol.Add / 24dp / onSurface），
-            // 并配合 `anchorAlpha = 0f` + 44dp 锚点让图标副本按原比例缩小/放大，
-            // 关闭时是「回到原加号」而不是从面板大小缩回。
+            // 与侧栏触发按钮保持相同的 21dp 符号和主题强调色，形变时不闪烁。
             anchorContent = {
                 CuIcon(
                     symbol = MiuixIcons.Symbol.Add,
                     contentDescription = null,
-                    size = 24.dp,
-                    tint = colors.onSurface,
+                    size = 21.dp,
+                    tint = colors.primary,
                 )
             },
             anchorAlpha = 0f,
@@ -392,7 +388,7 @@ private fun ProtocolMenuItem(
         RemoteProtocol.S3 -> MiuixIcons.Symbol.CloudCloudDrive
     }
     StorageMenuRow(protocol.displayName, Modifier.onGloballyPositioned { onBoundsChange(it.boundsInWindow()) },
-        onClick) { StorageIcon(symbol) }
+        onClick) { StorageIcon(symbol, accent = protocolColor(protocol)) }
 }
 
 @Composable

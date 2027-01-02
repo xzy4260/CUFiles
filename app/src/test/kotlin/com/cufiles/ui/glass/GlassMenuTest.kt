@@ -150,7 +150,10 @@ class GlassMenuTest {
         assertTrue("找不到 anchorContent 块", anchorStart > callStart && blockEnd > blockStart)
         val block = src.substring(blockStart + 1, blockEnd)
         assertTrue("加号 anchorContent 必须绘制 MiuixIcons.Symbol.Add", block.contains("MiuixIcons.Symbol.Add"))
-        assertTrue("加号图标与触发按钮同色（onSurface）", block.contains("tint = colors.onSurface"))
+        val drawer = File(root, "app/src/main/kotlin/com/cufiles/ui/sidebar/SidebarScreen.kt").readText()
+        val trigger = drawer.substringAfter("symbol = SidebarNetworkSymbols.add,").substringBefore(")")
+        assertTrue("加号图标与触发按钮必须使用相同的主题强调色",
+            block.contains("tint = colors.primary") && trigger.contains("tint = colors.primary"))
         assertTrue("协议面板必须传 anchorAlpha = 0f", src.contains("anchorAlpha = 0f"))
     }
 

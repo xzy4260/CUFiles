@@ -1,6 +1,7 @@
 package com.cufiles.ui.glass
 
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -774,6 +775,8 @@ private fun CuGlassMenuButton(
         // 面板/行/分隔线实现（`GlassPopupItem`），同时拿回不透明与图标形变两者。
         val parent = childPath?.let { (group, row) -> entries.getOrNull(group)?.items?.getOrNull(row) }
         val stacked = expanded && childOpen && !parent?.children.isNullOrEmpty()
+        val arrow = animateFloatAsState(if (stacked) 180f else 0f,
+            animationSpec = com.cufiles.ui.Motion.panelToggle(), label = "submenuChevron")
         GlassTransformPopup(
             show = expanded,
             stacked = stacked,
@@ -795,6 +798,8 @@ private fun CuGlassMenuButton(
         ) {
             CuGlassDropdownItems(
                 entries = entries,
+                childPath = childPath,
+                arrowRotation = { arrow.value },
                 onDismiss = { setExpanded(false) },
                 keepOpen = keepOpen,
                 onSubmenu = { group, row, bounds ->
@@ -812,7 +817,7 @@ private fun CuGlassMenuButton(
                 anchorBounds = childBounds, materialAnchor = state.anchor, backdrop = host?.backdrop,
                 onDismissFinished = { if (!childOpen) childPath = null },
             ) {
-                GlassPopupItem(item = parent, showArrow = true, arrowRotation = { 180f },
+                GlassPopupItem(item = parent, showArrow = true, arrowRotation = { arrow.value },
                     onClick = { childOpen = false })
                 MenuDivider()
                 for (choice in parent.children.orEmpty()) {
@@ -846,6 +851,8 @@ private fun CuGlassMenuButton(
 @Composable
 private fun ColumnScope.CuGlassDropdownItems(
     entries: List<DropdownEntry>,
+    childPath: Pair<Int, Int>?,
+    arrowRotation: () -> Float,
     onDismiss: () -> Unit,
     keepOpen: (DropdownItem) -> Boolean,
     onSubmenu: (Int, Int, Rect) -> Unit,
@@ -859,6 +866,7 @@ private fun ColumnScope.CuGlassDropdownItems(
                 modifier = if (hasChildren) Modifier.onGloballyPositioned { bounds = it.boundsInWindow() } else Modifier,
                 enabled = entry.enabled && item.enabled,
                 showArrow = hasChildren,
+                arrowRotation = if (hasChildren && childPath == (groupIndex to row)) arrowRotation else { { 0f } },
                 onClick = {
                     if (hasChildren) onSubmenu(groupIndex, row, bounds)
                     else {

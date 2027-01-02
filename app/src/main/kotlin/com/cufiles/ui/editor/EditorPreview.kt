@@ -6,6 +6,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebChromeClient
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -182,20 +183,23 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
 internal fun HtmlPreviewScreen(html: String, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val find = remember { PreviewFindState() }
-    com.cufiles.ui.glass.WebPreviewScaffold("单文件 HTML 预览", onBack) {
-        WebPreview(null, PreviewFormat.HTML, html, false, find)
+    var title by remember(html) { mutableStateOf("") }
+    com.cufiles.ui.glass.WebPreviewScaffold(title.ifBlank { "单文件 HTML 预览" }, onBack) {
+        WebPreview(null, PreviewFormat.HTML, html, false, find, onTitle = { title = it })
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebPreview(folder: File?, format: PreviewFormat, text: String, partial: Boolean, find: PreviewFindState) {
+private fun WebPreview(folder: File?, format: PreviewFormat, text: String, partial: Boolean, find: PreviewFindState,
+                       onTitle: ((String) -> Unit)? = null) {
     val colors = MiuixTheme.colorScheme
     val context = LocalContext.current
     val surface = colors.surfaceContainer
     val ink = colors.onSurface
     val accent = colors.primary
     val markdown = format == PreviewFormat.MARKDOWN
+    val titleChanged by rememberUpdatedState(onTitle)
     var error by remember { mutableStateOf<String?>(null) }
     val web = remember(folder, format, find) {
         try {
@@ -210,6 +214,13 @@ private fun WebPreview(folder: File?, format: PreviewFormat, text: String, parti
                     displayZoomControls = false
                 }
                 webViewClient = PreviewClient(folder) { error = "网页渲染已停止，请退出预览后重试" }
+                if (onTitle != null) webChromeClient = object : WebChromeClient() {
+                    override fun onReceivedTitle(view: WebView, title: String?) {
+                        val value = title.orEmpty().trim().take(512)
+                        titleChanged?.invoke(if (value == view.url || value.startsWith("https://$PreviewHost/") ||
+                            value == "about:blank" || value.startsWith("data:text/html")) "" else value)
+                    }
+                }
             }
         } catch (_: RuntimeException) { null } catch (_: LinkageError) { null }
     }
@@ -224,7 +235,7 @@ private fun WebPreview(folder: File?, format: PreviewFormat, text: String, parti
             var rendering by remember { mutableStateOf(false) }
             // Chromium owns the accelerated surface. Never record this AndroidView in a blur backdrop.
             AndroidView(factory = { web.also(find::attach) }, modifier = Modifier.fillMaxSize().imePadding(),
-                onRelease = { find.detach(it); it.destroy() }, update = {})
+                onRelease = { find.detach(it); it.webChromeClient = null; it.destroy() }, update = {})
             val palette = if (markdown) Triple(surface, ink, accent) else null
             LaunchedEffect(web, text, palette) {
                 rendering = true

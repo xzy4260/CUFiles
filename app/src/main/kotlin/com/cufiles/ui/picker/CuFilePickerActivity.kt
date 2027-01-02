@@ -94,11 +94,17 @@ class CuFilePickerActivity : ComponentActivity() {
     }
 }
 
-/** Only the details page can request a local save destination. No write grant crosses an Activity boundary. */
+/** Internal tools return local directories without sending grants across an Activity boundary. */
 @Composable
 internal fun SaveDirectoryPicker(name: String, onCancel: () -> Unit, onPicked: (File) -> Unit) {
+    LocalDirectoryPicker(name, null, onCancel, onPicked)
+}
+
+@Composable
+internal fun LocalDirectoryPicker(name: String?, initial: String?, onCancel: () -> Unit, onPicked: (File) -> Unit) {
     val context = LocalContext.current
-    val root = remember(context) { PickerRoots.primary(PickerRoots.load(context)) }
+    val roots = remember(context) { PickerRoots.load(context) }
+    val root = remember(roots) { PickerRoots.primary(roots) }
     if (root == null) {
         LaunchedEffect(Unit) {
             android.widget.Toast.makeText(context, "无法访问本机存储", android.widget.Toast.LENGTH_SHORT).show()
@@ -106,9 +112,13 @@ internal fun SaveDirectoryPicker(name: String, onCancel: () -> Unit, onPicked: (
         }
         return
     }
-    val request = remember { PickerRequest.of(Intent.ACTION_OPEN_DOCUMENT_TREE, null, false, "选择保存目录") }
-    PickerScreen(request, root, root.path, onCancel, saveName = name, resolve = { paths ->
-        PickerRoots.writableDirectory(root, paths.single())
+    val request = remember(name) { PickerRequest.of(Intent.ACTION_OPEN_DOCUMENT_TREE, null, false,
+        if (name == null) "选择共享目录" else "选择保存目录") }
+    val start = remember(initial, roots) { PickerRoots.startPath(roots, initial) ?: root.path }
+    PickerScreen(request, root, start, onCancel, saveName = name, resolve = { paths ->
+        val path = paths.single()
+        if (name == null) File(path).takeIf { PickerRoots.readable(root, path, directory = true) }
+        else PickerRoots.writableDirectory(root, path)
     }, onPicked = onPicked)
 }
 

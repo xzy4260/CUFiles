@@ -259,6 +259,7 @@ class SkeletonConsistencyGuardTest {
      * `grep` 数出来的是"这个词在文本里出现几次"，不是"调用了几次"。
      */
     private val basicComponentAllowlist: Map<String, Int> = mapOf(
+        "com/cufiles/ui/browser/ApkExtractorPage.kt" to 1,
         "com/cufiles/ui/font/FontViewer.kt" to 1, // 只读字款的说明
         "com/cufiles/ui/font/FontPreview.kt" to 1, // 特殊字符集的预览提示
         "com/cufiles/ui/open/FileActionSheet.kt" to 2, // selected item and no matching application
@@ -746,6 +747,7 @@ class SkeletonConsistencyGuardTest {
         "browser/FileThumbnails.kt",
         "browser/TreeStorageHost.kt",
         "browser/SidebarDialogHost.kt",
+        "browser/ApkExtractorPage.kt", "browser/LocalFtpPanel.kt",
         // APK 信息底部面板及其图标操作浮层。
         "browser/ApkPreview.kt",
         // 同一 APK 信息面板的工具与权限子页面，复用 Miuix Card、Button 和输入框。

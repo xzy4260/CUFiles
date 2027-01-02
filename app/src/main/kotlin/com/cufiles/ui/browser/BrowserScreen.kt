@@ -172,6 +172,7 @@ import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 @Composable
 fun BrowserScreen(
     onExitToOnboarding: () -> Unit,
+    browserTasks: BrowserTasks,
     directorySearch: DirectorySearch,
     htmlDraft: String,
     onPreviewHtml: (String) -> Unit,
@@ -413,6 +414,7 @@ fun BrowserScreen(
     }
     val fileMenu = rememberFileContextMenuState(
         repository = activeRepository,
+        tasks = browserTasks,
         onMessage = { message ->
             // 与 `BrowserState.onMessage` 同一个口径：先 dismiss 再 show，
             // 连按两次不会把两条提示叠成一摞。
@@ -1012,6 +1014,8 @@ fun BrowserScreen(
     // 不挂 `layerBackdrop` 就没有任何离屏录制，0.6.0 的满屏录制已经删掉了。
     val glassMenuBackdropHost = rememberCuGlassMenuBackdropHost()
     val sidebarDialogs = rememberCuGlassMenuBackdropHost()
+    var apkPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var ftpPanel by remember { mutableStateOf(false) }
 
     // 文件名最大行数（1.2.0 用户第 ⑥ 条）：`data/AppSettings` 是唯一真值源，
     // 这里只是把它搬进组合。
@@ -1124,6 +1128,16 @@ fun BrowserScreen(
         onMessage = messageSink,
     )
 
+    if (apkPage) {
+        ApkExtractorPage(fileMenu, toastHostState, onBack = { apkPage = false }, onVisit = { file ->
+            apkPage = false
+            val slot = state.activeSlot
+            val target = FileLocation.LocalPath.of(file.parentFile!!.path)
+            if (state.current(slot) != target) state.navigateTo(slot, target)
+            state.revealIncoming(target, file.name, slot)
+        })
+        return
+    }
     CompositionLocalProvider(
         LocalCuGlassMenus provides glassMenus,
         LocalCuGlassMenuBackdropHost provides glassMenuBackdropHost,
@@ -1941,6 +1955,8 @@ fun BrowserScreen(
             // 采不到抽屉的内容 —— 但这两者不可能同时展开（点侧栏按钮时面板已收起），
             // 因此不构成可见问题。
             CuSidebar(
+                onExtractApk = { setSidebarOpen(false); apkPage = true },
+                onLocalFtp = { ftpPanel = true },
                 onHtmlPreview = { treeUi.show(SidebarDialog.Html(htmlDraft)) },
                 treeRecords = treeRecords,
                 onPickTree = pickTree,
@@ -2123,6 +2139,7 @@ fun BrowserScreen(
             CuCopyPathHintHost(state = copyPathHintState)
         }
             TreeStorageHost(trees, treeUi, state, messageSink, sidebarDialogs, onPreviewHtml) { setSidebarOpen(false) }
+            if (ftpPanel) LocalFtpPanel(sidebarDialogs, onDismiss = { ftpPanel = false })
         }
     }
 }

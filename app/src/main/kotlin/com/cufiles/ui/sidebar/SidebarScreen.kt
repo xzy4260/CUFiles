@@ -88,6 +88,8 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AllSdCardData
+import top.yukonga.miuix.kmp.icon.symbol.Android
+import top.yukonga.miuix.kmp.icon.symbol.Router
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -197,6 +199,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun CuSidebar(
     onHtmlPreview: () -> Unit,
+    onExtractApk: () -> Unit,
+    onLocalFtp: () -> Unit,
     treeRecords: List<TreeRecord>,
     onPickTree: () -> Unit,
     onOpenTree: (TreeRecord) -> Unit,
@@ -443,6 +447,8 @@ fun CuSidebar(
             ) {
                 SidebarContent(
                     onHtmlPreview = onHtmlPreview,
+                    onExtractApk = onExtractApk,
+                    onLocalFtp = onLocalFtp,
                     treeRecords = treeRecords,
                     onOpenTree = onOpenTree,
                     onTreeActions = onTreeActions,
@@ -535,6 +541,8 @@ internal fun sidebarPanelWidth(screenWidthDp: Int): Dp {
 @Composable
 private fun SidebarContent(
     onHtmlPreview: () -> Unit,
+    onExtractApk: () -> Unit,
+    onLocalFtp: () -> Unit,
     treeRecords: List<TreeRecord>,
     onOpenTree: (TreeRecord) -> Unit,
     onTreeActions: (TreeRecord) -> Unit,
@@ -699,7 +707,14 @@ private fun SidebarContent(
                 Card(modifier = Modifier.fillMaxWidth().padding(horizontal = SidebarGroupHorizontalPadding),
                     cornerRadius = SidebarGroupCornerRadius, insideMargin = PaddingValues(0.dp),
                     colors = CardDefaults.defaultColors(color = colors.surfaceContainer, contentColor = colors.onSurface)) {
-                    SidebarLocationRow(MiuixIcons.Symbol.HtmlViewer, "单文件 HTML 预览", null, onHtmlPreview)
+                    SidebarLocationRow(MiuixIcons.Symbol.HtmlViewer, "单文件 HTML 预览", null, onHtmlPreview,
+                        accent = Color(0xFFFF742E))
+                    HorizontalDivider(Modifier.padding(start = SidebarDividerInset), color = colors.dividerLine)
+                    SidebarLocationRow(MiuixIcons.Symbol.Android, "APK 提取", null, onExtractApk,
+                        accent = Color(0xFF16BC7B))
+                    HorizontalDivider(Modifier.padding(start = SidebarDividerInset), color = colors.dividerLine)
+                    SidebarLocationRow(MiuixIcons.Symbol.Router, "本地 FTP", null, onLocalFtp,
+                        accent = Color(0xFF7761FA))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -749,7 +764,7 @@ private fun SidebarContent(
                             symbol = SidebarNetworkSymbols.add,
                             contentDescription = "添加存储",
                             size = SidebarHeaderIconSize,
-                            tint = colors.onSurface,
+                            tint = colors.primary,
                         )
                     },
                 )
@@ -757,7 +772,7 @@ private fun SidebarContent(
                     symbol = SidebarSymbols.settings,
                     contentDescription = "设置",
                     onClick = onOpenSettings,
-                    tint = colors.onSurface,
+                    tint = colors.primary,
                     size = SidebarHeaderActionSize,
                     iconSize = SidebarHeaderIconSize,
                 )
@@ -775,6 +790,7 @@ private fun SidebarLocationRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    accent: Color = if (symbol == SidebarSymbols.storage) Color(0xFF008DFF) else Color(0xFFFFAD21),
 ) {
     val colors = MiuixTheme.colorScheme
     Card(
@@ -791,7 +807,7 @@ private fun SidebarLocationRow(
     ) {
         BasicComponent(
             modifier = sidebarRowModifier(),
-            startAction = { StorageIcon(symbol, SidebarRowIconSize) },
+            startAction = { StorageIcon(symbol, SidebarRowIconSize, accent) },
             insideMargin = SidebarRowPadding,
         ) {
             SidebarRowTitle(title)
@@ -880,9 +896,9 @@ private object SidebarSymbols {
 
 // ------------------------------------------------------------------ 尺寸 / 常量
 
-private const val SidebarWidthFraction = 0.66f
-private const val SidebarMinPanelWidthDp = 244f
-private const val SidebarMaxPanelWidthDp = 300f
+private const val SidebarWidthFraction = 0.71f
+private const val SidebarMinPanelWidthDp = 254f
+private const val SidebarMaxPanelWidthDp = 320f
 private const val SidebarMinScrimDp = 56f
 
 private val SidebarPanelElevation = 8.dp

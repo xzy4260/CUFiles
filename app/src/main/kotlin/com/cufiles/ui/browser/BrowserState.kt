@@ -695,11 +695,11 @@ class BrowserState(
         newlyCreated[slot]?.takeIf { it.first == directory }?.second
     internal fun creationShown(slot: Slot) { newlyCreated.remove(slot) }
 
-    internal fun revealIncoming(directory: FileLocation, name: String) {
-        if (current(Slot.LEFT) != directory) return
+    internal fun revealIncoming(directory: FileLocation, name: String, slot: Slot = Slot.LEFT) {
+        if (current(slot) != directory) return
         if (name.startsWith('.')) listFilter = listFilter.copy(showHidden = true)
-        markChanged(Slot.LEFT, directory, setOf(name))
-        newlyCreated[Slot.LEFT] = directory to name
+        markChanged(slot, directory, setOf(name))
+        newlyCreated[slot] = directory to name
     }
 
     /** 当前激活槽位。 */

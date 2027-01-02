@@ -65,7 +65,7 @@
         网络存储凭证界面里手填的 host / port。
 
       换句话说：这条权限的唯一消费者是用户自己配置的那台 NAS / 服务器。
-      应用在用户没配置任何网络存储时**不会**发起任何网络请求。
+      本地 FTP 由用户手动开启，服务在选定的局域网地址上监听；用户可随时停止。
 
       ## 为什么还需要 ACCESS_NETWORK_STATE
 
@@ -77,6 +77,9 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Video playback only keeps its visible TextureView awake. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -88,9 +91,10 @@
       QUERY_ALL_PACKAGES —— **用途受限**，用户已明确批准（2026-12，0.7.0）
       ============================================================================
 
-      ## 它到底用来做什么（唯一用途）
+      ## 用途
 
       给 `Android/data/` 与 `Android/obb/` 下的**目录**显示对应应用的图标。
+      在用户主动打开 APK 提取页时，列出本机已安装的用户应用和系统应用。
 
       这两层的子目录名**就是包名**（`Android/data/com.android.chrome`），系统文件管理器
       在这里显示的是 Chrome 的图标而不是通用文件夹图标。要做到这一点，本应用必须能
@@ -104,13 +108,8 @@
 
       ## 它**不**用来做什么（明确排除）
 
-      - 不枚举已安装应用列表（没有「应用管理」「应用列表」这类界面）；
-      - 不做包名搜索、不读应用签名、不查权限、不统计使用情况；
-      - 不把包名 / 图标上传或在网络上传出。
-        （1.5.0 起本应用**有** `INTERNET` 权限，但那是给**用户自己配置的网络存储**
-        用的 —— FTP / FTPS / SFTP / SMB / WebDAV / S3 的客户端需要它。它与本段
-        描述的包名 / 图标用途**完全无关**：那条链路里没有任何网络调用，
-        `AppIconResolver` 只读 `PackageManager`。见下方 INTERNET 权限处的说明。）
+      - 不统计应用使用情况；
+      - 应用列表和图标仅在设备上处理。
       - 不据此判断某应用「是否安装」来做功能开关 —— Shizuku / Dhizuku 的可用性
         判定走各自官方 binder，与包可见性无关（见 core/GrantStrategies.kt）。
 
@@ -183,7 +182,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CUFiles"
         android:requestLegacyExternalStorage="true"
-        android:enableOnBackInvokedCallback="true">
+            android:enableOnBackInvokedCallback="true">
+
+        <service android:name=".data.ftp.LocalFtpService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- requestLegacyExternalStorage 对 targetSdk >= 30 已无效，此处只是兜底声明；
              API 29 的降级通道行为由 core.NativePermissionPolicy 判定。 -->
