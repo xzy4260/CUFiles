@@ -163,11 +163,9 @@ class FileCapabilitiesTest {
     }
 
     @Test
-    fun `protocol capability table maps all six protocols`() {
-        // RemoteProtocolRef 必须与 data.remote.RemoteProtocol 一一对应（六个都得在）。
-        assertEquals(6, RemoteProtocolRef.entries.size)
+    fun `protocol capability table maps every storage protocol`() {
         assertEquals(
-            setOf("FTP", "FTPS", "SFTP", "SMB", "WEBDAV", "S3"),
+            com.cufiles.data.remote.RemoteProtocol.entries.map { it.name }.toSet(),
             RemoteProtocolRef.entries.map { it.name }.toSet(),
         )
     }

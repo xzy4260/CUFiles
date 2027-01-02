@@ -208,7 +208,7 @@ class RemoteRouterRepositoryTest {
 
     @Test
     fun `parentOf for remote uses configured root as the ceiling`() {
-        val config = RemoteConfig.draft(RemoteProtocol.FTP, id = "n").copy(
+        val config = RemoteConfig.draft(RemoteProtocol.FTP, id = "nas").copy(
             host = "h",
             common = com.cufiles.data.remote.RemoteCommon(startDir = "/sdcard"),
         )
@@ -263,9 +263,11 @@ class RemoteRouterRepositoryTest {
         var active: RemoteConfig? = config("a")
         val router = RemoteRouterRepository(RecordingLocal(), activeConfigProvider = { active })
 
-        val idFromA = router.list(remote("/")).valueOrNull!!.single().id
+        val idFromA = router.list(remote("/", null)).valueOrNull!!.single().id
         active = config("b")
-        val idFromB = router.list(remote("/")).valueOrNull!!.single().id
+        val idFromB = router.list(remote("/", null)).valueOrNull!!.single().id
+        assertEquals(idFromA, router.list(remote("/", "a")).valueOrNull!!.single().id)
+        assertTrue(router.list(remote("/", "removed")).isFailure)
         assertTrue("切换激活项后必须路由到另一条存储", idFromA != idFromB)
         assertTrue(idFromA.startsWith("remote://a/"))
         assertTrue(idFromB.startsWith("remote://b/"))

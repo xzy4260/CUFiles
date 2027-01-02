@@ -54,12 +54,13 @@ enum class RemoteProtocol(
 
     /** S3 与 S3 兼容对象存储（MinIO / 阿里云 OSS 的 S3 兼容端点等）。 */
     S3("s3", "S3", 443),
+    ONEDRIVE("onedrive", "OneDrive", 443),
     ;
 
     /** 该协议是否需要「根目录」字段（SMB 用共享名 + 子路径，S3 用 bucket + 前缀）。 */
     val usesRootDir: Boolean
         get() = when (this) {
-            SMB, S3 -> false
+            SMB, S3, ONEDRIVE -> false
             else -> true
         }
 
@@ -91,7 +92,7 @@ enum class RemoteProtocol(
 
     /** 该协议是否用 TLS（决定凭证界面是否显示 TLS 相关字段）。 */
     val usesTls: Boolean
-        get() = this == FTPS || this == WEBDAV || this == S3
+        get() = this == FTPS || this == WEBDAV || this == S3 || this == ONEDRIVE
 
     /**
      * 凭证界面里「主机」字段的提示文案。
@@ -108,6 +109,7 @@ enum class RemoteProtocol(
             SMB -> "192.168.0.1 或 nas.local"
             WEBDAV -> "dav.example.com"
             S3 -> "s3.amazonaws.com 或 http://192.168.0.1:9000"
+            ONEDRIVE -> "graph.microsoft.com"
         }
 
     /** 面向用户的协议一句话说明（协议选择菜单的副标题）。 */
@@ -119,6 +121,7 @@ enum class RemoteProtocol(
             SMB -> "Windows 共享 / NAS，端口 445；需要共享名"
             WEBDAV -> "基于 HTTP 的 WebDAV；直接填完整 URL"
             S3 -> "S3 及兼容对象存储（MinIO / R2 / B2 / 阿里 OSS）"
+            ONEDRIVE -> "登录 Microsoft 帐户，访问 OneDrive 文件"
         }
 
     companion object {
@@ -170,6 +173,7 @@ fun RemoteProtocol.toCapabilityRef(): RemoteProtocolRef = when (this) {
     RemoteProtocol.SMB -> RemoteProtocolRef.SMB
     RemoteProtocol.WEBDAV -> RemoteProtocolRef.WEBDAV
     RemoteProtocol.S3 -> RemoteProtocolRef.S3
+    RemoteProtocol.ONEDRIVE -> RemoteProtocolRef.ONEDRIVE
 }
 
 /**

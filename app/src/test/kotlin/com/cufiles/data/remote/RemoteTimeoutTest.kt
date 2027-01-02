@@ -181,6 +181,8 @@ class RemoteTimeoutTest {
         assertTrue("失败原因必须说清是「哪一段 + 超时」，实际：$message", message.contains("建连") && message.contains("超时"))
         assertTrue("必须到点就返回（预算 1000ms，实测 ${elapsedMs}ms）", elapsedMs < 5_000L)
         assertEquals("超时后不能把这条连接留在「后台连接」里", 0, RemoteConnectionManager.count)
+        // runStage schedules socket cleanup off the caller thread, independently of returning the timeout.
+        kotlinx.coroutines.withTimeout(1500L) { while (!client.closed) delay(10) }
         assertTrue("超时必须关掉客户端（否则被抛弃的阻塞线程与 socket 泄漏）", client.closed)
     }
 

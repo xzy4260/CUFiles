@@ -67,11 +67,9 @@ class RemoteFormHandle internal constructor(
 
     val title: String get() = state.title
 
-    val probeReport: RemoteProbe.Report?
-        get() {
-            revision
-            return state.probeReport
-        }
+    // Miuix renders the dialog in its own composition. Let it subscribe to the actual report.
+    var probeReport by mutableStateOf<RemoteProbe.Report?>(null)
+        private set
 
     private var probeJob: Job? = null
 
@@ -131,6 +129,7 @@ class RemoteFormHandle internal constructor(
 
     /** 任何 setter 之后都要调它（内部自动做，外部一般不用直接调）。 */
     internal fun bump() {
+        probeReport = state.probeReport
         revision++
     }
 
@@ -147,7 +146,7 @@ class RemoteFormHandle internal constructor(
         val persisted = onPersist(prepared, state.credentials)
         if (persisted == null) {
             // 凭证写不进 Keystore：必须让用户知道，不能静默保存一条"没密码"的配置。
-            state.onDiscoverFailed("凭证未能写入安全存储（系统 Keystore 不可用），请重试或重启应用")
+            state.setSaveFailure("凭证未能写入安全存储，请重试")
             bump()
             return
         }
@@ -194,7 +193,7 @@ fun rememberRemoteFormHandle(
             initialCredentials = savedCredentials,
             lastVisitedPath = lastVisitedPath,
             onPersist = { config, credentials ->
-                RemoteStoreStore.upsertWithCredentials(config, credentials)
+                RemoteStoreStore.upsertWithCredentials(config, credentials, replace = true)
             },
         )
     }

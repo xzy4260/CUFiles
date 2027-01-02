@@ -230,6 +230,10 @@ sealed interface ProtocolSpec {
         override val protocol: RemoteProtocol get() = RemoteProtocol.S3
     }
 
+    data class OneDrive(val clientId: String = "", val driveId: String = "") : ProtocolSpec {
+        override val protocol get() = RemoteProtocol.ONEDRIVE
+    }
+
     companion object {
         /** S3 的默认 region（AWS 的签字 scope 必须有一个 region）。 */
         const val S3_DEFAULT_REGION = "us-east-1"
@@ -260,6 +264,7 @@ sealed interface ProtocolSpec {
             RemoteProtocol.SMB -> Smb()
             RemoteProtocol.WEBDAV -> WebDav(secure = false)
             RemoteProtocol.S3 -> S3()
+            RemoteProtocol.ONEDRIVE -> OneDrive()
         }
     }
 }

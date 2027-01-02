@@ -63,7 +63,7 @@ object RemoteNameCleaner {
         val notes = mutableListOf<String>()
         val illegal = when (protocol) {
             // SMB 最严格：Windows 禁止的一整套。
-            RemoteProtocol.SMB -> SMB_ILLEGAL_CHARS
+            RemoteProtocol.SMB, RemoteProtocol.ONEDRIVE -> SMB_ILLEGAL_CHARS
             // FTP / SFTP / WebDAV 只禁止 `/` 与 `\`（其余字符服务器都能存）。
             RemoteProtocol.FTP, RemoteProtocol.FTPS, RemoteProtocol.SFTP, RemoteProtocol.WEBDAV -> "/\\"
             // S3 的 key 允许几乎任何字符，但 `/` 有路径语义，不能出现在**单段**名字里。

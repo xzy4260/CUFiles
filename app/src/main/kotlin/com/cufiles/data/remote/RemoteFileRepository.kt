@@ -350,14 +350,50 @@ class RemoteFileRepository(
     }
 
     internal suspend fun renameInPlaceAt(from: String, to: String): Result<Unit> {
-        val fromLocation = locationOfPath(from)
+        val client = clientProvider() ?: return Result.failure(notConnected())
         val target = RemoteConfig.normalizeRemote(to)
-        val newName = RemoteConfig.nameOfRemote(target)
-        return when (val result = rename(fromLocation, newName)) {
-            is FileResult.Ok -> Result.success(Unit)
-            is FileResult.Failed -> Result.failure(
-                (result.error as? FileOperationError.IoFailure)?.cause ?: result.error,
-            )
+        val root = resolvedRootProvider()
+        if (!config.allowsWrites || from == root || target == root || !isWithin(from, root) || !isWithin(target, root)) {
+            return Result.failure(RemoteError.Denied("无法移动到此位置"))
+        }
+        val budget = transferBudget(0)
+        return when (val stage = runLockedStage(client, RemoteStage.WRITE, "移动", budget) { client.rename(from, target) }) {
+            is StageOutcome.TimedOut -> Result.failure(RemoteError.Timeout(RemoteStage.WRITE.label, budget))
+            is StageOutcome.Done -> stage.value
+        }
+    }
+
+    private fun transferBudget(size: Long) = RemoteTimeouts.listMs(config) +
+        if (size < 0) 3600000L else (size / 32).coerceIn(30000L, 86400000L)
+
+    internal suspend fun upload(path: String, size: Long, body: java.io.InputStream): Result<Unit> {
+        val client = clientProvider() ?: return Result.failure(notConnected())
+        val root = resolvedRootProvider()
+        if (!config.allowsWrites || root == path || !isWithin(path, root)) return Result.failure(RemoteError.Denied("目标不可写"))
+        val budget = transferBudget(size)
+        val stage = runLockedStage(client, RemoteStage.WRITE, "上传文件", budget) {
+            runCatchingRemote("上传文件") {
+                // Stream protocols can expose an incomplete target. Publish the temporary sibling only after verification.
+                val staged = config.protocol in setOf(RemoteProtocol.FTP, RemoteProtocol.FTPS, RemoteProtocol.SFTP, RemoteProtocol.SMB)
+                val temp = if (!staged) path else RemoteConfig.joinRemote(RemoteConfig.parentOfRemote(path) ?: "/",
+                    "cu-${java.util.UUID.randomUUID()}.part")
+                try {
+                    client.writeFile(temp, size, body).getOrThrow()
+                    val result = client.stat(temp).getOrThrow()
+                    if (result.isDirectory || size >= 0 && result.size != size) throw RemoteError.Io("上传文件长度不符")
+                    if (staged) {
+                        if (client.stat(path).isSuccess) throw RemoteError.Denied("目标已存在")
+                        client.rename(temp, path).getOrThrow()
+                    }
+                } catch (e: Throwable) {
+                    if (staged) runCatching { client.delete(temp) }
+                    throw e
+                }
+            }
+        }
+        return when (stage) {
+            is StageOutcome.TimedOut -> Result.failure(RemoteError.Timeout(RemoteStage.WRITE.label, budget))
+            is StageOutcome.Done -> stage.value
         }
     }
 
@@ -587,6 +623,8 @@ class RemoteFileRepository(
                 // 锁由 finally 释放。
                 RemoteStageLog.cancelled(RemoteStage.READ, config.id, startedAt)
                 throw e
+            } catch (error: Exception) {
+                FileResult.fail(toFileError(error))
             } finally {
                 if (!handedOff) {
                     pending.getAndSet(null)?.let { stream -> abandonLater { stream.close() } }
@@ -695,6 +733,38 @@ class RemoteFileRepository(
     // `FileRepository.delete` 的契约写明"删除文件或**空**目录"：递归删除非空目录是
     // `FileOperations.deleteTree` 的职责（它要逐项确认、要有失败子项保护）。
     // 这里若擅自递归，就会绕过那些保护 —— 属于**越权**。
+
+    override suspend fun deleteConfirmedDirectory(location: FileLocation): FileResult<Unit> = withContext(Dispatchers.IO) {
+        val path = remotePathOf(location) ?: return@withContext FileResult.fail(invalidLocation(location))
+        val client = clientProvider() ?: return@withContext FileResult.fail(notConnected())
+        val root = resolvedRootProvider()
+        if (path == root || path == "/" || !isWithin(path, root) || !config.allowsWrites) {
+            return@withContext FileResult.fail(FileOperationError.PermissionDenied)
+        }
+        if (config.protocol == RemoteProtocol.WEBDAV || config.protocol == RemoteProtocol.ONEDRIVE) return@withContext delete(location)
+        val budget = transferBudget(-1)
+        val stage = runLockedStage(client, RemoteStage.WRITE, "删除目录", budget) {
+            runCatchingRemote("删除目录") {
+                val paths = linkedSetOf(path)
+                val pending = ArrayDeque<String>().apply { add(path) }
+                while (pending.isNotEmpty()) {
+                    val parent = pending.removeFirst()
+                    for (entry in client.list(parent).getOrThrow()) {
+                        if (!isValidRemoteName(entry.name) || RemoteConfig.joinRemote(parent, entry.name) != entry.path ||
+                            entry.name != RemoteConfig.nameOfRemote(entry.path) || !paths.add(entry.path)) {
+                            throw RemoteError.Denied("远端目录异常，已停止删除")
+                        }
+                        if (entry.isDirectory) pending.add(entry.path)
+                    }
+                }
+                for (target in paths.reversed()) client.delete(target).getOrThrow()
+            }
+        }
+        when (stage) {
+            is StageOutcome.TimedOut -> FileResult.fail(FileOperationError.IoFailure(RemoteError.Timeout("删除目录", budget)))
+            is StageOutcome.Done -> stage.value.fold({ FileResult.ok(Unit) }, { FileResult.fail(toFileError(it)) })
+        }
+    }
 
     override suspend fun delete(location: FileLocation): FileResult<Unit> = withContext(Dispatchers.IO) {
         val path = remotePathOf(location) ?: return@withContext FileResult.fail(invalidLocation(location))

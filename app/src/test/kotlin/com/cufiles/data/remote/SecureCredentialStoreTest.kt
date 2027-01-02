@@ -254,7 +254,7 @@ class SecureCredentialStoreTest {
  * 编辑语义（每次 `edit()` 返回新 editor）与凭证存储的用法不完全一致。
  * 这里要的是**最小可验证**实现，而不是再造一个 SharedPreferences。
  */
-private class FakePrefs : android.content.SharedPreferences {
+internal class FakePrefs : android.content.SharedPreferences {
 
     private val values = mutableMapOf<String, Any?>()
 

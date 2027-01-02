@@ -102,6 +102,7 @@ data class RemoteConfig(
                 if (spec is ProtocolSpec.Ftp && spec.encryption == FtpEncryption.IMPLICIT_TLS) "ftps" else "ftp"
             RemoteProtocol.SFTP -> "sftp"
             RemoteProtocol.SMB -> "smb"
+            RemoteProtocol.ONEDRIVE -> "onedrive"
             RemoteProtocol.WEBDAV -> if (spec is ProtocolSpec.WebDav && spec.secure) "https" else "http"
             RemoteProtocol.S3 -> if (spec is ProtocolSpec.S3 && spec.secureEndpoint) "https" else "http"
         }
@@ -109,6 +110,7 @@ data class RemoteConfig(
     /** 界面显示名：用户填了名字就用它，否则退回 `协议 主机` / `协议 bucket`。 */
     val displayName: String
         get() = common.name.ifBlank {
+            if (protocol == RemoteProtocol.ONEDRIVE) return user.ifBlank { "OneDrive" }
             val hostPart = when {
                 protocol == RemoteProtocol.S3 && spec is ProtocolSpec.S3 && spec.bucket.isNotBlank() ->
                     spec.bucket
@@ -132,7 +134,7 @@ data class RemoteConfig(
     /** 是否走 TLS（FTPS / WebDAV-https / S3-https）。 */
     val isSecure: Boolean
         get() = when (protocol) {
-            RemoteProtocol.FTPS -> true
+            RemoteProtocol.FTPS, RemoteProtocol.ONEDRIVE -> true
             RemoteProtocol.WEBDAV -> dav?.secure == true
             RemoteProtocol.S3 -> s3?.secureEndpoint == true
             else -> false
@@ -261,7 +263,7 @@ data class RemoteConfig(
                 RemoteProtocol.FTP, RemoteProtocol.FTPS -> ANONYMOUS_USER
                 RemoteProtocol.SMB -> ANONYMOUS_USER
                 RemoteProtocol.SFTP -> "root"
-                RemoteProtocol.WEBDAV, RemoteProtocol.S3 -> ""
+                RemoteProtocol.WEBDAV, RemoteProtocol.S3, RemoteProtocol.ONEDRIVE -> ""
             }
         }
 
@@ -288,6 +290,7 @@ data class RemoteConfig(
      */
     fun urlFor(path: String? = null): String {
         val target = path ?: normalizedRoot
+        if (protocol == RemoteProtocol.ONEDRIVE) return "onedrive://$id${normalizeRemote(target)}"
         val authority = buildString {
             append(scheme)
             append("://")
@@ -507,11 +510,13 @@ data class RemoteConfig(
             }
             // WebDAV 允许匿名（公开只读目录）。
             RemoteProtocol.WEBDAV -> {}
+            RemoteProtocol.ONEDRIVE -> if (!credentialState.hasSessionToken) add("Microsoft 登录")
             RemoteProtocol.S3 -> {
                 val s3Spec = s3
                 if (s3Spec?.bucket.isNullOrBlank()) add("Bucket")
                 if (accessKey.isBlank()) add("Access Key")
                 if (!credentialState.hasSecretKey) add("Secret Key")
+                if (s3Spec?.useSessionToken == true && !credentialState.hasSessionToken) add("Session Token")
             }
         }
     }
@@ -613,6 +618,10 @@ data class RemoteConfig(
     /** 把一个 spec 的字段写进记录（同协议内的字段用带前缀的键）。 */
     private fun encodeSpec(out: MutableList<String>) {
         when (val s = spec) {
+            is ProtocolSpec.OneDrive -> {
+                out.add("onedrive.client", s.clientId)
+                out.add("onedrive.drive", s.driveId)
+            }
             is ProtocolSpec.Ftp -> {
                 out.add(K_FTP_TLS, s.encryption.key)
                 out.add(K_FTP_ANONYMOUS, s.anonymous.toString())
@@ -894,6 +903,7 @@ data class RemoteConfig(
             val legacyTls = TlsMode.fromKey(f["tlsMode"])
             val legacyPassive = f["passiveMode"]?.toBooleanStrictOrNull() ?: true
             return when (protocol) {
+                RemoteProtocol.ONEDRIVE -> ProtocolSpec.OneDrive(f["onedrive.client"].orEmpty(), f["onedrive.drive"].orEmpty())
                 RemoteProtocol.FTP, RemoteProtocol.FTPS -> ProtocolSpec.Ftp(
                     encryption = FtpEncryption.fromKey(f[K_FTP_TLS] ?: FtpEncryption.of(protocol, legacyTls).key),
                     anonymous = f[K_FTP_ANONYMOUS]?.toBooleanStrictOrNull() ?: (f[K_USER].isNullOrBlank() && protocol == RemoteProtocol.FTP),

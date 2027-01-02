@@ -89,11 +89,14 @@ fun RemoteProbeDialog(
     continueLabel: String = "继续",
     /** 标题覆盖（临时连接要说"正在与服务器通信"，而不是"正在测试连接"）。 */
     titleOverride: String? = null,
+    liveReport: (() -> RemoteProbe.Report?)? = null,
 ) {
     if (report == null) return
     val colors = MiuixTheme.colorScheme
+    val latest = androidx.compose.runtime.rememberUpdatedState(report)
 
     RemoteDialog(onDismiss) { close ->
+        val report = liveReport?.invoke() ?: latest.value
         Box(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // ── 顶栏：标题 + 结果摘要 ───────────────────────────────────
@@ -132,18 +135,7 @@ fun RemoteProbeDialog(
                         label = "probeBadge",
                     )
                     if (report.running) {
-                        val spin by animateFloatAsState(
-                            targetValue = 1f,
-                            animationSpec = Motion.standard(900),
-                            label = "probeSpin",
-                        )
-                        CuIcon(
-                            symbol = CuSymbols.sync,
-                            contentDescription = null,
-                            size = 22.dp,
-                            tint = badgeColor,
-                            modifier = Modifier.graphicsLayer { rotationZ = 360f * (spin % 1f) },
-                        )
+                        top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator(Modifier.size(24.dp), color = badgeColor)
                     } else {
                         CuIcon(
                             symbol = if (report.success) CuSymbols.check else CuSymbols.cancel,
@@ -182,15 +174,6 @@ fun RemoteProbeDialog(
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = colors.error,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                            )
-                        }
-                        val root = report.root
-                        if (report.success && !root.isNullOrBlank()) {
-                            Text(
-                                text = "根目录：$root",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colors.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                             )
                         }
                         val fingerprint = report.fingerprint
@@ -283,18 +266,7 @@ private fun ProbeStepRow(report: RemoteProbe.Report, index: Int) {
                         .background(colors.dividerLine),
                 )
                 RemoteProbe.StepStatus.RUNNING -> {
-                    val spin by animateFloatAsState(
-                        targetValue = 1f,
-                        animationSpec = Motion.standard(800),
-                        label = "stepSpin$index",
-                    )
-                    CuIcon(
-                        symbol = CuSymbols.sync,
-                        contentDescription = null,
-                        size = 15.dp,
-                        tint = tint,
-                        modifier = Modifier.graphicsLayer { rotationZ = 360f * (spin % 1f) },
-                    )
+                    top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator(Modifier.size(15.dp), color = tint)
                 }
                 RemoteProbe.StepStatus.OK -> CuIcon(
                     symbol = CuSymbols.check,
@@ -327,7 +299,7 @@ private fun ProbeStepRow(report: RemoteProbe.Report, index: Int) {
                     colors.onSurface
                 },
             )
-            if (step.detail.isNotBlank()) {
+            if (step.detail.isNotBlank() && step.status != RemoteProbe.StepStatus.FAILED && step.detail != report.fingerprint) {
                 Text(
                     text = step.detail,
                     style = MiuixTheme.textStyles.footnote2,

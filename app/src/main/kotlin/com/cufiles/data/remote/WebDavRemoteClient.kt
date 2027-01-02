@@ -8,72 +8,16 @@ import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import javax.xml.parsers.SAXParserFactory
 
-/**
- * WebDAV 客户端（**手写 HTTP，不引入 sardine**）。
- *
- * ## 为什么不用 `com.github.lookfirst:sardine`
- *
- * 调研阶段列过它，但实际拉下来发现两个硬问题：
- *
- * | 问题 | 后果 |
- * |---|---|
- * | 它依赖 `org.apache.httpcomponents:httpclient:4.5.14`（~700K）+ `jakarta.xml.bind-api` + `org.glassfish.jaxb:jaxb-runtime:4.0.5`（~900K） | 包体 +1.6M |
- * | **`jaxb-runtime` 依赖 `javax.xml.stream`（StAX）**，而 Android 的 `android.jar` **完全没有** StAX（实测 `unzip -l android.jar \| grep javax/xml/stream` → 0 命中） | 运行时 `NoClassDefFoundError`，而且是在**解析 PROPFIND 响应时**才炸 —— 即"连上了、一列目录就崩" |
- *
- * 而 WebDAV 客户端真正需要的只有三件事：
- * 1. `PROPFIND`（`Depth: 1`）+ 解析 XML 里的 `href` / `resourcetype` / `getcontentlength` / `getlastmodified`；
- * 2. `MKCOL` / `DELETE` / `MOVE` / `PUT`；
- * 3. HTTP Basic 认证 + 可选的自签名证书放宽。
- *
- * 这三件事用平台自带的 `HttpURLConnection` + `SAXParserFactory` 就能做完（~400 行），
- * 而 SAX 在 Android 上是**原生支持**的（`javax.xml.parsers.SAXParserFactory` 在
- * `android.jar` 里，实测命中）。因此本轮选择手写，代价可控、依赖为零、行为可测。
- *
- * ## 命名空间处理（这是手写 WebDAV 最容易错的地方）
- *
- * WebDAV 的 XML 有 `D:` / `d:` / `lp1:` 等各种前缀，取决于服务器（Apache mod_dav
- * 用 `D:`，群晖用 `D:`，Nextcloud 用 `d:`，ownCloud 用 `d:`）。**前缀不能硬编码**。
- * 因此这里用 SAX 的 `qName` **去掉前缀后的 localName** 匹配（`localName` 在
- * `namespaceAware = true` 时由解析器给出，与前缀无关）。
- *
- * ## 1.6.0：接上的六个新字段（用户规格表第 4 条）
- *
- * | 字段 | 落地位置 |
- * |---|---|
- * | 完整 URL（scheme+路径，**端口从 URL 解析，没有独立端口框**） | [RemoteUrlParser] + `ProtocolSpec.WebDav.basePath` / `secure` |
- * | 认证方式 Basic / Digest / Bearer，**自动嗅探 401 的 WWW-Authenticate** | [applyAuth] + [sniffAndRetry] |
- * | 跟随重定向（默认开） | [openConnection] 的 `instanceFollowRedirects` + 手动跟随 |
- * | 分块上传阈值（Nextcloud/ownCloud 大文件的关键） | [uploadChunked]（见其注释里的能力说明） |
- * | 属性深度（默认 `Depth: 1`；大目录用 `0` 快很多） | `ProtocolSpec.WebDav.depth` |
- * | 证书信任 | [openConnection] 的 `acceptInvalidCert` |
- *
- * ## 认证的三种形态 + 自动嗅探
- *
- * - **Basic**：`Authorization: Basic base64(user:pass)`。绝大多数 WebDAV 用这个。
- * - **Digest**：服务器给 `WWW-Authenticate: Digest realm, nonce, qop, algorithm`，
- *   客户端回 `Authorization: Digest username, realm, nonce, uri, response, qop, nc, cnonce`。
- *   [DigestAuth] 是纯函数实现（MD5 / MD5-sess / SHA-256），因此能被单测覆盖。
- * - **Bearer**：`Authorization: Bearer <token>`（Nextcloud OAuth、坚果云的应用密码也走这个）。
- * - **自动嗅探**：先不发认证头；收到 401 后读 `WWW-Authenticate` 决定用哪种，再重发一次。
- *   这条路径能让"用户不知道该选哪种"变成"应用自己试出来"，也是本轮 UI 的默认值。
- *
- * ## 相对 href 的解析
- *
- * 服务器回的 `href` 可能是：
- * - 绝对 URL：`http://host/dav/dir/file`；
- * - 绝对路径：`/dav/dir/file`；
- * - 百分号编码的 UTF-8（中文文件名一定是这种）。
- *
- * 这里统一：先 `URL(baseUrl, href)` 解析成绝对 URL，取 `path`，再 `URLDecoder`
- * 解码，最后去掉 `basePath` 前缀得到"协议层远程路径"。
- */
+/** 通过 OkHttp 发送 WebDAV 请求。DAV 返回的路径与配置根目录都包含基路径。 */
 class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
 
     /** 服务器实际给出的基路径（`PROPFIND` 目标，可能被重定向）。 */
@@ -101,7 +45,7 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
             val base = basePath()
             // 「验证连接」= 对基路径做一次 Depth:0 的 PROPFIND。
             // Depth:0 只确认「这个路径存在且我有权限」，拉整个目录是白费流量。
-            val response = propfind(base, depth = "0")
+            val response = propfind(urlForRemote(config.normalizedRoot), depth = "0")
             resolvedBase = base
             connected = true
             resolvedRoot = config.normalizedRoot
@@ -311,62 +255,36 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
     }
 
 
-    // ── 读取文件内容：本轮**明确拒绝**（0.1.24 t12）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口的默认实现也是拒绝（`RemoteError.Unsupported`），**效果一样** ——
-    // 但两者在"守门"上的价值完全不同：
-    //
-    // | 写法 | `RemoteReadGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ 看不到 —— **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 能 —— 缺了就知道"这个协议还没决定" |
-    //
-    // 用户原话要求"不能执行的动作说明原因，不要给出假成功"，
-    // 而"**没说原因**"与"**说了不支持**"是两件事：前者是漏，后者是决定。
-    //
-    // ## 为什么本轮不做（成本表见 docs/T12-REMOTE-READ.md）
-    //
-    // 用户明确要求：「**优先打通一条能复现问题的完整链路**，再检查其余协议，
-    // **不要直接重写六个客户端**」。本轮只真实现 FTP（复现环境）。
-    // WebDAV 与 S3 的请求骨架已可复用（成本低），排下一轮。
-    override suspend fun openRead(path: String): Result<java.io.InputStream> =
-        Result.failure(RemoteError.Unsupported("读取文件内容", config.protocol))
+    override suspend fun openRead(path: String): Result<InputStream> = withContext(Dispatchers.IO) {
+        runCatchingRemote("读取文件") {
+            requireConnected()
+            val response = send("GET", urlForRemote(path), headers = mapOf("Accept-Encoding" to "identity"))
+            if (!response.isSuccessful) { response.close(); throw httpError(response.code, path) }
+            response.body!!.byteStream()
+        }
+    }
 
+    override suspend fun writeFile(path: String, size: Long, body: InputStream) = withContext(Dispatchers.IO) {
+        runCatchingRemote("上传文件") {
+            requireConnected()
+            requireWritable()
+            val upload = object : RequestBody() {
+                override fun contentType() = "application/octet-stream".toMediaType()
+                override fun contentLength() = size
+                override fun isOneShot() = true
+                override fun writeTo(sink: okio.BufferedSink) { body.copyTo(sink.outputStream(), 65536) }
+            }
+            send("PUT", urlForRemote(path), upload, mapOf("If-None-Match" to "*")).use {
+                if (!it.isSuccessful) throw httpError(it.code, path)
+            }
+        }
+    }
 
-    // ── 写入文件内容：本轮**明确拒绝**（0.1.24 t25）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口默认也是拒绝，**效果一样** —— 但守门测试**看不见**它：
-    //
-    // | 写法 | `RemoteWriteGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 缺了就知道"这个协议还没决定" |
-    //
-    // 与 `openRead` 那次同一手法（`RemoteReadGuardTest`）。
-    //
-    // ## 为什么本轮不做
-    //
-    // 用户要求「**远端按真实后端能力暂存、核对、提交**」—— 而"真实能力"
-    // 必须用**真实服务器**验过才算。本轮只有 SFTP 有环境（sshd @2174）。
-    //
-    // 各协议"要改什么"（供下一轮）：
-    // | 协议 | 路径 | 坑 |
-    // |---|---|---|
-    // | **FTP** | `storeFileStream` + 显式 `close` + `completePendingCommand` | 收尾与 `retrieveFileStream` 同族（**单独一轮做**）|
-    // | **WebDAV** | `PUT` + `If-Match`（乐观锁） | 401 重发；`If-Match` 缺失会静默覆盖 |
-    // | **S3** | `PUT` + `UNSIGNED-PAYLOAD` | 无原子换名 ⇒ `atomicReplace = false`；HTTP 下不能发 unsigned |
-    // | **SMB** | `openFile(...)` 写流 + handle 释放 | 需 `FILE_OPEN_REPARSE_POINT` |
-    override suspend fun writeFile(
-        path: String,
-        size: Long,
-        body: java.io.InputStream,
-    ): Result<Unit> = Result.failure(RemoteError.Unsupported("写入文件内容", config.protocol))
+    @Volatile private var active: okhttp3.Call? = null
+    override fun abandonOperation() { active?.cancel() }
 
     override fun close() {
+        abandonOperation()
         connected = false
         credentials = RemoteCredentials()
         digestChallenge = null
@@ -396,9 +314,7 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
     /** 协议层远程路径 → 完整 URL。 */
     private fun urlForRemote(remotePath: String): String {
         val normalized = RemoteConfig.normalizeRemote(remotePath)
-        val base = resolvedBase.ifEmpty { basePath() }
-        val pathPart = if (normalized == "/") base else base + normalized
-        return "${config.scheme}://${config.host}:${config.effectivePort}${encodePath(pathPart)}"
+        return "${config.scheme}://${config.host}:${config.effectivePort}${encodePath(normalized)}"
     }
 
     private fun normalizeHrefPath(remotePath: String): String = RemoteConfig.normalizeRemote(remotePath)
@@ -410,81 +326,50 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
         }
 
     /** 发一个无 body 的请求，返回响应码（带 401 嗅探重试）。 */
-    private fun request(
-        method: String,
-        url: String,
-        body: ByteArray? = null,
-        extraHeaders: Map<String, String> = emptyMap(),
-    ): Int = requestWithAuth(method, url, body, extraHeaders) { conn, _ ->
-        if (body != null) {
-            conn.doOutput = true
-            conn.setFixedLengthStreamingMode(body.size)
-            conn.outputStream.use { it.write(body) }
-        }
-        conn.responseCode
-    }.first
-
-    /**
-     * 「带认证 + 401 嗅探 + 重定向跟随」的统一入口。
-     *
-     * 流程：
-     * 1. 按当前认证方式（或 AUTO 的缓存值）发一次；
-     * 2. 收到 401 且配置是 AUTO 时，读 `WWW-Authenticate` 嗅探出方式与 Digest 挑战，
-     *    **重发一次**；
-     * 3. 收到 3xx 且 `followRedirects` 开时，手动跟随（`HttpURLConnection` 的自动跟随
-     *    会把 MOVE/PROPFIND 的**方法降级成 GET** —— 这是它众所周知的缺陷）。
-     *
-     * @return 响应码 + 已读的响应体（只有 [readBody] 为 true 时才有值）。
-     */
-    private fun <T> requestWithAuth(
-        method: String,
-        url: String,
-        body: ByteArray?,
-        extraHeaders: Map<String, String>,
-        readBody: Boolean = false,
-        handle: (HttpURLConnection, ByteArray?) -> T,
-    ): Pair<Int, T?> {
-        var attempt = 0
-        var target = url
-        while (attempt < MAX_REDIRECTS + 2) {
-            val authHeaders = authHeaders(target, method)
-            val conn = openConnection(target, method, extraHeaders + authHeaders)
-            try {
-                val result = handle(conn, body)
-                val code = if (result is Int) result else conn.responseCode
-                if (code == HTTP_UNAUTHORIZED && config.dav?.auth == DavAuth.AUTO && sniffedAuth == null) {
-                    val challenge = conn.getHeaderField("WWW-Authenticate")
-                    sniffedAuth = DavAuth.sniff(challenge)
-                    digestChallenge = DigestChallenge.parse(challenge)
-                    PrivilegeLog.debug(TAG, "401 嗅探到认证方式：${sniffedAuth?.key}（challenge=${challenge?.take(60)}）")
-                    attempt++
-                    continue
+    private val http by lazy {
+        val timeout = config.connectTimeoutMs.toLong()
+        okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .connectTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS).apply {
+                if (config.acceptInvalidCert) {
+                    sslSocketFactory(insecureSslContext().socketFactory, TrustAllTrustManager())
+                    hostnameVerifier { _, _ -> true }
                 }
-                if (code in 300..399 && config.dav?.followRedirects != false &&
-                    shouldFollowRedirect(method) && attempt < MAX_REDIRECTS
-                ) {
-                    val location = conn.getHeaderField("Location") ?: return code to result
-                    target = resolveRedirect(target, location)
-                    attempt++
-                    continue
-                }
-                return code to result
-            } finally {
-                runCatching { conn.inputStream?.close() }
-                runCatching { conn.errorStream?.close() }
-                runCatching { conn.disconnect() }
-            }
-        }
-        return 0 to null
+            }.build()
     }
 
-    /**
-     * 哪些方法可以安全跟随重定向。
-     *
-     * `PROPFIND` / `GET` / `HEAD` 跟随是安全的（Infiotus 加 `/` 跳转很常见）。
-     * `MOVE` / `PUT` / `DELETE` / `MKCOL` **不**跟随：跟随一个带 body 或带
-     * `Destination` 头的请求到新地址，语义已经不明确了，宁可直接报错让用户改地址。
-     */
+    private fun request(method: String, url: String, body: ByteArray? = null, extraHeaders: Map<String, String> = emptyMap()): Int =
+        send(method, url, body?.toRequestBody(), extraHeaders).use { it.code }
+
+    // HttpURLConnection limits the verbs accepted on some runtimes. DAV also needs MOVE, MKCOL and PROPFIND.
+    private fun send(method: String, url: String, body: RequestBody? = null,
+                     headers: Map<String, String> = emptyMap(), authenticate: Boolean = true): okhttp3.Response {
+        var target = url
+        repeat(MAX_REDIRECTS + 2) { attempt ->
+            val request = okhttp3.Request.Builder().url(target).method(method, body).header("User-Agent", USER_AGENT)
+            headers.forEach { (name, value) -> request.header(name, value) }
+            if (authenticate) authHeaders(target, method).forEach { (name, value) -> request.header(name, value) }
+            val call = http.newCall(request.build())
+            active = call
+            val response = call.execute()
+            val location = response.header("Location")
+            when {
+                response.code == 401 && authenticate && config.dav?.auth == DavAuth.AUTO && sniffedAuth == null && body?.isOneShot() != true -> {
+                    val challenge = response.use { it.header("WWW-Authenticate") }
+                    sniffedAuth = DavAuth.sniff(challenge)
+                    digestChallenge = DigestChallenge.parse(challenge)
+                }
+                response.isRedirect && location != null && config.dav?.followRedirects != false && shouldFollowRedirect(method) -> {
+                    response.close()
+                    if (attempt >= MAX_REDIRECTS) throw RemoteError.Connect("重定向次数过多")
+                    target = resolveRedirect(target, location)
+                }
+                else -> return response
+            }
+        }
+        throw RemoteError.Connect("WebDAV 连接失败")
+    }
+
     private fun shouldFollowRedirect(method: String): Boolean =
         method == "PROPFIND" || method == "GET" || method == "HEAD"
 
@@ -543,50 +428,11 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
     }
 
     /** 显式选了 Digest 时，先发一个匿名请求把挑战拿回来。 */
-    private fun digestChallengeFromProbe(url: String): String? {
-        val conn = openConnection(url, "PROPFIND", mapOf("Depth" to "0"), withAuth = false)
-        return try {
-            conn.doOutput = true
-            val body = PROPFIND_BODY.toByteArray(StandardCharsets.UTF_8)
-            conn.setFixedLengthStreamingMode(body.size)
-            conn.outputStream.use { it.write(body) }
-            if (conn.responseCode == HTTP_UNAUTHORIZED) conn.getHeaderField("WWW-Authenticate") else null
-        } catch (_: Throwable) {
-            null
-        } finally {
-            runCatching { conn.inputStream?.close() }
-            runCatching { conn.errorStream?.close() }
-            runCatching { conn.disconnect() }
-        }
-    }
+    private fun digestChallengeFromProbe(url: String): String? = send("PROPFIND", url, davBody(), mapOf("Depth" to "0"),
+        authenticate = false).use { it.header("WWW-Authenticate") }
 
-    /** 建立连接（认证头由调用方给；`withAuth = false` 用于探测挑战）。 */
-    private fun openConnection(
-        url: String,
-        method: String,
-        extraHeaders: Map<String, String> = emptyMap(),
-        withAuth: Boolean = true,
-    ): HttpURLConnection {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.requestMethod = method
-        conn.connectTimeout = config.connectTimeoutMs
-        conn.readTimeout = config.connectTimeoutMs
-        // 不自动跟随重定向：MOVE/PROPFIND 带自定义方法，自动跟随会把方法降级成 GET。
-        // 跟随由 [requestWithAuth] 手动做（只对安全的 method）。
-        conn.instanceFollowRedirects = false
-        conn.setRequestProperty("User-Agent", USER_AGENT)
-        if (withAuth) {
-            // 认证头由 [authHeaders] 生成后经 extraHeaders 传进来（见 requestWithAuth）。
-        }
-        extraHeaders.forEach { (key, value) -> conn.setRequestProperty(key, value) }
-        if (config.acceptInvalidCert && conn is javax.net.ssl.HttpsURLConnection) {
-            conn.sslSocketFactory = insecureSslContext().socketFactory
-            conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
-        }
-        return conn
-    }
+    private fun davBody() = PROPFIND_BODY.toRequestBody("application/xml; charset=utf-8".toMediaType())
 
-    /** 把 HTTP 状态码翻译成用户能行动的错误。 */
     private fun httpError(code: Int, path: String): RemoteError = when (code) {
         HTTP_UNAUTHORIZED -> RemoteError.Auth(
             "认证失败：用户名或密码不正确" +
@@ -626,61 +472,12 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
      * @param depth `"0"` 或 `"1"`。`"1"` 会带上直接子项。
      * @return 解析出的条目（**包含**被请求的那个目录自身）。
      */
-    private fun propfind(url: String, depth: String): List<DavEntry> {
-        var attempt = 0
-        var target = url
-        while (attempt < MAX_REDIRECTS + 2) {
-            val conn = openConnection(
-                target,
-                "PROPFIND",
-                authHeaders(target, "PROPFIND") + mapOf(
-                    "Depth" to depth,
-                    "Content-Type" to "application/xml; charset=utf-8",
-                ),
-            )
-            try {
-                conn.doOutput = true
-                val body = PROPFIND_BODY.toByteArray(StandardCharsets.UTF_8)
-                conn.setFixedLengthStreamingMode(body.size)
-                conn.outputStream.use { it.write(body) }
-
-                val code = conn.responseCode
-                if (code == HTTP_UNAUTHORIZED && config.dav?.auth == DavAuth.AUTO && sniffedAuth == null) {
-                    val challenge = conn.getHeaderField("WWW-Authenticate")
-                    sniffedAuth = DavAuth.sniff(challenge)
-                    digestChallenge = DigestChallenge.parse(challenge)
-                    attempt++
-                    continue
-                }
-                if (code in 300..399 && config.dav?.followRedirects != false && attempt < MAX_REDIRECTS) {
-                    val location = conn.getHeaderField("Location")
-                    if (location != null) {
-                        target = resolveRedirect(target, location)
-                        attempt++
-                        continue
-                    }
-                }
-                // 207 Multi-Status 是 PROPFIND 的成功码；200 也有服务器用（不合规但常见）。
-                if (code != HTTP_MULTI_STATUS && code != HTTP_OK) {
-                    throw httpError(code, target)
-                }
-                val stream: InputStream = conn.inputStream ?: throw RemoteError.Io("服务器返回空响应")
-                return parseMultiStatus(stream)
-            } finally {
-                runCatching { conn.errorStream?.close() }
-                runCatching { conn.disconnect() }
-            }
+    private fun propfind(url: String, depth: String): List<DavEntry> =
+        send("PROPFIND", url, davBody(), mapOf("Depth" to depth)).use { response ->
+            if (!response.isSuccessful) throw httpError(response.code, url)
+            parseMultiStatus(response.body!!.byteStream())
         }
-        throw RemoteError.Connect("重定向次数过多（检查基路径是否会在末尾自动加 /）")
-    }
 
-    /**
-     * 用 SAX 解析 `207 Multi-Status`。
-     *
-     * 为什么用 SAX 而不是 DOM：DOM 会把整棵 XML 树读进内存，一个上万条目的
-     * 目录响应可能有几 MB（Nextcloud 的 PROPFIND 带一堆属性），在手机上是不必要的
-     * 内存峰值。SAX 边读边收，内存只有结果列表。
-     */
     private fun parseMultiStatus(stream: InputStream): List<DavEntry> {
         val handler = MultiStatusHandler()
         try {
@@ -775,15 +572,9 @@ class WebDavRemoteClient(override val config: RemoteConfig) : RemoteClient {
      */
     private fun DavEntry.toRemoteEntry(): RemoteEntry? {
         val decoded = decodeHref(href) ?: return null
-        val base = resolvedBase.ifEmpty { basePath() }
-        val relative = when {
-            base.isEmpty() -> decoded
-            decoded == base -> "/"
-            decoded.startsWith("$base/") -> decoded.removePrefix(base)
-            else -> decoded
-        }
-        val normalized = RemoteConfig.normalizeRemote(relative)
-        val name = displayName?.takeIf { it.isNotBlank() } ?: RemoteConfig.nameOfRemote(normalized)
+        val normalized = RemoteConfig.normalizeRemote(decoded)
+        val name = RemoteConfig.nameOfRemote(normalized)
+
         return RemoteEntry(
             name = name,
             path = normalized,

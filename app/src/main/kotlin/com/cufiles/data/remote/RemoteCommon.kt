@@ -102,6 +102,7 @@ object PortDefaults {
      * @param spec 该协议的 spec（可以为 `null`：解码失败 / 老存档时只有协议）。
      */
     fun of(protocol: RemoteProtocol, spec: ProtocolSpec?): Int = when (protocol) {
+        RemoteProtocol.ONEDRIVE -> HTTPS
         RemoteProtocol.FTP, RemoteProtocol.FTPS -> when (spec) {
             is ProtocolSpec.Ftp -> spec.encryption.port
             else -> if (protocol == RemoteProtocol.FTPS) PortDefaults.FTPS_IMPLICIT else RemoteProtocol.FTP.defaultPort

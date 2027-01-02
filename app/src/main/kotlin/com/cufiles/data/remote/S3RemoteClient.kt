@@ -16,67 +16,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.xml.parsers.DocumentBuilderFactory
 
-/**
- * S3 / S3 兼容对象存储客户端（**手写 AWS Signature V4，不引入 AWS SDK**）。
- *
- * ## 为什么不用 `com.amazonaws:aws-java-sdk-s3:1.12.700`
- *
- * 调研时列了这个库，实际评估后放弃，三条理由都成立：
- *
- * | 问题 | 实测 |
- * |---|---|
- * | **包体** | `aws-java-sdk-s3` 单个 jar 约 1.4M，但它传递依赖 `aws-java-sdk-core`（1.6M）+ `joda-time`（600K）+ `jackson-databind`/`core`/`annotations`（2.2M）+ `httpclient`（700K）≈ **6.5M**，dex 之后更大 |
- * | **Android 兼容性** | `aws-java-sdk-core` 依赖 `javax.xml.stream`（StAX）与 `java.beans`，两者在 Android 上都**不存在**；官方 SDK 从未支持 Android（AWS 官方明确要求 Android 用 Amplify） |
- * | **我们真正需要的** | 只有三个操作：`ListObjectsV2`（列目录）、`PutObject`（建空对象）、`DeleteObject`；以及 `CopyObject`（给 rename 用）。这三个都是「一个签名的 HTTP 请求」 |
- *
- * 因此本轮手写 SigV4。签名算法是公开规范（AWS 文档「Signature Version 4 signing process」），
- * 实现约 150 行，且**可被单测完整覆盖**（[S3Signer] 是纯函数，用 AWS 官方文档里的
- * 测试向量钉死）。这比引入一个在 Android 上跑不起来的 6.5M 依赖可靠得多。
- *
- * ## 路径模型：bucket + 前缀
- *
- * - [RemoteConfig.bucket] = bucket 名；
- * - 协议层「远程绝对路径」= **bucket 内的 key 前缀**（`/photos/2024`）。
- *
- * 对象存储**没有目录**。这里的「目录」是**合成**出来的：
- * - `list(prefix)` 用 `ListObjectsV2` + `delimiter=/` 拿到 `CommonPrefixes`（子"目录"）
- *   与 `Contents`（文件）；
- * - 零字节、以 `/` 结尾的 key（`photos/2024/`）视为一个空目录的占位对象，
- *   **不**作为文件显示（否则界面里会出现一个 0 字节、名字以 `/` 结尾的怪条目）。
- *
- * ## 1.6.0：接上的八个新字段（用户规格表第 5 条）
- *
- * | 字段 | 落地位置 |
- * |---|---|
- * | Endpoint（AWS 留空 / MinIO `http://ip:9000` / R2 / B2 / 阿里 OSS） | `RemoteCommon.host` + `ProtocolSpec.S3.secureEndpoint` + [endpointFor] |
- * | Region（默认 `us-east-1`） | 签名 scope（[execute]） |
- * | Access Key ID / Secret Access Key | config.accessKey + [RemoteCredentials.secretKey]（Keystore） |
- * | **Session Token（STS 临时凭证）** | `x-amz-security-token` 头（[execute]） |
- * | Bucket + **列出 Bucket** | [listBuckets]（`GET /`） |
- * | 访问方式 path-style / virtual-hosted | [endpointFor]（**MinIO / 自建必须 path-style，选错就是 404**） |
- * | 前缀 Prefix | `keyOf` |
- * | 签名版本（SigV4 / SigV2） | SigV4 实现在 [execute]；**SigV2 未实现，明确拒绝**（见 [unsupportedReason]） |
- * | TLS 校验 / 预签名有效期 / 分片大小 / 并发 | `ProtocolSpec.S3` 的对应字段（各自见注释） |
- *
- * ## 三个语义陷阱（用户规格表点名要求"在 UI 里兜住"）
- *
- * 1. **没有真目录**：`foo/` 只是 key 前缀。「删文件夹」在这里**只删占位对象**，
- *    不递归删内容（递归删除是数据丢失风险）。界面上[协议层]的 `delete` 因此
- *    对"非空伪目录"会返回一条明确的拒绝，提示用户"这是批量删对象，尚未实现"。
- * 2. **rename = copy + delete**：顺序刻意是 copy 在前（见 [rename]）。超 5GB 的
- *    对象要用 `UploadPartCopy` 分片拷贝，**本轮未实现**，会在 [rename] 里明确拒绝
- *    而不是让用户以为瞬间完成。
- * 3. **无 mtime**：合成的"目录"没有真实修改时间，因此目录条目的 `lastModified`
- *    一律是 [Timestamps.UNKNOWN]（界面显示空，不显示 1970）。
- *
- * ## 两个必须如实标注的能力缺口
- *
- * 1. **`rename` 非原子**：S3 没有 rename。实现是 `CopyObject` + `DeleteObject`。
- *    copy 成功、delete 失败时会**留下副本**（数据不会丢，但会多一份）。
- *    这在 [rename] 的注释里写清楚，界面层若要提示可以引用。
- * 2. **`createDirectory` 建的是零字节占位对象**：S3 控制台自己也这么做
- *    （「创建文件夹」= PUT 一个 `dir/` 对象）。列目录时它会被识别成目录。
- */
+/** 兼容 S3 SigV4 的对象客户端。非空前缀改名先复制并核对所有目标对象，再逐个删除原对象。 */
 class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
 
     /** 连接后确认的根前缀（已规整、无尾斜杠；根为 `""`）。 */
@@ -232,113 +172,137 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
             requireWritable()
             val target = RemoteConfig.normalizeRemote(path)
             if (target == "/" || target == config.normalizedRoot) throw RemoteError.Denied("不能删除存储根目录")
-            // ⚠️ 语义陷阱 ①：S3 没有真目录。`foo/` 只是 key 前缀。
-            // 因此「删文件夹」在对象存储里的真实含义是**批量删对象**。
-            // 本轮**不做**递归删除（数据丢失风险），而是明确拒绝并告诉用户该怎么做。
-            if (isDirectoryKey(target)) {
-                throw RemoteError.Denied(
-                    "S3 没有真正的文件夹：「$target」只是一个 key 前缀。" +
-                        "删除它会批量删掉里面的所有对象 —— 这个操作本轮尚未提供，" +
-                        "请逐个删除对象，或使用控制台 / 客户端工具",
-                )
+            val key = keyOf(target)
+            if (headObject(key) != null) deleteObject(key) else {
+                val remaining = listObjects("$key/", maxKeys = 2)
+                if (remaining.contents.any { it.key != "$key/" } || remaining.nextToken != null) {
+                    throw RemoteError.Denied("目录仍有内容，请刷新后重试")
+                }
+                deleteObject("$key/")
             }
-            deleteObject(keyOf(target))
         }
     }
 
     override suspend fun rename(from: String, to: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingRemote("重命名") {
             requireConnected()
-            val source = RemoteConfig.normalizeRemote(from)
-            val destination = RemoteConfig.normalizeRemote(to)
             requireWritable()
-            val sourceKey = keyOf(source)
-            val destinationKey = keyOf(destination)
-            if (sourceKey == destinationKey) return@runCatchingRemote Unit
-            if (sourceKey.isEmpty() || destinationKey.isEmpty() || source == config.normalizedRoot || destination == config.normalizedRoot) {
-                throw RemoteError.Denied("不能重命名或覆盖存储根目录")
+            val source = keyOf(from)
+            val dest = keyOf(to)
+            if (source.isBlank() || dest.isBlank() || from == config.normalizedRoot || to == config.normalizedRoot || dest.startsWith("$source/")) {
+                throw RemoteError.Denied("不能移动根目录或移入自身")
             }
-            // ⚠️ 语义陷阱 ②：rename = copy + delete，且**不是瞬间完成**。
-            // CopyObject 单次上限 5GB；更大的对象必须 UploadPartCopy 分片拷（本轮未实现）。
-            // 与其让用户以为"改个名就完了"，不如在这里明确拒绝。
-            val size = headObject(sourceKey)?.first ?: throw RemoteError.NotFound(source)
-            if (headObject(destinationKey) != null) throw RemoteError.Denied("目标已存在：$destination")
-            if (size > SINGLE_COPY_LIMIT_BYTES) {
-                throw RemoteError.Unsupported(
-                    "重命名超过 5GB 的对象（需要分片拷贝 UploadPartCopy，本轮未实现）",
-                    RemoteProtocol.S3,
-                )
+            if (headObject(dest) != null || isDirectoryKey(to)) throw RemoteError.Denied("目标已存在")
+            val file = headObject(source)
+            val objects = if (file != null) listOf(S3Object(source, file.first, file.second)) else {
+                val pages = mutableListOf<S3Object>()
+                val seen = mutableSetOf<String>()
+                var token: String? = null
+                do {
+                    val page = listObjects("$source/", token = token)
+                    if (page.contents.any { !it.key.startsWith("$source/") }) throw RemoteError.Io("S3 返回范围外的对象")
+                    pages.addAll(page.contents)
+                    token = page.nextToken
+                    if (token != null && !seen.add(token)) throw RemoteError.Io("S3 返回重复分页标记")
+                } while (token != null)
+                pages
             }
-            // ⚠️ **非原子**：CopyObject + DeleteObject。两步之间失败会留下副本。
-            // 顺序刻意是「先 copy、后 delete」：反过来的话 delete 成功、copy 失败
-            // 就是**数据丢失**，而 copy 成功、delete 失败只是多一份副本 —— 前者不可接受。
-            copyObject(sourceKey, destinationKey)
-            if (headObject(destinationKey)?.first != size) throw RemoteError.Io("复制后的对象长度不符，已保留源文件")
-            try {
-                deleteObject(sourceKey)
-            } catch (e: RemoteError) {
-                throw RemoteError.Io(
-                    "已复制到新名称，但删除原对象失败（会留下副本）：${e.userMessage}",
-                )
+            if (objects.isEmpty()) throw RemoteError.NotFound(from)
+            for (obj in objects) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val target = dest + obj.key.removePrefix(source)
+                if (obj.size > SINGLE_COPY_LIMIT_BYTES) multipart(target, obj.size, null, obj.key)
+                else copyObject(obj.key, target)
+                if (headObject(target)?.first != obj.size) throw RemoteError.Io("无法确认复制结果，已保留源对象")
+            }
+            for (obj in objects) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val original = headObject(obj.key)
+                if (original == null || original.first != obj.size || (obj.lastModified > 0 && original.second / 1000 != obj.lastModified / 1000)) {
+                    throw RemoteError.Io("源对象已变更，已停止删除")
+                }
+                deleteObject(obj.key)
             }
         }
     }
 
+    override suspend fun openRead(path: String): Result<InputStream> = withContext(Dispatchers.IO) {
+        runCatchingRemote("读取对象") {
+            requireConnected()
+            val key = keyOf(path)
+            val (host, urlPath) = endpointFor(key)
+            val conn = signedConnection("GET", "${config.scheme}://$host$urlPath", host, urlPath, "", null, emptyMap())
+            try {
+                conn.setRequestProperty("Accept-Encoding", "identity")
+                if (conn.responseCode !in HTTP_OK_RANGE) throw httpError(conn.responseCode, key)
+                object : RemoteReadStream(conn.inputStream) {
+                    override fun onClosed() = conn.disconnect()
+                }
+            } catch (e: Throwable) { conn.disconnect(); throw e }
+        }
+    }
 
-    // ── 读取文件内容：本轮**明确拒绝**（0.1.24 t12）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口的默认实现也是拒绝（`RemoteError.Unsupported`），**效果一样** ——
-    // 但两者在"守门"上的价值完全不同：
-    //
-    // | 写法 | `RemoteReadGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ 看不到 —— **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 能 —— 缺了就知道"这个协议还没决定" |
-    //
-    // 用户原话要求"不能执行的动作说明原因，不要给出假成功"，
-    // 而"**没说原因**"与"**说了不支持**"是两件事：前者是漏，后者是决定。
-    //
-    // ## 为什么本轮不做（成本表见 docs/T12-REMOTE-READ.md）
-    //
-    // 用户明确要求：「**优先打通一条能复现问题的完整链路**，再检查其余协议，
-    // **不要直接重写六个客户端**」。本轮只真实现 FTP（复现环境）。
-    // WebDAV 与 S3 的请求骨架已可复用（成本低），排下一轮。
-    override suspend fun openRead(path: String): Result<java.io.InputStream> =
-        Result.failure(RemoteError.Unsupported("读取文件内容", config.protocol))
+    override suspend fun writeFile(path: String, size: Long, body: InputStream) = withContext(Dispatchers.IO) {
+        runCatchingRemote("上传对象") {
+            requireWritable()
+            requireConnected()
+            val key = keyOf(path)
+            if (size < 0) throw RemoteError.Io("无法确定对象大小")
+            if (size <= PART_SIZE) putObject(key, body.readPart(size.toInt()))
+            else multipart(key, size, body, null)
+        }
+    }
 
+    private fun InputStream.readPart(length: Int): ByteArray {
+        val bytes = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val n = read(bytes, offset, length - offset)
+            if (n <= 0) throw RemoteError.Io("读取源文件时提前结束")
+            offset += n
+        }
+        return bytes
+    }
 
-    // ── 写入文件内容：本轮**明确拒绝**（0.1.24 t25）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口默认也是拒绝，**效果一样** —— 但守门测试**看不见**它：
-    //
-    // | 写法 | `RemoteWriteGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 缺了就知道"这个协议还没决定" |
-    //
-    // 与 `openRead` 那次同一手法（`RemoteReadGuardTest`）。
-    //
-    // ## 为什么本轮不做
-    //
-    // 用户要求「**远端按真实后端能力暂存、核对、提交**」—— 而"真实能力"
-    // 必须用**真实服务器**验过才算。本轮只有 SFTP 有环境（sshd @2174）。
-    //
-    // 各协议"要改什么"（供下一轮）：
-    // | 协议 | 路径 | 坑 |
-    // |---|---|---|
-    // | **FTP** | `storeFileStream` + 显式 `close` + `completePendingCommand` | 收尾与 `retrieveFileStream` 同族（**单独一轮做**）|
-    // | **WebDAV** | `PUT` + `If-Match`（乐观锁） | 401 重发；`If-Match` 缺失会静默覆盖 |
-    // | **S3** | `PUT` + `UNSIGNED-PAYLOAD` | 无原子换名 ⇒ `atomicReplace = false`；HTTP 下不能发 unsigned |
-    // | **SMB** | `openFile(...)` 写流 + handle 释放 | 需 `FILE_OPEN_REPARSE_POINT` |
-    override suspend fun writeFile(
-        path: String,
-        size: Long,
-        body: java.io.InputStream,
-    ): Result<Unit> = Result.failure(RemoteError.Unsupported("写入文件内容", config.protocol))
+    private suspend fun multipart(key: String, size: Long, body: InputStream?, copyFrom: String?) {
+        val partSize = if (copyFrom != null) 1024L * 1024 * 1024 else PART_SIZE
+        if (size > partSize * 10000L) throw RemoteError.Io("超出 S3 的 10000 个分片限制")
+        fun check(result: S3Response): S3Response {
+            if (result.code !in HTTP_OK_RANGE) throw httpError(result.code, key)
+            return result
+        }
+        val init = check(execute("POST", key, "uploads=", ByteArray(0)))
+        val id = s3Root(init.body.orEmpty(), "InitiateMultipartUploadResult").getElementsByTagName("UploadId").item(0).textContent
+        val query = "uploadId=${percentEncode(id)}"
+        var done = false
+        try {
+            var offset = 0L
+            var number = 0
+            val xml = StringBuilder("<CompleteMultipartUpload>")
+            while (offset < size) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val length = minOf(size - offset, partSize)
+                val part = "partNumber=${++number}&$query"
+                val tag = if (copyFrom == null) {
+                    check(execute("PUT", key, part, body!!.readPart(length.toInt()))).etag
+                } else {
+                    val copied = check(execute("PUT", key, part, ByteArray(0), mapOf(
+                        "x-amz-copy-source" to "/${config.bucket}/${percentEncode(copyFrom)}",
+                        "x-amz-copy-source-range" to "bytes=$offset-${offset + length - 1}")))
+                    s3Root(copied.body.orEmpty(), "CopyPartResult").getElementsByTagName("ETag").item(0)?.textContent
+                } ?: throw RemoteError.Io("S3 未返回分片标识")
+                xml.append("<Part><PartNumber>$number</PartNumber><ETag>")
+                    .append(tag.replace("&", "&amp;").replace("<", "&lt;")).append("</ETag></Part>")
+                offset += length
+            }
+            val response = check(execute("POST", key, query, xml.append("</CompleteMultipartUpload>").toString().toByteArray(),
+                mapOf("If-None-Match" to "*", "Content-Type" to "application/xml")))
+            s3Root(response.body.orEmpty(), "CompleteMultipartUploadResult")
+            done = true
+        } finally {
+            if (!done) runCatching { execute("DELETE", key, query, null) }
+        }
+    }
 
     override fun close() {
         // HttpURLConnection 每条请求独立，无会话可关。
@@ -449,6 +413,7 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
     /** 一次已签名的请求结果。 */
     private data class S3Response(
         val code: Int,
+        val etag: String?,
         val body: String?,
         val contentLength: Long,
         val lastModified: Long,
@@ -494,6 +459,33 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
         body: ByteArray?,
         extraHeaders: Map<String, String> = emptyMap(),
     ): S3Response {
+        val conn = signedConnection(method, urlString, host, urlPath, query, body, extraHeaders)
+        try {
+            if (body != null) {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+            }
+            val code = conn.responseCode
+            val contentLength = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
+            val lastModified = parseHttpDate(conn.getHeaderField("Last-Modified") ?: "")
+            val stream: InputStream? = if (code in HTTP_OK_RANGE) conn.inputStream else conn.errorStream
+            val text = stream?.use { readAll(it) }
+            return S3Response(code, conn.getHeaderField("ETag"), text, contentLength, lastModified)
+        } finally {
+            runCatching { conn.disconnect() }
+        }
+    }
+
+    /**
+     * 计算 `(host, path)`。
+     *
+     * virtual-hosted 模式下 host 变成 `bucket.` 前缀；path-style 下 bucket 是路径第一段。
+     * 两种情况下**参与签名的 host 必须与实际 Host 头一致** —— 这是 SigV4 最常见的失败原因
+     * （`SignatureDoesNotMatch`，而 AWS 不会告诉你是 host 的问题）。
+     */
+    private fun signedConnection(method: String, urlString: String, host: String, urlPath: String, query: String,
+                                 body: ByteArray?, extraHeaders: Map<String, String>): HttpURLConnection {
         val payloadHash = if (body == null) EMPTY_SHA256 else S3Signer.sha256Hex(body)
 
         // SigV4 的时间戳必须是 UTC、格式 `yyyyMMdd'T'HHmmss'Z'`。
@@ -513,7 +505,10 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
             headers["x-amz-security-token"] = credentials.sessionToken
         }
         extraHeaders.forEach { (name, value) -> headers[name.lowercase(Locale.ROOT)] = value }
-        if (body != null) headers["content-length"] = body.size.toString()
+        if (body != null) {
+            headers["content-length"] = body.size.toString()
+            headers.putIfAbsent("content-type", "application/octet-stream")
+        }
 
         // 列表参数已按键排序并逐个编码，和实际 URL 共用，避免将 %2F 重复编码。
         val canonicalQuery = query
@@ -559,30 +554,9 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
             conn.sslSocketFactory = insecureSslContext().socketFactory
             conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
         }
-        try {
-            if (body != null) {
-                conn.doOutput = true
-                conn.setFixedLengthStreamingMode(body.size)
-                conn.outputStream.use { it.write(body) }
-            }
-            val code = conn.responseCode
-            val contentLength = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
-            val lastModified = parseHttpDate(conn.getHeaderField("Last-Modified") ?: "")
-            val stream: InputStream? = if (code in HTTP_OK_RANGE) conn.inputStream else conn.errorStream
-            val text = stream?.use { readAll(it) }
-            return S3Response(code, text, contentLength, lastModified)
-        } finally {
-            runCatching { conn.disconnect() }
-        }
+        return conn
     }
 
-    /**
-     * 计算 `(host, path)`。
-     *
-     * virtual-hosted 模式下 host 变成 `bucket.` 前缀；path-style 下 bucket 是路径第一段。
-     * 两种情况下**参与签名的 host 必须与实际 Host 头一致** —— 这是 SigV4 最常见的失败原因
-     * （`SignatureDoesNotMatch`，而 AWS 不会告诉你是 host 的问题）。
-     */
     private fun endpointFor(key: String): Pair<String, String> {
         val encodedKey = key.split('/').joinToString("/") { percentEncode(it) }
         val addressing = (config.s3?.addressing ?: S3Addressing.AUTO).resolve(config.host)
@@ -590,11 +564,11 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
         // （SigV4 最常见的 `SignatureDoesNotMatch` 就是这里不一致）。
         val portPart = endpointPort()
         return if (addressing == S3Addressing.PATH) {
-            val host = config.host + portPart
+            val host = endpointHost() + portPart
             val path = "/${config.bucket}" + if (encodedKey.isEmpty()) "" else "/$encodedKey"
             host to path
         } else {
-            val host = "${config.bucket}.${config.host}$portPart"
+            val host = "${config.bucket}.${endpointHost()}$portPart"
             val path = if (encodedKey.isEmpty()) "/" else "/$encodedKey"
             host to path
         }
@@ -621,7 +595,7 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
             }
             // ListBuckets 不需要 bucket：临时把 bucket 置空来拼 URL。
             val portPart = endpointPort()
-            val host = config.host + portPart
+            val host = endpointHost() + portPart
             val urlString = "${config.scheme}://$host/"
             val response = signedRequest(
                 method = "GET",
@@ -638,6 +612,8 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
     }
 
     /** 解析 `ListAllMyBucketsResult`。 */
+    private fun endpointHost() = config.host.ifBlank { "s3.${config.region}.amazonaws.com" }
+
     private fun endpointPort(): String {
         val default = if (config.scheme == "https") PortDefaults.HTTPS else PortDefaults.HTTP
         return if (config.effectivePort == default) "" else ":${config.effectivePort}"
@@ -731,6 +707,7 @@ class S3RemoteClient(override val config: RemoteConfig) : RemoteClient {
     }
 
     private companion object {
+        const val PART_SIZE = 8L * 1024 * 1024
         const val TAG = "RemoteS3"
 
         /** 单次 ListObjectsV2 的条数上限（S3 的硬上限就是 1000）。 */

@@ -381,6 +381,7 @@ object RemoteUrlParser {
         if (parsed.user.isNotBlank()) next = next.withUser(parsed.user)
 
         when (targetProtocol) {
+            RemoteProtocol.ONEDRIVE -> return ApplyResult(config, RemoteCredentials(), listOf("请使用 Microsoft 登录"))
             RemoteProtocol.FTP, RemoteProtocol.FTPS -> {
                 parsed.ftpEncryption?.let { next = next.withFtpEncryption(it) }
                 // FTP 的路径是起始目录。
@@ -397,7 +398,7 @@ object RemoteUrlParser {
                 val dav = next.dav ?: ProtocolSpec.WebDav()
                 next = next.withSpec(
                     dav.copy(
-                        secure = parsed.secure || dav.secure,
+                        secure = if (raw.trim().startsWith("http://", true)) false else parsed.secure || dav.secure,
                         // URL 的路径就是基路径（用户规格表：完整 URL 含 scheme + 路径）。
                         basePath = if (parsed.path == "/") dav.basePath else parsed.path,
                     ),

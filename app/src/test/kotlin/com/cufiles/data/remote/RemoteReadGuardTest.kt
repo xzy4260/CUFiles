@@ -141,7 +141,6 @@ class RemoteReadGuardTest {
                 appendLine("接口的默认实现是 `Result.failure(RemoteError.Unsupported(...))` ——")
                 appendLine("漏覆盖**不报错**，只会让用户在打开该协议的文件时看到「该协议暂不支持读取文件内容」。")
                 appendLine()
-                appendLine("⇒ 六个实现现在**全部显式 override**：FTP 真实现，其余四个明确拒绝（带协议名）。")
                 appendLine("   「明确拒绝」与「漏实现」必须能区分开 —— 所以它们都写了 override，")
                 appendLine("   而不是靠接口默认值（默认值会让两者长得一模一样）。")
             },
@@ -370,6 +369,7 @@ class RemoteReadGuardTest {
             "SmbRemoteClient",
             "WebDavRemoteClient",
             "S3RemoteClient",
+            "OneDriveClient",
         )
 
         /**
@@ -424,7 +424,7 @@ class RemoteReadGuardTest {
     }
 
     @Test
-    fun `the transfer endpoint refuses writeFile explicitly`() = runBlocking {
+    fun `the transfer endpoint propagates unsupported writes from the client`() = runBlocking {
         // 本轮不做"本地→远端"写（用户 P0 是**读**；写回是 P2）。
         // 但拒绝必须**明确**：带协议名，界面才能说"该协议暂不支持写入"。
         val cfg = FakeRemoteClient.testConfig(id = "no-write")

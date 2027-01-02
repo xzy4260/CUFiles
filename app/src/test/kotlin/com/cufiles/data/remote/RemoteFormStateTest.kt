@@ -339,8 +339,10 @@ class RemoteFormStateTest {
         form.setS3Bucket("b")
         form.setSecretKey("s")
         form.setS3SessionTokenEnabled(true)
-        assertTrue("开关本身不改变必填项（token 缺失由连接时明确报错）", form.canSave)
+        assertFalse("临时凭证缺少 Session Token 时应在保存前提示", form.canSave)
+        assertTrue("Session Token" in form.missingFields)
         form.setSessionToken("sts-token")
+        assertTrue(form.canSave)
         assertEquals("sts-token", form.credentials.sessionToken)
     }
 

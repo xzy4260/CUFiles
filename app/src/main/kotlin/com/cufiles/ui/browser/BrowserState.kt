@@ -1351,19 +1351,8 @@ class BrowserState(
                         com.cufiles.data.RemoteStoreStore.stores.value.firstOrNull { it.id == id }
                     } ?: return@DefaultFileOpenRouter null
                     val repo = com.cufiles.data.remote.RemoteFileRepository(config)
-                    when (val result = repo.openRead(loc)) {
-                        is com.cufiles.data.FileResult.Ok -> result.value.use { stream ->
-                            // ⚠️ 只读 `limit` 字节就关流（`use {}`）—— 不把整个文件读进来。
-                            val buf = ByteArray(limit)
-                            var n = 0
-                            while (n < limit) {
-                                val r = stream.read(buf, n, limit - n)
-                                if (r < 0) break
-                                n += r
-                            }
-                            buf.copyOf(n)
-                        }
-                        is com.cufiles.data.FileResult.Failed -> null
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        repo.openRead(loc).valueOrNull?.use { it.prefix(limit) }
                     }
                 } else {
                     // 本地 / SAF：复用既有读法（`TextOpenPolicy.readHead` 已覆盖本地）
@@ -1407,7 +1396,24 @@ class BrowserState(
      */
     fun openEntry(slot: Slot, entry: FileEntry) = openEntry(slot, entry, asArchive = false)
 
+    internal var pendingRemoteOpen by mutableStateOf<Pair<Slot, FileEntry>?>(null)
+        private set
+
+    internal fun confirmRemoteOpen(accepted: Boolean) {
+        val (slot, entry) = pendingRemoteOpen ?: return
+        pendingRemoteOpen = null
+        if (accepted) openConfirmed(slot, entry, false)
+    }
+
     fun openEntry(slot: Slot, entry: FileEntry, asArchive: Boolean) {
+        if (entry.remote && !entry.isDirectory && entry.size !in 0L..REMOTE_THUMBNAIL_LIMIT) {
+            pendingRemoteOpen = slot to entry
+            return
+        }
+        openConfirmed(slot, entry, asArchive)
+    }
+
+    private fun openConfirmed(slot: Slot, entry: FileEntry, asArchive: Boolean) {
         activate(slot)
         if (entry.linkBroken) {
             onMessage("无法打开「${entry.name}」，链接目标已不存在")

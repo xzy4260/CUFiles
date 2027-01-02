@@ -16,34 +16,7 @@ import com.cufiles.data.ListFilter
 import com.cufiles.data.RemoteStoreStore
 import com.cufiles.data.SortOrder
 
-/**
- * 一个**同时服务两栏**的仓库：按位置类型把调用分派给本地仓库或某条网络存储。
- *
- * ## 为什么需要它（而不是给每栏各造一个仓库）
- *
- * 浏览器的两栏共用一个 `repository` 实例（`BrowserScreen(repository = …)` 传一次，
- * 两个 `BrowserState` 各用各的位置）。而网络存储是**多条**的：用户可能左栏开
- * 设备存储、右栏开一台 NAS，甚至两栏开两条不同的网络存储。
- *
- * 如果按「当前选中的网络存储」造仓库，切换网络存储就要重建 `BrowserState`
- * （列表、滚动位置、选中项全丢）。而位置本身就是路由键 —— `RemotePath` 里
- * 的路径已经能唯一确定「这条路径属于哪条网络存储」吗？**不能**：两条网络存储
- * 可能都有 `/photos`。
- *
- * 因此这里用 [activeConfigProvider]：它回答「当前激活栏位正在看哪条网络存储」。
- * 一旦用户点了侧栏里的某条网络存储，`activeConfig` 被设成它，随后两栏里所有
- * `RemotePath` 都归它处理。这是**本轮的口径**，也是用户描述的交互
- * （*「点击网络分组保存的网络存储后当前激活栏位切到那个网络存储分组」* ——
- * 一次只有一条网络存储在被浏览）。
- *
- * 更强的多路复用（按 id 编码进路径）会污染路径语义、且与面包屑的
- * 「按实际远程根目录显示」冲突，本轮不做。文档里如实标注。
- *
- * ## 与本地仓库的关系
- *
- * `LocalPath` / `SafUri` 原样转给 [local]。这保证**同一个实例**既能开本地目录
- * 又能开网络目录，界面完全无感。
- */
+/** 两栏按 RemotePath.configId 独立路由。只有旧版缺少 ID 的位置才回退到当前连接。 */
 class RemoteRouterRepository(
     /** 本地通道的仓库（原生 / Shizuku / Root 由调用方决定，这里不关心）。 */
     private val local: FileRepository,
@@ -89,6 +62,11 @@ class RemoteRouterRepository(
      */
     private val clientFactory: RemoteClientFactory? = null,
 ) : FileRepository {
+    private fun configFor(location: FileLocation.RemotePath): RemoteConfig? {
+        val id = location.configId ?: return activeConfigProvider()
+        return RemoteStoreStore.get(id) ?: RemoteConnectionManager.connectionFor(id)?.config
+            ?: activeConfigProvider()?.takeIf { it.id == id }
+    }
 
     override suspend fun list(
         location: FileLocation,
@@ -96,7 +74,7 @@ class RemoteRouterRepository(
         filter: ListFilter,
     ): FileResult<List<FileEntry>> {
         if (location !is FileLocation.RemotePath) return local.list(location, sort, filter)
-        val config = activeConfigProvider() ?: return FileResult.fail(noActiveStore())
+        val config = configFor(location) ?: return FileResult.fail(noActiveStore())
         // ── 0.1.24 用户第 ① 条：这一层**不再**自己计时 ────────────────────────
         //
         // 超时统一在 [RemoteFileRepository.list] 里做（它与 `clientProvider` 在
@@ -110,14 +88,14 @@ class RemoteRouterRepository(
 
     override suspend fun existsAsDirectory(location: FileLocation): Boolean {
         if (location !is FileLocation.RemotePath) return local.existsAsDirectory(location)
-        val config = activeConfigProvider() ?: return false
+        val config = configFor(location) ?: return false
         return repositoryFor(config).existsAsDirectory(location)
     }
 
     override fun parentOf(location: FileLocation): FileLocation? {
         if (location !is FileLocation.RemotePath) return local.parentOf(location)
         // 远程位置的父目录只依赖路径与实际根，不需要已连接 —— 用当前配置算即可。
-        val config = activeConfigProvider() ?: return null
+        val config = configFor(location) ?: return null
         return repositoryFor(config).parentOf(location)
     }
 
@@ -127,7 +105,7 @@ class RemoteRouterRepository(
         directory: Boolean,
     ): FileResult<FileEntry> {
         if (parent !is FileLocation.RemotePath) return local.create(parent, name, directory)
-        val config = activeConfigProvider() ?: return FileResult.fail(noActiveStore())
+        val config = configFor(parent) ?: return FileResult.fail(noActiveStore())
         return repositoryFor(config).create(parent, name, directory)
     }
 
@@ -153,12 +131,15 @@ class RemoteRouterRepository(
     //
     // ⚠️ 而且**本地路径也必须转发**：本类服务两栏，左栏可能在本机。漏掉
     // `local.delete` 的话，本地文件也删不掉 —— 那正是用户看到的现象。
-    override suspend fun deleteConfirmedDirectory(location: FileLocation): FileResult<Unit> =
-        if (location is FileLocation.LocalPath) local.deleteConfirmedDirectory(location) else delete(location)
+    override suspend fun deleteConfirmedDirectory(location: FileLocation): FileResult<Unit> {
+        if (location !is FileLocation.RemotePath) return local.deleteConfirmedDirectory(location)
+        val config = configFor(location) ?: return FileResult.fail(noActiveStore())
+        return repositoryFor(config).deleteConfirmedDirectory(location)
+    }
 
     override suspend fun delete(location: FileLocation): FileResult<Unit> {
         if (location !is FileLocation.RemotePath) return local.delete(location)
-        val config = activeConfigProvider() ?: return FileResult.fail(noActiveStore())
+        val config = configFor(location) ?: return FileResult.fail(noActiveStore())
         return repositoryFor(config).delete(location)
     }
 
@@ -167,7 +148,7 @@ class RemoteRouterRepository(
         newName: String,
     ): FileResult<FileEntry> {
         if (location !is FileLocation.RemotePath) return local.rename(location, newName)
-        val config = activeConfigProvider() ?: return FileResult.fail(noActiveStore())
+        val config = configFor(location) ?: return FileResult.fail(noActiveStore())
         return repositoryFor(config).rename(location, newName)
     }
 
@@ -183,7 +164,7 @@ class RemoteRouterRepository(
 
     override suspend fun isReadable(location: FileLocation): Boolean {
         if (location !is FileLocation.RemotePath) return local.isReadable(location)
-        val config = activeConfigProvider() ?: return false
+        val config = configFor(location) ?: return false
         return repositoryFor(config).isReadable(location)
     }
 
@@ -247,7 +228,7 @@ class RemoteRouterRepository(
         entry: FileEntry?,
     ): Capability {
         if (location !is FileLocation.RemotePath) return local.capabilityOf(location, action, entry)
-        val config = activeConfigProvider() ?: return Capability.deny(
+        val config = configFor(location) ?: return Capability.deny(
             CapabilityDenial.CHANNEL_NOT_READY,
             "还没有选择网络存储：请从侧栏的网络分组里选一条",
         )
@@ -418,7 +399,7 @@ internal fun remoteCapability(
     entry: FileEntry?,
 ): Capability {
         val normalized = RemoteConfig.normalizeRemote(path)
-        val root = RemoteConfig.normalizeRemote(config.normalizedRoot)
+        val root = RemoteConfig.normalizeRemote(RemoteConnectionManager.connectionFor(config.id)?.root ?: config.normalizedRoot)
 
         // ── ① 远端根：不是真实条目 ──────────────────────────────────
         //

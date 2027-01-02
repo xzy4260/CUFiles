@@ -27,11 +27,14 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
+internal const val REMOTE_THUMBNAIL_LIMIT = 2L * 1024 * 1024
+
 internal data class ThumbnailKey(
     val id: String, val path: String, val modified: Long, val bytes: Long, val kind: FileKind, val pixels: Int,
 )
 
 internal fun thumbnailKind(entry: FileEntry): FileKind? {
+    if (entry.remote && entry.size !in 1L..REMOTE_THUMBNAIL_LIMIT) return null
     if (entry.isDirectory || entry.linkBroken || entry.size == 0L) return null
     return when (val kind = fileKind(entry)) {
         FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO -> kind
@@ -71,7 +74,7 @@ internal object FileThumbnails {
         try {
             val file = if (entry.document != null || entry.remote || ArchivePaths.isVirtualPath(entry.path)) {
                 // Browsing a directory must not download a movie or unpack a large archive member.
-                val limit = if (entry.remote) 2L shl 20 else 16L shl 20
+                val limit = if (entry.remote) REMOTE_THUMBNAIL_LIMIT else 16L shl 20
                 if (entry.size !in 1..limit) return null
                 val tmp = File.createTempFile("thumb-", if (key.kind == FileKind.PACKAGE) ".apk" else ".tmp", context.cacheDir)
                 staged = tmp

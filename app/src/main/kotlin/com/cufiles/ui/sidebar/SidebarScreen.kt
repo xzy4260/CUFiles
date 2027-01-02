@@ -241,6 +241,7 @@ fun CuSidebar(
     // ── 1.5.0 用户第 ⑩ 条（**全部带默认值**，现有调用点一字不改）──────────────
     /** 已保存的网络存储（`RemoteStoreStore.stores` 的当前值）。默认空 = 只显示提示行。 */
     networkStores: List<RemoteConfig> = emptyList(),
+    loadingDrive: Boolean = false,
     /** 当前**已连接**的网络存储（`RemoteConnectionManager.active` 的当前值）。空 ⇒ 不显示那一组。 */
     backgroundConnections: List<RemoteConnection> = emptyList(),
     /** 点一条已保存的网络存储：连接 + 把激活栏切到它的远程根目录。 */
@@ -469,6 +470,7 @@ fun CuSidebar(
                     onNavigate = onNavigate,
                     onOpenSettings = onOpenSettings,
                     networkStores = networkStores,
+                    loadingDrive = loadingDrive,
                     backgroundConnections = backgroundConnections,
                     onOpenRemoteStore = onOpenRemoteStore,
                     onEditRemoteStore = onEditRemoteStore,
@@ -507,6 +509,7 @@ fun CuSidebar(
                     // 应仍是那 6 个选择网络存储协议的悬窗（本来就没关闭）」——
                     // 协议浮层在配置界面打开期间**一直开着**。保存时才一起关
                     // （`RemoteStoreController.onSaved`）。
+                    if (protocol == RemoteProtocol.ONEDRIVE) protocolMenuVisible = false
                     onPickProtocol(protocol, optionRect)
                 },
             )
@@ -559,6 +562,7 @@ private fun SidebarContent(
     onNavigate: (FileLocation) -> Unit,
     onOpenSettings: () -> Unit,
     networkStores: List<RemoteConfig>,
+    loadingDrive: Boolean,
     backgroundConnections: List<RemoteConnection>,
     onOpenRemoteStore: (RemoteConfig) -> Unit,
     onEditRemoteStore: (RemoteConfig) -> Unit,
@@ -588,6 +592,10 @@ private fun SidebarContent(
     val colors = MiuixTheme.colorScheme
     // 「网络」分组：与「本地」一样**默认展开**（它是用户新加的存储，第一眼要看得见）。
     var networkExpanded by rememberSaveable { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(loadingDrive, networkStores.size) {
+        if (loadingDrive || networkStores.isNotEmpty()) networkExpanded = true
+        if (protocolMenuVisible) onProtocolMenuVisibleChange(false)
+    }
     // 折叠分组的展开态：**默认展开**。用户要"折叠分组「本地」里面第一个是根目录"，
     // 首次打开就该看得见那两项；折叠是"用户自己收起来"的手势，
     // 不是"默认藏起来等你去发现"。
@@ -683,6 +691,7 @@ private fun SidebarContent(
             Spacer(Modifier.height(SidebarSectionSpacing))
             SidebarNetworkGroup(
                 stores = networkStores,
+                loadingDrive = loadingDrive,
                 expanded = networkExpanded,
                 onToggle = { networkExpanded = !networkExpanded },
                 onOpen = { config -> onOpenRemoteStore(config) },
@@ -802,7 +811,7 @@ private fun SidebarLocationRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
-    accent: Color = if (symbol == SidebarSymbols.storage) Color(0xFF008DFF) else Color(0xFFFFAD21),
+    accent: Color = Color(0xFFFFAD21),
 ) {
     val colors = MiuixTheme.colorScheme
     Card(

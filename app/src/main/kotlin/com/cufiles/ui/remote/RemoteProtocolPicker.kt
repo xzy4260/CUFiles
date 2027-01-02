@@ -159,6 +159,10 @@ fun RemoteProtocolBadge(
     size: Dp = RemoteProtocolBadgeSize,
 ) {
     val accent = protocolColor(protocol)
+    if (protocol == RemoteProtocol.ONEDRIVE) {
+        Box(modifier.size(size), contentAlignment = Alignment.Center) { StorageIcon(CuSymbols.cloud, size, accent) }
+        return
+    }
     Box(modifier.size(size).squircleClip(size * RemoteProtocolBadgeCornerRatio)
         .background(accent.copy(alpha = RemoteProtocolBadgeFillAlpha)), contentAlignment = Alignment.Center) {
         Text(
@@ -179,7 +183,8 @@ internal fun StorageIcon(symbol: VariableSymbol, size: Dp = RemoteProtocolBadgeS
     CuIcon(symbol, null, size = size, weight = SymbolWeights.Medium, tint = accent)
 }
 
-private fun protocolColor(protocol: RemoteProtocol): Color = when (protocol) {
+internal fun protocolColor(protocol: RemoteProtocol): Color = when (protocol) {
+    RemoteProtocol.ONEDRIVE -> Color(0xFF087EE6)
     RemoteProtocol.FTP -> Color(0xFF1677FF)
     RemoteProtocol.FTPS -> Color(0xFF03A771)
     RemoteProtocol.SFTP -> Color(0xFF7653EC)
@@ -201,6 +206,7 @@ fun remoteProtocolAbbreviation(protocol: RemoteProtocol): String = when (protoco
     // >4 字符：去掉通用前缀 "Web"，保留 DAV。
     RemoteProtocol.WEBDAV -> "DAV"
     RemoteProtocol.S3 -> "S3"
+    RemoteProtocol.ONEDRIVE -> "OD"
 }
 
 /** 徽标边长。 */
@@ -353,7 +359,7 @@ private fun RecallBackdrop(host: CuGlassMenuBackdropHost?, show: Boolean) {
 }
 
 /** 协议浮层的高度上限（六行 44dp + 上下 6dp 内边距 + 行间分隔余量）。 */
-internal val ProtocolMenuMaxHeight: Dp = 288.dp
+internal val ProtocolMenuMaxHeight: Dp = ProtocolRowHeight * RemoteProtocol.entries.size + 20.dp
 private val StorageMenuMaxHeight = ProtocolMenuMaxHeight + ProtocolRowHeight
 
 @Composable
@@ -373,7 +379,12 @@ private fun ProtocolMenuItem(
     onBoundsChange: (Rect) -> Unit,
     onClick: () -> Unit,
 ) {
-    val symbol = when (protocol) {
+    StorageMenuRow(protocol.displayName, Modifier.onGloballyPositioned { onBoundsChange(it.boundsInWindow()) },
+        onClick) { StorageIcon(protocolSymbol(protocol), accent = protocolColor(protocol)) }
+}
+
+internal fun protocolSymbol(protocol: RemoteProtocol): VariableSymbol = when (protocol) {
+        RemoteProtocol.ONEDRIVE -> CuSymbols.cloud
         RemoteProtocol.FTP -> MiuixIcons.Symbol.Router
         RemoteProtocol.FTPS -> MiuixIcons.Symbol.Lock
         RemoteProtocol.SFTP -> MiuixIcons.Symbol.PrivacySecurity
@@ -381,9 +392,6 @@ private fun ProtocolMenuItem(
         RemoteProtocol.WEBDAV -> MiuixIcons.Symbol.CloudService
         RemoteProtocol.S3 -> MiuixIcons.Symbol.CloudCloudDrive
     }
-    StorageMenuRow(protocol.displayName, Modifier.onGloballyPositioned { onBoundsChange(it.boundsInWindow()) },
-        onClick) { StorageIcon(symbol, accent = protocolColor(protocol)) }
-}
 
 @Composable
 private fun StorageMenuRow(title: String, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
@@ -567,7 +575,7 @@ fun BoxScope.RemoteStoreActionsSheet(
                     }
                     SheetAction(
                         symbol = CuSymbols.pencil,
-                        title = "编辑",
+                        title = if (config.protocol == RemoteProtocol.ONEDRIVE) "重命名" else "编辑",
                         onClick = onEdit,
                     )
                     SheetAction(
@@ -620,7 +628,7 @@ private fun SheetAction(
  * `FTP · nas` 和 `SFTP · nas` 读不出是不是同一个目录，而地址能。
  */
 fun networkRowTitle(config: RemoteConfig): String =
-    config.remark.ifBlank { config.urlFor() }
+    if (config.protocol == RemoteProtocol.ONEDRIVE) config.displayName else config.remark.ifBlank { config.urlFor() }
 
 /**
  * 列表行的**灰色小字**：`协议名://user@连接地址`（用户第 ④ 条原话）。
@@ -643,6 +651,7 @@ fun networkRowTitle(config: RemoteConfig): String =
  */
 fun networkRowAddressLine(config: RemoteConfig): String? {
     if (config.hidesAddressInSidebar) return null
+    if (config.protocol == RemoteProtocol.ONEDRIVE) return "OneDrive"
     if (config.remark.isBlank()) return null
     if (config.host.isBlank()) return null
     val address = config.urlFor()

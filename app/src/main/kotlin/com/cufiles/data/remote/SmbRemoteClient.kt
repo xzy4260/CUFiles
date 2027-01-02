@@ -298,7 +298,7 @@ class SmbRemoteClient(override val config: RemoteConfig) : RemoteClient {
             if (cleaned.name.isEmpty()) throw RemoteError.Denied(cleaned.note)
             val safeDestination = RemoteConfig.joinRemote(RemoteConfig.parentOfRemote(destination) ?: "/", cleaned.name)
             try {
-                val entry = disk.openFile(
+                val entry = disk.open(
                     toSmbPath(source),
                     EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_WRITE),
                     null,
@@ -315,60 +315,28 @@ class SmbRemoteClient(override val config: RemoteConfig) : RemoteClient {
     }
 
 
-    // ── 读取文件内容：本轮**明确拒绝**（0.1.24 t12）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口的默认实现也是拒绝（`RemoteError.Unsupported`），**效果一样** ——
-    // 但两者在"守门"上的价值完全不同：
-    //
-    // | 写法 | `RemoteReadGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ 看不到 —— **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 能 —— 缺了就知道"这个协议还没决定" |
-    //
-    // 用户原话要求"不能执行的动作说明原因，不要给出假成功"，
-    // 而"**没说原因**"与"**说了不支持**"是两件事：前者是漏，后者是决定。
-    //
-    // ## 为什么本轮不做（成本表见 docs/T12-REMOTE-READ.md）
-    //
-    // 用户明确要求：「**优先打通一条能复现问题的完整链路**，再检查其余协议，
-    // **不要直接重写六个客户端**」。本轮只真实现 FTP（复现环境）。
-    // WebDAV 与 S3 的请求骨架已可复用（成本低），排下一轮。
-    override suspend fun openRead(path: String): Result<java.io.InputStream> =
-        Result.failure(RemoteError.Unsupported("读取文件内容", config.protocol))
+    override suspend fun openRead(path: String): Result<java.io.InputStream> = withContext(Dispatchers.IO) {
+        runCatchingRemote("读取文件") {
+            val file = requireShare().openFile(toSmbPath(path), EnumSet.of(AccessMask.GENERIC_READ), null,
+                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
+            try {
+                object : RemoteReadStream(file.inputStream) {
+                    override fun onClosed() = file.close()
+                }
+            } catch (error: Throwable) { file.close(); throw error }
+        }
+    }
 
-
-    // ── 写入文件内容：本轮**明确拒绝**（0.1.24 t25）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口默认也是拒绝，**效果一样** —— 但守门测试**看不见**它：
-    //
-    // | 写法 | `RemoteWriteGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 缺了就知道"这个协议还没决定" |
-    //
-    // 与 `openRead` 那次同一手法（`RemoteReadGuardTest`）。
-    //
-    // ## 为什么本轮不做
-    //
-    // 用户要求「**远端按真实后端能力暂存、核对、提交**」—— 而"真实能力"
-    // 必须用**真实服务器**验过才算。本轮只有 SFTP 有环境（sshd @2174）。
-    //
-    // 各协议"要改什么"（供下一轮）：
-    // | 协议 | 路径 | 坑 |
-    // |---|---|---|
-    // | **FTP** | `storeFileStream` + 显式 `close` + `completePendingCommand` | 收尾与 `retrieveFileStream` 同族（**单独一轮做**）|
-    // | **WebDAV** | `PUT` + `If-Match`（乐观锁） | 401 重发；`If-Match` 缺失会静默覆盖 |
-    // | **S3** | `PUT` + `UNSIGNED-PAYLOAD` | 无原子换名 ⇒ `atomicReplace = false`；HTTP 下不能发 unsigned |
-    // | **SMB** | `openFile(...)` 写流 + handle 释放 | 需 `FILE_OPEN_REPARSE_POINT` |
-    override suspend fun writeFile(
-        path: String,
-        size: Long,
-        body: java.io.InputStream,
-    ): Result<Unit> = Result.failure(RemoteError.Unsupported("写入文件内容", config.protocol))
+    override suspend fun writeFile(path: String, size: Long, body: java.io.InputStream) = withContext(Dispatchers.IO) {
+        runCatchingRemote("上传文件") {
+            requireWritable()
+            requireShare().openFile(toSmbPath(path), EnumSet.of(AccessMask.GENERIC_WRITE), null,
+                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_CREATE, null).use { file ->
+                val count = file.outputStream.use { body.copyTo(it, 65536) }
+                if (size >= 0 && count != size) throw RemoteError.Io("上传长度与源文件不符")
+            }
+        }
+    }
 
     override fun close() {
         // 关闭顺序必须**从内到外**：share → session → connection → client。
@@ -490,7 +458,8 @@ class SmbRemoteClient(override val config: RemoteConfig) : RemoteClient {
 
     private fun FileIdBothDirectoryInformation.toRemoteEntry(parent: String): RemoteEntry? {
         val entryName = fileName?.trim()?.takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: return null
-        val isDir = fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
+        val isDir = fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L &&
+            fileAttributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value == 0L
         return RemoteEntry(
             name = entryName,
             path = RemoteConfig.joinRemote(parent, entryName),

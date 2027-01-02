@@ -97,12 +97,17 @@
 -dontwarn org.bouncycastle.pqc.**
 # Please add these rules to your existing keep rules in order to suppress warnings.
 # This is generated automatically by the Android Gradle plugin.
--dontwarn net.engio.mbassy.bus.IMessagePublication
--dontwarn net.engio.mbassy.bus.SyncMessageBus
--dontwarn net.engio.mbassy.bus.common.PubSubSupport
--dontwarn net.engio.mbassy.bus.error.IPublicationErrorHandler
--dontwarn net.engio.mbassy.bus.error.PublicationError
--dontwarn net.engio.mbassy.listener.Handler
+-keepclassmembers class com.hierynomus.** {
+    @net.engio.mbassy.listener.Handler <methods>;
+}
+# MBassador's optional Java EE expression filters are unused by SMBJ event subscribers.
+-dontwarn javax.el.BeanELResolver
+-dontwarn javax.el.ELContext
+-dontwarn javax.el.ELResolver
+-dontwarn javax.el.ExpressionFactory
+-dontwarn javax.el.FunctionMapper
+-dontwarn javax.el.ValueExpression
+-dontwarn javax.el.VariableMapper
 -dontwarn org.ietf.jgss.GSSContext
 -dontwarn org.ietf.jgss.GSSCredential
 -dontwarn org.ietf.jgss.GSSException

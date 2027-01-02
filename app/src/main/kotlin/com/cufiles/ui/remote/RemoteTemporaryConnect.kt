@@ -679,7 +679,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.temporaryExtraRows(
         }
 
         // FTP / WebDAV：只要用户名 + 密码（上面那张「认证」卡已经给了）。
-        RemoteProtocol.FTP, RemoteProtocol.WEBDAV -> Unit
+        RemoteProtocol.FTP, RemoteProtocol.WEBDAV, RemoteProtocol.ONEDRIVE -> Unit
     }
 }
 

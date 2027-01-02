@@ -289,6 +289,7 @@ object ProtocolCapabilities {
      * 只是方向相反（一个是假成功、一个是假失败），两者**都必须**由编译器接管。
      */
     private fun renameCapability(protocol: RemoteProtocolRef): Capability = when (protocol) {
+        RemoteProtocolRef.ONEDRIVE -> Capability.allow()
         RemoteProtocolRef.FTP -> Capability.allow()
         RemoteProtocolRef.FTPS -> Capability.allow()
         RemoteProtocolRef.SFTP -> Capability.allow()
@@ -308,6 +309,7 @@ object ProtocolCapabilities {
      * 连"改个名"都做不到（那比"非原子"更糟）；因此允许 + 如实告知。
      */
     private fun moveCapability(protocol: RemoteProtocolRef): Capability = when (protocol) {
+        RemoteProtocolRef.ONEDRIVE -> Capability.allow()
         RemoteProtocolRef.FTP -> Capability.allow()
         RemoteProtocolRef.FTPS -> Capability.allow()
         RemoteProtocolRef.SFTP -> Capability.allow()
@@ -332,6 +334,7 @@ object ProtocolCapabilities {
      * 同样逐个列全：新增协议若忘了声明，编译器会让这里报错。
      */
     fun reportsSymlinks(protocol: RemoteProtocolRef): Boolean = when (protocol) {
+        RemoteProtocolRef.ONEDRIVE -> false
         RemoteProtocolRef.SFTP -> true
         RemoteProtocolRef.SMB -> true
         RemoteProtocolRef.FTP -> false
@@ -356,6 +359,7 @@ object ProtocolCapabilities {
  * 六种协议一个都不能少，否则新增协议会静默落进 `else` 分支。
  */
 enum class RemoteProtocolRef {
+    ONEDRIVE,
     FTP,
     FTPS,
     SFTP,

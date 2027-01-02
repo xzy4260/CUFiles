@@ -217,15 +217,16 @@ class FileOperationsLauncher(
             ?: return OperationOutcome.Refused(missingEndpoint(targetDirLocation, asSource = false))
 
         val transfer = FileTransfer(safety = PathSafety(), onProgress = onProgress)
-        val report = if (intent.move) {
+        val localMove = intent.move && intent.sameEndpoint && intent.sameStore
+        suspend fun run(reader: TransferEndpoint) = if (intent.move) {
             transfer.move(
-                source = sourceEndpoint,
+                source = reader,
                 sourcePath = intent.sourcePath,
                 target = targetEndpoint,
                 targetDir = intent.targetDir,
                 targetName = intent.targetName,
                 // 只有**同端点且同存储**才允许原地 rename；否则一律 copy+verify+delete。
-                inPlaceAllowed = intent.sameEndpoint && intent.sameStore,
+                inPlaceAllowed = localMove,
                 sourceIsSymlink = intent.sourceIsSymlink,
                 sourceLinkBroken = intent.sourceLinkBroken,
                 sameEndpoint = intent.sameEndpoint && intent.sameStore,
@@ -233,7 +234,7 @@ class FileOperationsLauncher(
         } else {
             // 复制：`copy()` **没有删源这条路**，所以"复制却把源删了"在结构上不可能。
             transfer.copy(
-                source = sourceEndpoint,
+                source = reader,
                 sourcePath = intent.sourcePath,
                 target = targetEndpoint,
                 targetDir = intent.targetDir,
@@ -243,6 +244,13 @@ class FileOperationsLauncher(
                 sameEndpoint = intent.sameEndpoint && intent.sameStore,
             )
         }
+        val report = if (!localMove && sourceEndpoint is com.cufiles.data.remote.RemoteTransferEndpoint && targetEndpoint.isRemote) {
+            try {
+                sourceEndpoint.withTransferReader { run(it) }
+            } catch (error: com.cufiles.data.remote.RemoteError) {
+                return OperationOutcome.Refused(Capability.deny(CapabilityDenial.CHANNEL_NOT_READY, error.userMessage))
+            }
+        } else run(sourceEndpoint)
         return OperationOutcome.Done(report)
     }
 
@@ -254,7 +262,7 @@ class FileOperationsLauncher(
     suspend fun delete(location: FileLocation, includeContents: Boolean = false): FileResult<Unit> {
         val capability = repository.capabilityOf(location, FileAction.DELETE)
         if (!capability.allowed) return FileResult.fail(capability.toOperationError())
-        return if (includeContents && location is FileLocation.LocalPath) {
+        return if (includeContents && location !is FileLocation.SafUri) {
             repository.deleteConfirmedDirectory(location)
         } else {
             repository.delete(location)
@@ -305,8 +313,7 @@ class FileOperationsLauncher(
         if (location is FileLocation.RemotePath) {
             Capability.deny(
                 CapabilityDenial.LOCATION_TYPE,
-                "该网络存储位置暂不支持" + (if (asSource) "读取" else "写入") +
-                    "（远端传输能力尚未接入）",
+                "网络存储已断开，请重新连接",
             )
         } else {
             Capability.deny(
@@ -333,7 +340,7 @@ class FileOperationsLauncher(
      * 判不出来 ⇒ `false`（按跨端点处理 = 复制 + 校验 + 删源，安全方向）。
      */
     private fun sameEndpointFor(a: FileLocation, b: FileLocation): Boolean = when {
-        a is FileLocation.RemotePath && b is FileLocation.RemotePath -> false
+        a is FileLocation.RemotePath && b is FileLocation.RemotePath -> a.configId != null && a.configId == b.configId
         a is FileLocation.RemotePath || b is FileLocation.RemotePath -> false
         else -> {
             val pa = repository.localPathOf(a)
@@ -353,7 +360,7 @@ class FileOperationsLauncher(
      */
     private fun sameStoreFor(a: FileLocation?, b: FileLocation?): Boolean = when {
         a == null || b == null -> false
-        a is FileLocation.RemotePath && b is FileLocation.RemotePath -> true
+        a is FileLocation.RemotePath && b is FileLocation.RemotePath -> a.configId != null && a.configId == b.configId
         a is FileLocation.RemotePath || b is FileLocation.RemotePath -> false
         else -> true
     }

@@ -268,7 +268,7 @@ class SkeletonConsistencyGuardTest {
         // `RemoteFormInlineFieldRow`（值放在 `bottomAction` 槽、密码行走同一路径）。
         // 也就是说少的那一处不是"删掉了一个行壳变体"，而是"两个同构变体收成了一处" ——
         // 方向与本 guard 的目的（防止各协议各写一套行壳）一致，故更新计数而不是把壳加回去。
-        "com/cufiles/ui/remote/RemoteFormRow.kt" to 3,
+        "com/cufiles/ui/remote/RemoteFormRow.kt" to 1,
         // 0.1.60：选择器文件行与主界面文件行不再用 BasicComponent ——
         // 其内建 heightIn(min = 56.dp) 封死了用户要求的进一步紧凑行高；
         // 两处统一改用同一个 CuCompactFileRow 行壳（不是各自自绘）。
@@ -280,7 +280,7 @@ class SkeletonConsistencyGuardTest {
         //   .background(colors.surface) 与硬编码 NetworkRowHeight=48dp，改为
         //   Card(Transparent, Sink) + BasicComponent（与「本地」组同一个行壳）。
         //   T3-c 正是为这次改动设的验收判据（BasicComponent >= 1），现已满足。
-        "com/cufiles/ui/sidebar/SidebarNetwork.kt" to 2,
+        "com/cufiles/ui/sidebar/SidebarNetwork.kt" to 3,
         // 授权页三种通道卡片（一份实现被 3 个调用点复用）
         "com/cufiles/ui/grant/GuideAccess.kt" to 1,
         "com/cufiles/ui/guide/FirstRun.kt" to 1, // 欢迎与上手示例复用同一行
@@ -357,7 +357,7 @@ class SkeletonConsistencyGuardTest {
     fun `T3-a accepts the exact allowlisted count`() {
         val fake = mapOf(
             "com/cufiles/ui/remote/RemoteFormRow.kt" to
-                "BasicComponent(a)\nBasicComponent(b)\nBasicComponent(c)",
+                "BasicComponent(a)",
         )
         val v = simulateBasicComponent(fake)
         assertTrue("计数相等却被判违规：$v", v.isEmpty())
@@ -943,6 +943,7 @@ class SkeletonConsistencyGuardTest {
         // ── remote ──
         "remote/CredentialCloseDecision.kt", "remote/CuRemoteCredentialPopup.kt",
         "remote/RemoteCredentialDialog.kt", "remote/RemoteCredentialForm.kt",
+        "remote/OneDriveHost.kt", "remote/OneDriveSignInActivity.kt",
         "remote/RemoteFormHandle.kt", "remote/RemoteFormRow.kt",
         "remote/RemoteFtpForm.kt", "remote/RemoteKeyPicker.kt",
         "remote/RemoteProbeDialog.kt", "remote/RemoteProtocolPicker.kt",

@@ -1,3 +1,5 @@
+import java.util.UUID
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -25,6 +27,9 @@ val sourceRepo = if (onActions) {
 }
 val actionNumber = if (onActions) providers.environmentVariable("GITHUB_RUN_NUMBER").get()
     .also { require(it.matches(Regex("[1-9][0-9]*"))) } else ""
+val oneDriveClientId = providers.gradleProperty("cufiles.oneDriveClientId")
+    .orElse(providers.environmentVariable("CUFILES_ONEDRIVE_CLIENT_ID")).orNull?.trim().orEmpty()
+    .also { require(it.isEmpty() || UUID.fromString(it).toString().equals(it, true)) }
 val actionSha = if (onActions) providers.environmentVariable("GITHUB_SHA").get()
     .also { require(it.matches(Regex("[0-9a-fA-F]{40}"))) } else ""
 // A local test package may identify a verified public commit without claiming an Actions run.
@@ -52,8 +57,9 @@ android {
         minSdk = 24 // Miuix UI / Glass 0.9.5-rc07 支持 Android 7.0，模糊效果单独按能力启用。
         targetSdk = 37
         // 0.2.x 从 1 重新计数，versionCode 接续 0.1.111，每次迭代两者各加 1。
-        versionCode = 127
-        versionName = "0.2.16"
+        versionCode = 128
+        versionName = "0.2.17"
+        buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "SOURCE_SHA", "\"$sourceSha\"")
         buildConfigField("String", "ACTION_NUMBER", "\"$actionNumber\"")
@@ -211,6 +217,8 @@ dependencies {
     // 取 `jdk15to18`（5.7M）而不是 `jdk18on`（8.0M）：Android 的 dex 目标是
     // Java 8 字节码，前者正是为此编译的，且体积小 2.3M。
     implementation(libs.commons.net)
+    implementation(fileTree("libs/network") { include("ok*.jar", "mbassador-*.jar") })
+    testImplementation(files("libs/network/json-20250517.jar"))
     // 0.1.81：压缩包只读浏览（归档解析与解压流）；xz 供 7z(LZMA2) / XZ 解码。
     implementation(libs.commons.compress)
     implementation(libs.xz)

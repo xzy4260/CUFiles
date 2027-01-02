@@ -777,7 +777,7 @@ fun BrowserScreen(
             override fun onCopyPath(entry: FileEntry) {
                 val location = entry.toLocation()
                 val config = if (location is FileLocation.RemotePath) {
-                    RemoteStoreStore.activeConfig.value
+                    location.configId?.let(RemoteStoreStore::get) ?: RemoteStoreStore.activeConfig.value
                 } else {
                     null
                 }
@@ -1248,6 +1248,11 @@ fun BrowserScreen(
                     NewEntryDialog(newEntry, onDismissFinished = newEntry::finished, onConfirm = { newEntry.submit(state) })
                 }
                 ArchivePasswordDialog(state.archivePrompt)
+                state.pendingRemoteOpen?.let { (_, entry) ->
+                    val size = if (entry.size < 0L) "大小未知" else com.cufiles.core.SizeText.formatSize(entry.size)
+                    com.cufiles.ui.remote.StoragePrompt("打开网络文件", "「${entry.name}」$size，打开可能需要下载文件并占用本机缓存。",
+                        "继续打开", onDismiss = { state.confirmRemoteOpen(false) }, onConfirm = { state.confirmRemoteOpen(true) })
+                }
                 ArchivePasswordDialog(fileMenuPassword)
                 ArchivePasswordDialog(fileMenu.archivePrompt)
                 fileRequest?.let { request ->
@@ -1464,7 +1469,7 @@ fun BrowserScreen(
                         val displayText = com.cufiles.data.remote.remoteUrlOf(
                             location = current,
                             config = if (current is com.cufiles.core.FileLocation.RemotePath) {
-                                RemoteStoreStore.activeConfig.value
+                                current.configId?.let(RemoteStoreStore::get) ?: RemoteStoreStore.activeConfig.value
                             } else {
                                 null
                             },
@@ -1555,7 +1560,7 @@ fun BrowserScreen(
                         val slot = state.activeSlot
                         val location = state.current(slot)
                         val config = if (location is com.cufiles.core.FileLocation.RemotePath) {
-                            RemoteStoreStore.activeConfig.value
+                            location.configId?.let(RemoteStoreStore::get) ?: RemoteStoreStore.activeConfig.value
                         } else {
                             null
                         }
@@ -1979,7 +1984,12 @@ fun BrowserScreen(
                 // 侧栏只读值 —— 于是"加一条 → 立刻出现在侧栏""断开 → 分组自己消失"
                 // 都不需要侧栏持有任何网络状态，也不会出现侧栏与设置页不一致。
                 networkStores = remoteStores,
-                backgroundConnections = remoteConnections,
+                loadingDrive = remote.loadingDrive,
+                backgroundConnections = remember(remoteConnections, remoteStores) {
+                    remoteConnections.map { connection ->
+                        remoteStores.firstOrNull { it.id == connection.config.id }?.let { connection.copy(config = it) } ?: connection
+                    }
+                },
                 onOpenRemoteStore = { config -> remote.openStore(config) },
                 // ── 长按：动作面板（备用入口）──────────────────────────────────
                 onEditRemoteStore = { config -> remote.showActions(config) },

@@ -32,5 +32,6 @@ object DefaultRemoteClientFactory : RemoteClientFactory {
         RemoteProtocol.SMB -> SmbRemoteClient(config)
         RemoteProtocol.WEBDAV -> WebDavRemoteClient(config)
         RemoteProtocol.S3 -> S3RemoteClient(config)
+        RemoteProtocol.ONEDRIVE -> OneDriveClient(config)
     }
 }

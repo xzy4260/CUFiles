@@ -213,6 +213,7 @@ interface TransferEndpoint {
      * —— 见 [FileTransfer.safetyCheck]。
      */
     val isRemote: Boolean get() = false
+    val remoteId: String? get() = null
 
     /** 查询节点；不存在返回 `null`。 */
     suspend fun stat(path: String): TransferNode?
@@ -325,6 +326,7 @@ class FileTransfer(
         // 本地走 `assess`（别名 + 链接等价 + 段级祖先），远程走 `assessRemote`（纯前缀）。
         val safety = safetyCheck(
             source = source,
+            target = target,
             sourcePath = sourcePath,
             sourceIsDirectory = sourceIsDirectory,
             targetPath = targetPath,
@@ -557,6 +559,7 @@ class FileTransfer(
         // 连同源一起删掉，用户看到的是"整个目录凭空消失"。
         val safety = safetyCheck(
             source = source,
+            target = target,
             sourcePath = sourcePath,
             sourceIsDirectory = sourceIsDirectoryForCheck,
             targetPath = targetPath,
@@ -744,7 +747,12 @@ class FileTransfer(
                 }
             }
         } finally {
-            runCatching { input.close() }
+            if (source.isRemote) {
+                // FTP consumes the final 226 reply on close. Hold the session gate through that read.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { input.close() }
+                }
+            } else runCatching { input.close() }
         }
     }
 
@@ -778,11 +786,15 @@ class FileTransfer(
      */
     private fun safetyCheck(
         source: TransferEndpoint,
+        target: TransferEndpoint,
         sourcePath: String,
         sourceIsDirectory: Boolean,
         targetPath: String,
         targetDir: String,
-    ): SafetyCheck = if (source.isRemote) {
+    ): SafetyCheck = if (source.remoteId != target.remoteId) {
+        // Identical path strings on two different stores identify independent files.
+        SafetyCheck.Ok
+    } else if (source.isRemote) {
         safety.assessRemote(sourcePath, targetPath, targetDir)
     } else {
         safety.assess(

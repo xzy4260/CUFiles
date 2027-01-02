@@ -176,7 +176,7 @@ object RemoteStoreStore {
      *
      * @return 已写入 [stores] 的配置；凭证写失败时返回 `null`（调用方提示用户）。
      */
-    fun upsertWithCredentials(config: RemoteConfig, credentials: RemoteCredentials): RemoteConfig? {
+    fun upsertWithCredentials(config: RemoteConfig, credentials: RemoteCredentials, replace: Boolean = false): RemoteConfig? {
         val existing = get(config.id)
         val ref = config.credentialRef
             ?: existing?.credentialRef
@@ -184,7 +184,7 @@ object RemoteStoreStore {
         // 编辑时"只改密码"的场景：把已保存的其它凭证合并回来，
         // 否则用户只填了密码就会把私钥覆盖成空。
         val saved = SecureCredentialStore.load(ref) ?: RemoteCredentials()
-        val merged = saved.merge(credentials)
+        val merged = if (replace) credentials else saved.merge(credentials)
         val ok = if (merged.isEmpty) {
             SecureCredentialStore.remove(ref)
             true

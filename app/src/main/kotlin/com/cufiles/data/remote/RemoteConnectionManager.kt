@@ -180,7 +180,8 @@ object RemoteConnectionManager {
                 // 重建后 `closedIds.remove` 才清 —— 多一条容易写错的路径）。
                 abandon = {},
             ) {
-                existing.client.isAlive()
+                // A live data stream owns the control connection. Never interleave a probe with it.
+                if (!existing.gate.tryLock()) true else try { existing.client.isAlive() } finally { existing.gate.unlock() }
             }
             val alive = when (aliveOutcome) {
                 is StageOutcome.Done -> aliveOutcome.value

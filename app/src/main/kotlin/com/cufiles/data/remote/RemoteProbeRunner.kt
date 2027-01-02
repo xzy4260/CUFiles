@@ -147,7 +147,7 @@ object RemoteProbeRunner {
 
         // ── 1) 解析主机 ──
         mark(stepResolve, RemoteProbe.StepStatus.RUNNING)
-        val host = config.host.ifBlank { config.s3?.endpoint?.substringAfter("://")?.substringBefore(':').orEmpty() }
+        val host = config.host.ifBlank { if (config.s3 != null) "s3.${config.region}.amazonaws.com" else "" }
         if (host.isBlank()) {
             return@withContext fail(stepResolve, "还没有填地址（主机 / Endpoint）")
         }
@@ -183,9 +183,6 @@ object RemoteProbeRunner {
             // 近似：先标连接 OK（TCP 可连），再逐段点亮握手 / 认证 / 列目录。
             // 这样即使中途失败，用户也能从"点亮到第几步"看出卡在哪一层。
             mark(stepConnect, RemoteProbe.StepStatus.RUNNING, "正在连接 $host:${config.effectivePort} …")
-            for (i in stepHandshake until plan.size) {
-                mark(i, RemoteProbe.StepStatus.RUNNING, "")
-            }
             val result = client.connect()
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
@@ -202,8 +199,9 @@ object RemoteProbeRunner {
                 // （超时 / 拒绝 / TCP 失败）才让连接那一步红着。
                 if (error is RemoteError.Auth || error is RemoteError.Denied) {
                     mark(stepConnect, RemoteProbe.StepStatus.OK, "TCP 已连上 $host:${config.effectivePort}（服务器有响应）")
+                    return@withContext fail(stepHandshake, message)
                 }
-                return@withContext fail(stepHandshake, message)
+                return@withContext fail(stepConnect, message)
             }
             mark(stepConnect, RemoteProbe.StepStatus.OK, "TCP 已连上 $host:${config.effectivePort}")
 
@@ -234,12 +232,17 @@ object RemoteProbeRunner {
                 )
             }
             // 最后一步：读根目录
-            mark(plan.lastIndex, RemoteProbe.StepStatus.OK, "根目录：$root")
+            mark(plan.lastIndex, RemoteProbe.StepStatus.RUNNING)
+            val items = client.list(root).getOrElse { error ->
+                return@withContext fail(plan.lastIndex, error.message ?: "无法读取目录")
+            }
+            mark(plan.lastIndex, RemoteProbe.StepStatus.OK, "$root · ${items.size} 项")
             report = report.copy(root = root, fingerprint = fingerprint)
             return@withContext report
         } catch (t: Throwable) {
             PrivilegeLog.warn("RemoteProbe", "测试连接抛出未预期异常", t)
-            return@withContext fail(stepHandshake, t.message ?: "连接失败")
+            return@withContext fail(report.steps.indexOfFirst { it.status == RemoteProbe.StepStatus.RUNNING }.coerceAtLeast(0),
+                t.message ?: "连接失败")
         } finally {
             runCatching { client.close() }
             if (saved) SecureCredentialStore.remove(tempRef)

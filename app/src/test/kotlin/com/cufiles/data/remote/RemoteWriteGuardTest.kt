@@ -63,14 +63,13 @@ class RemoteWriteGuardTest {
                 appendLine()
                 appendLine("⚠️ 而「显式 override 一个拒绝」与「靠默认值」效果相同、**守门能力不同**：")
                 appendLine("  前者能区分「漏实现」与「故意不做」，后者让两者长得一模一样。")
-                appendLine("  本轮只有 SFTP 有真实现（有真实 sshd 可验），其余四个是显式拒绝。")
             },
             missing.isEmpty(),
         )
     }
 
     @Test
-    fun `only the protocol with a real test server is actually implemented`() {
+    fun `all production protocols implement streaming writes`() {
         // ⚠️ 这条守的是"诚实"：本轮只有 SFTP 有真实环境 ⇒ 只有它该是真实现。
         // 若哪天有人给 FTP 写了真实现但没验过，这条会提醒他"要么去验、要么改回拒绝"。
         val implemented = IMPLEMENTATIONS.filter { name ->
@@ -82,9 +81,8 @@ class RemoteWriteGuardTest {
             !body.contains("Unsupported(\"写入文件内容\"")
         }
         assertEquals(
-            "本轮**只有 SFTP 有真实服务器（sshd @2174）** ⇒ 只有它该是真实现；" +
-                "其余必须是显式拒绝（未验过的「真实现」= 假可用）。实际：$implemented",
-            listOf("SftpRemoteClient"),
+            "生产协议仍拒绝上传",
+            IMPLEMENTATIONS,
             implemented,
         )
     }
@@ -162,6 +160,7 @@ class RemoteWriteGuardTest {
             "SmbRemoteClient",
             "WebDavRemoteClient",
             "S3RemoteClient",
+            "OneDriveClient",
         )
     }
 }

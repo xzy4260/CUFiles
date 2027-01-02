@@ -130,6 +130,7 @@ object RemoteProbe {
             RemoteProtocol.SMB -> listOf("协商 SMB 版本", "域认证", "连接共享")
             RemoteProtocol.WEBDAV -> listOf("探测 WebDAV 能力", "认证", "读取根目录")
             RemoteProtocol.S3 -> listOf("校验签名", "列出 Bucket", "读取前缀")
+            RemoteProtocol.ONEDRIVE -> listOf("验证 Microsoft 帐户", "读取网盘")
         }
         return common + tail
     }

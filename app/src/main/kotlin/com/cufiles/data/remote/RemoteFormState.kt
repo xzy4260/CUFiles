@@ -371,6 +371,13 @@ class RemoteFormState(
 
     // ─────────────────────────── 交互：凭证 ───────────────────────────
 
+    fun hideSecrets() {
+        passwordVisible = false
+        secretVisibility = emptyMap()
+    }
+
+    fun setSaveFailure(message: String) { saveError = message }
+
     fun setPassword(value: String) {
         credentials = credentials.copy(password = value)
         clearVerifyResult()
@@ -514,6 +521,10 @@ class RemoteFormState(
             config = config.withUser("")
         }
         clearVerifyResult()
+    }
+
+    fun setDavBase(path: String) {
+        config = config.withBasePath(path)
     }
 
     fun setDavAuth(auth: DavAuth) {

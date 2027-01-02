@@ -534,7 +534,7 @@ class SftpRemoteClient(override val config: RemoteConfig) : RemoteClient {
                 // ⚠️ `stat` 与 `rm`/`rmdir` 必须在同一条租约内（理由同 createFile）。
                 withLeasedChannel { sftp ->
                     // 先判类型：`rm` 对目录报 "Is a directory"，`rmdir` 对文件报 "Not a directory"。
-                    val attrs = runCatching { sftp.stat(target) }.getOrNull()
+                    val attrs = runCatching { sftp.lstat(target) }.getOrNull()
                     if (attrs != null && attrs.isDir) {
                         sftp.rmdir(target)
                     } else {

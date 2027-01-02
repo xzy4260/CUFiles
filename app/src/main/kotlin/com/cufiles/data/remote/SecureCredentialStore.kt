@@ -108,6 +108,11 @@ object SecureCredentialStore {
      * @param credentials 凭证。
      * @return 是否成功。失败时**不抛**（调用方据此提示"凭证未能保存"）。
      */
+    @Synchronized
+    internal fun replace(ref: String, expected: RemoteCredentials, updated: RemoteCredentials): Boolean =
+        load(ref) == expected && save(ref, updated)
+
+    @Synchronized
     fun save(ref: String, credentials: RemoteCredentials): Boolean {
         val store = prefs ?: return false
         val encryption = core ?: return false
@@ -157,6 +162,7 @@ object SecureCredentialStore {
     }
 
     /** 删除一份凭证。 */
+    @Synchronized
     fun remove(ref: String?): Boolean {
         if (ref.isNullOrBlank()) return true
         val store = prefs ?: return true

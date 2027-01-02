@@ -102,7 +102,8 @@ class MediaRequest private constructor(
 
     internal fun playlist(): List<FileEntry> {
         if (entries.size < 2) return listOf(selected)
-        val files = entries.filter { !it.linkBroken && mediaKind(it) == kind }
+        val files = entries.filter { !it.linkBroken && mediaKind(it) == kind &&
+            (it.id == selected.id || !it.remote || it.size in 1L..com.cufiles.ui.browser.REMOTE_THUMBNAIL_LIMIT) }
         return if (files.any { it.id == selected.id }) files else listOf(selected)
     }
 }

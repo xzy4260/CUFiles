@@ -399,10 +399,42 @@ class RemoteStoreController internal constructor(
     }
 
     /** 动作面板 → 删除。 */
+    var loadingDrive by mutableStateOf(false)
+        private set
+    var removing by mutableStateOf<RemoteConfig?>(null)
+        private set
+
+    internal fun finishOneDrive(login: com.cufiles.data.remote.OneDriveLogin, code: String) {
+        if (loadingDrive) return
+        loadingDrive = true
+        scope.launch {
+            try {
+                val account = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { login.exchange(code) }
+                val saved = account.save()
+                RemoteConnectionManager.disconnect(saved.id)
+                onMessage("已连接 OneDrive · ${saved.displayName}")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: com.cufiles.data.remote.RemoteError) { onMessage(e.userMessage) }
+            catch (_: Exception) { onMessage("无法读取 OneDrive 网盘信息，请检查网络后重试") }
+            finally { loadingDrive = false }
+        }
+    }
+
     fun delete(config: RemoteConfig) {
         actionTarget = null
+        removing = config
+    }
+
+    fun finishDelete(confirm: Boolean) {
+        val config = removing ?: return
+        removing = null
+        if (!confirm) return
+        if (openState.configOrNull()?.id == config.id) dismissOpen()
         RemoteStoreStore.remove(config.id)
-        onMessage("已删除「${config.displayName}」")
+        RemoteSessions.forget(config.id)
+        onDisconnected(config)
+        scope.launch { RemoteConnectionManager.disconnect(config.id) }
+        onMessage("已移除「${config.displayName}」")
     }
 
     /**
@@ -427,6 +459,12 @@ class RemoteStoreController internal constructor(
      * 悬窗还在飞"。
      */
     fun onSaved(config: RemoteConfig) {
+        val previous = editing
+        if (!editingIsNew && previous != null && config.protocol != RemoteProtocol.ONEDRIVE) {
+            if (openState.configOrNull()?.id == config.id) dismissOpen()
+            RemoteSessions.forget(config.id)
+            scope.launch { RemoteConnectionManager.disconnect(config.id) }
+        }
         editing = null
         pickerVisible = false
         onMessage(if (editingIsNew) "已添加「${config.displayName}」" else "已保存「${config.displayName}」")
@@ -783,6 +821,13 @@ fun rememberRemoteStoreController(
  */
 @Composable
 fun BoxScope.RemoteStoreHost(controller: RemoteStoreController) {
+    OneDriveHost(controller)
+    controller.removing?.let { config ->
+        RemotePickerHost {
+            StoragePrompt("移除网络存储", "将从侧栏移除「${networkRowTitle(config)}」并清除本机凭证。远端文件会保留。",
+                "移除", onDismiss = { controller.finishDelete(false) }, onConfirm = { controller.finishDelete(true) })
+        }
+    }
 
     // ── ① 协议选择浮层（形变起点 = 加号）────────────────────────────────
     //
@@ -799,7 +844,7 @@ fun BoxScope.RemoteStoreHost(controller: RemoteStoreController) {
     }
 
     // ── ② 凭证界面：**形变浮窗**（从被点的协议选项长出来 / 收回那里）────────
-    controller.editing?.let { editing ->
+    controller.editing?.takeUnless { it.protocol == RemoteProtocol.ONEDRIVE }?.let { editing ->
         RemotePickerHost {
             CuRemoteCredentialPopup(
                 anchorBounds = controller.credentialAnchor,

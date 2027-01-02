@@ -96,6 +96,8 @@ class FtpRemoteClient(override val config: RemoteConfig) : RemoteClient {
             credentials = SecureCredentialStore.load(config.credentialRef) ?: RemoteCredentials()
             val spec = config.ftp ?: ProtocolSpec.Ftp()
             val ftp = createClient(spec)
+            // Commons Net constructs the control-channel reader and writer during connect().
+            applyEncoding(ftp, spec.encoding)
             client = ftp
             ftp.connectTimeout = config.connectTimeoutMs
             ftp.defaultTimeout = config.connectTimeoutMs
@@ -400,38 +402,15 @@ class FtpRemoteClient(override val config: RemoteConfig) : RemoteClient {
     }
 
 
-    // ── 写入文件内容：本轮**明确拒绝**（0.1.24 t25）────────────────────────
-    //
-    // ## 为什么是"显式 override 一个拒绝"，而不是靠接口的默认实现
-    //
-    // 接口默认也是拒绝，**效果一样** —— 但守门测试**看不见**它：
-    //
-    // | 写法 | `RemoteWriteGuardTest` 能发现吗 |
-    // |---|---|
-    // | 不写 override（靠默认） | ❌ **"漏实现"与"故意不做"长得一模一样** |
-    // | **显式写 override 拒绝** | ✅ 缺了就知道"这个协议还没决定" |
-    //
-    // 与 `openRead` 那次同一手法（`RemoteReadGuardTest`）。
-    //
-    // ## 为什么本轮不做
-    //
-    // 用户要求「**远端按真实后端能力暂存、核对、提交**」—— 而"真实能力"
-    // 必须用**真实服务器**验过才算。本轮只有 SFTP 有环境（sshd @2174）。
-    //
-    // 各协议"要改什么"（供下一轮）：
-    // | 协议 | 路径 | 坑 |
-    // |---|---|---|
-    // | **FTP** | `storeFileStream` + 显式 `close` + `completePendingCommand` | 收尾与 `retrieveFileStream` 同族（**单独一轮做**）|
-    // | **WebDAV** | `PUT` + `If-Match`（乐观锁） | 401 重发；`If-Match` 缺失会静默覆盖 |
-    // | **S3** | `PUT` + `UNSIGNED-PAYLOAD` | 无原子换名 ⇒ `atomicReplace = false`；HTTP 下不能发 unsigned |
-    // | **SMB** | `openFile(...)` 写流 + handle 释放 | 需 `FILE_OPEN_REPARSE_POINT` |
-    override suspend fun writeFile(
-        path: String,
-        size: Long,
-        body: java.io.InputStream,
-    ): Result<Unit> = Result.failure(RemoteError.Unsupported("写入文件内容", config.protocol))
+    override suspend fun writeFile(path: String, size: Long, body: java.io.InputStream) = withContext(Dispatchers.IO) {
+        runCatchingRemote("上传文件") {
+            requireWritable()
+            val ftp = requireClient()
+            requireNewName(ftp, path)
+            if (!ftp.setFileType(FTP.BINARY_FILE_TYPE) || !ftp.storeFile(path, body)) throw failureFor(ftp, path)
+        }
+    }
 
-    /** 控制连接上仍有未读应答，超时后不能交给下一条命令复用。 */
     override fun abandonOperation() {
         val ftp = detach() ?: return
         runCatching { ftp.disconnect() }
@@ -507,7 +486,7 @@ class FtpRemoteClient(override val config: RemoteConfig) : RemoteClient {
         client ?: throw RemoteError.Connect("尚未连接服务器")
 
     // ══════════════════════════════════════════════════════════════════
-    //  读文件内容（0.1.24 t12，本轮**唯一**实现的协议）
+    //  读取文件内容
     // ══════════════════════════════════════════════════════════════════
     //
     // ## 为什么只做 FTP（用户原话）
@@ -653,7 +632,7 @@ internal inline fun <T> runCatchingRemote(
     Result.failure(RemoteError.Connect("TLS 握手失败：${e.message ?: "证书或协议不匹配"}"))
 } catch (e: java.net.ConnectException) {
     PrivilegeLog.warn("Remote", "$operation 连接被拒绝", e)
-    Result.failure(RemoteError.Connect("连接被拒绝：${e.message ?: "端口未开放"}"))
+    Result.failure(RemoteError.Connect("无法连接服务器，请检查地址和端口是否正确"))
 } catch (e: IOException) {
     PrivilegeLog.warn("Remote", "$operation I/O 失败", e)
     Result.failure(RemoteError.Io("网络错误：${e.message ?: e::class.java.simpleName}"))

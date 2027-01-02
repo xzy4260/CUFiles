@@ -47,6 +47,7 @@ class SidebarProtocolBadgeTest {
             RemoteProtocol.SMB to "SMB",
             RemoteProtocol.WEBDAV to "DAV",
             RemoteProtocol.S3 to "S3",
+            RemoteProtocol.ONEDRIVE to "OD",
         )
         // 枚举里每一条都必须有缩写（漏一个 ⇒ 界面上会出现空白徽标）。
         assertEquals(
@@ -188,13 +189,13 @@ class SidebarProtocolBadgeTest {
      */
     @Test
     fun `protocol menu is shorter than the old two line version`() {
-        val sixRows = ProtocolRowHeight.value * 6
+        val rows = ProtocolRowHeight.value * RemoteProtocol.entries.size
         assertTrue(
-            "六行 ${sixRows}dp 超过了浮层上限 ${ProtocolMenuMaxHeight.value}dp",
-            sixRows < ProtocolMenuMaxHeight.value,
+            "协议行超出浮层上限",
+            rows + 12 <= ProtocolMenuMaxHeight.value,
         )
         // 旧版：两行文字的行高按 miuix 的 52dp 量（body2 + footnote2 + 内边距）。
-        val oldSixRows = 52f * 6
+        val oldSixRows = 52f * RemoteProtocol.entries.size
         assertTrue(
             "浮层上限 ${ProtocolMenuMaxHeight.value}dp 没有比旧版的 ${oldSixRows}dp 更紧",
             ProtocolMenuMaxHeight.value < oldSixRows,

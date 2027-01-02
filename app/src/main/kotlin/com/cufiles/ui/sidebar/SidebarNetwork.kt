@@ -1,5 +1,7 @@
 package com.cufiles.ui.sidebar
 
+import androidx.compose.foundation.layout.size
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -202,6 +204,7 @@ internal class SidebarSwipeState {
 @Composable
 internal fun SidebarNetworkGroup(
     stores: List<RemoteConfig>,
+    loadingDrive: Boolean = false,
     expanded: Boolean,
     onToggle: () -> Unit,
     onOpen: (RemoteConfig) -> Unit,
@@ -293,7 +296,15 @@ internal fun SidebarNetworkGroup(
                 .fillMaxWidth()
                 .padding(horizontal = SidebarGroupHorizontalPadding),
         ) {
-            if (stores.isEmpty()) {
+            AnimatedVisibility(visible = loadingDrive,
+                enter = expandVertically(Motion.stateChange()) + fadeIn(Motion.fade()),
+                exit = shrinkVertically(Motion.stateChange()) + fadeOut(Motion.fade())) {
+                BasicComponent(title = "OneDrive", summary = "正在加载网盘信息…",
+                    insideMargin = SidebarRowPadding,
+                    startAction = { RemoteProtocolBadge(com.cufiles.data.remote.RemoteProtocol.ONEDRIVE) },
+                    endActions = { top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator(Modifier.size(20.dp), color = colors.primary) })
+            }
+            if (stores.isEmpty() && !loadingDrive) {
                 // 空分组**不画空卡片**：一张什么都没有的白卡会被读成"加载失败"。
                 // 这里是一行提示 + 一枚图标，告诉用户加号在哪、能加哪六种协议。
                 SidebarNetworkEmptyHint(emptyHint)

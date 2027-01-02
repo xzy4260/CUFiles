@@ -132,7 +132,8 @@ internal fun RemoteDialog(onDismiss: () -> Unit, content: @Composable (close: ((
             afterExit = next
         }
     }
+    val currentContent = androidx.compose.runtime.rememberUpdatedState(content)
     CuGlassDialog(show = afterExit == null, centered = true, title = null, summary = null,
         insideMargin = DpSize(0.dp, 6.dp), onDismissRequest = { close(onDismiss) },
-        onDismissFinished = { afterExit?.invoke() }) { content(close) }
+        onDismissFinished = { afterExit?.invoke() }) { currentContent.value(close) }
 }

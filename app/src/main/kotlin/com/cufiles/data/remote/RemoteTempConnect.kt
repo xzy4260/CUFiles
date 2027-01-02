@@ -99,6 +99,7 @@ object RemoteTempConnect {
 
     /** 该协议在精简界面里额外需要哪些字段（空 = 只要用户名 + 密码）。 */
     fun extraFields(protocol: RemoteProtocol): List<ExtraField> = when (protocol) {
+        RemoteProtocol.ONEDRIVE -> emptyList()
         RemoteProtocol.FTP -> emptyList()
         RemoteProtocol.FTPS -> listOf(ExtraField.ENCRYPTION)
         RemoteProtocol.SFTP -> listOf(ExtraField.LOGIN_METHOD)
@@ -233,6 +234,7 @@ object RemoteTempConnect {
         )
         // 协议特化：与 [RemoteUrlParser.apply] 的口径一致（https ⇒ secure、SMB 共享名）。
         when (request.protocol) {
+            RemoteProtocol.ONEDRIVE -> error("请从侧栏登录 OneDrive")
             RemoteProtocol.FTP -> Unit
             RemoteProtocol.FTPS -> {
                 val implicit = request.port == PortDefaults.FTPS_IMPLICIT
