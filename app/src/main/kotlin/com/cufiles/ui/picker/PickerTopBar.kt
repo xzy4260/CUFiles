@@ -219,21 +219,6 @@ fun PickerTopBar(
 }
 
 /**
- * 顶栏在"底栏上方"那一条分隔线（与主界面 `BrowserBottomBar` 的
- * `HorizontalDivider(color = colors.dividerLine)` 同一个色令牌）。
- *
- * 抽出来是因为选择器的顶栏是**自己拼的 Row**（不是 Miuix `TopAppBar` ——
- * 后者只支持单行标题 + 动作，塞不下"标题下灰色路径"），所以那条分隔线也得自己画。
- */
-@Composable
-fun PickerTopBarDivider(modifier: Modifier = Modifier) {
-    top.yukonga.miuix.kmp.basic.HorizontalDivider(
-        modifier = modifier,
-        color = MiuixTheme.colorScheme.dividerLine,
-    )
-}
-
-/**
  * 顶栏标题字号。
  *
  * 取 **17sp**：这是 Miuix `headline1` 的标准档（MIUI 的顶栏标题就是这一档）。

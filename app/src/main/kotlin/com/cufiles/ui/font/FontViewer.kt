@@ -137,10 +137,10 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
     val scrolled = when {
         editing -> editScroll.canScrollBackward
         pages.currentPage == 0 -> previewScroll.canScrollBackward
-        pages.currentPage == 1 -> characterScroll.canScrollBackward
+        pages.currentPage == 1 -> false // The grid scrolls below its fixed search and filter controls.
         else -> infoScroll.canScrollBackward
     }
-    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled && current != null, pinned = true)
+    val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled && current != null)
     CompositionLocalProvider(LocalCuGlassMenuBackdropHost provides host) {
         Scaffold(modifier = Modifier.fillMaxSize(), containerColor = colors.background,
             snackbarHost = { CuToastHost(toast) },
@@ -170,10 +170,29 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
                         else if (current?.sfnt?.editable == true) IconButton(onClick = {
                             focus.clearFocus(); editing = true
                         }) { CuIcon(CuSymbols.pencil, "编辑字体信息") }
+                    }, bottomContent = {
+                        if (!editing && current != null && writing == null && error == null) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 12.dp)) {
+                                    Box(Modifier.padding(vertical = 6.dp)) {
+                                        CuInfoTabs(listOf("预览", "字符表", "字体信息"), pages, 42.dp)
+                                    }
+                                    if (current.count > 1) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        fun change(i: Int) { focus.clearFocus(); face = null; index = i }
+                                        IconButton(enabled = index > 0, onClick = { change(index - 1) }) { CuIcon(CuSymbols.back, "上一个字款") }
+                                        Text("${index + 1} / ${current.count}   ${current.family}", style = MiuixTheme.textStyles.body2,
+                                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                        IconButton(enabled = index + 1 < current.count, onClick = { change(index + 1) }) { CuIcon(CuSymbols.forward, "下一个字款") }
+                                    }
+                                }
+                            }
+                        }
                     })
                 }
             }) { padding ->
-            Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(host).padding(padding).consumeWindowInsets(padding).imePadding(),
+            Box(Modifier.fillMaxSize().cuGlassMenuBackdrop(host)
+                .padding(bottom = padding.calculateBottomPadding())
+                .then(header.content()).consumeWindowInsets(padding).imePadding(),
                 contentAlignment = Alignment.TopCenter) {
                 val area = Modifier.widthIn(max = 760.dp).fillMaxSize()
                 when {
@@ -192,8 +211,8 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
                         Text(if (writing != null) "正在保存副本…" else "正在读取字体…")
                         if (writing != null) TextButton(text = "取消", onClick = { writing?.cancel() })
                     }
-                    editing -> LazyColumn(area.then(header.content()).overScrollVertical(), state = editScroll, overscrollEffect = null,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    editing -> LazyColumn(area.overScrollVertical(), state = editScroll, overscrollEffect = null,
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item { Text("修改会应用到相应字段的各语言记录。保存为独立的 ${current.sfnt?.format} 副本，原文件保持不变。",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = colors.onSurfaceVariantSummary,
@@ -207,29 +226,19 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
                         }
                         item { Spacer(Modifier.height(24.dp)) }
                     }
-                    else -> Column(area) {
-                        Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                            CuInfoTabs(listOf("预览", "字符表", "字体信息"), pages, 42.dp)
-                        }
-                        if (current.count > 1) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            fun change(i: Int) { focus.clearFocus(); face = null; index = i }
-                            IconButton(enabled = index > 0, onClick = { change(index - 1) }) { CuIcon(CuSymbols.back, "上一个字款") }
-                            Text("${index + 1} / ${current.count}   ${current.family}", style = MiuixTheme.textStyles.body2,
-                                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                            IconButton(enabled = index + 1 < current.count, onClick = { change(index + 1) }) { CuIcon(CuSymbols.forward, "下一个字款") }
-                        }
+                    else -> {
+                        val top = padding.calculateTopPadding()
                         val type = rememberFontType(current, axes)
                         val fling = PagerDefaults.flingBehavior(state = pages, snapAnimationSpec = PagerNavigationSpringSpec)
                         LaunchedEffect(pages.currentPage) { focus.clearFocus() }
                         HorizontalPager(state = pages, flingBehavior = fling, userScrollEnabled = false,
                             pageNestedScrollConnection = PagerGestureNestedScrollConnection,
-                            modifier = Modifier.weight(1f).fillMaxWidth().then(header.content()).pagerGestureOverride(pages, fling),
+                            modifier = area.pagerGestureOverride(pages, fling),
                             verticalAlignment = Alignment.Top) { page ->
                             when (page) {
-                                0 -> PreviewPage(current, type, preview, pixels, { pixels = it }, axes, { axes = it }, previewScroll)
-                                1 -> CharacterPage(current, type, characterScroll)
-                                2 -> InformationPage(entry.name, current, infoScroll) { editing = true }
+                                0 -> PreviewPage(current, type, preview, pixels, { pixels = it }, axes, { axes = it }, previewScroll, top)
+                                1 -> Box(Modifier.fillMaxSize().padding(top = top)) { CharacterPage(current, type, characterScroll) }
+                                2 -> InformationPage(entry.name, current, infoScroll, top) { editing = true }
                             }
                         }
                     }
@@ -240,9 +249,11 @@ internal fun FontViewer(entry: FileEntry, onBack: () -> Unit) {
 }
 
 @Composable
-private fun InformationPage(filename: String, face: FontFace, scroll: androidx.compose.foundation.lazy.LazyListState, edit: () -> Unit) {
+private fun InformationPage(filename: String, face: FontFace, scroll: androidx.compose.foundation.lazy.LazyListState,
+                            top: androidx.compose.ui.unit.Dp, edit: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize().overScrollVertical(), state = scroll, overscrollEffect = null, contentPadding = PaddingValues(vertical = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().overScrollVertical(), state = scroll, overscrollEffect = null,
+        contentPadding = PaddingValues(top = top + 8.dp, bottom = 8.dp)) {
         item {
             SettingsCard {
                 if (face.sfnt?.editable == true) ArrowPreference(title = "编辑字体信息", summary = "将当前字款另存为 ${face.sfnt.format} 副本",

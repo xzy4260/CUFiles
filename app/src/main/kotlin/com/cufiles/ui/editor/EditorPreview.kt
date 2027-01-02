@@ -185,7 +185,7 @@ internal fun EditorPreview(entry: FileEntry, format: PreviewFormat, text: String
 internal fun HtmlPreviewScreen(html: String, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val find = remember { PreviewFindState() }
-    com.cufiles.ui.glass.ReadingScaffold("单文件 HTML 预览", onBack, find.scrolled, webView = true) {
+    com.cufiles.ui.glass.WebPreviewScaffold("单文件 HTML 预览", onBack, find.scrolled) {
         WebPreview(null, PreviewFormat.HTML, html, false, find)
     }
 }

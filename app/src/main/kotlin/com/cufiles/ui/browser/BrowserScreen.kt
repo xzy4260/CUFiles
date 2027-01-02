@@ -1010,8 +1010,6 @@ fun BrowserScreen(
     // 不挂 `layerBackdrop` 就没有任何离屏录制，0.6.0 的满屏录制已经删掉了。
     val glassMenuBackdropHost = rememberCuGlassMenuBackdropHost()
     val sidebarDialogs = rememberCuGlassMenuBackdropHost()
-    val header = com.cufiles.ui.glass.rememberScrollHeader(state.left.scrolled || state.right.scrolled,
-        colors.surface, pinned = true)
 
     // 文件名最大行数（1.2.0 用户第 ⑥ 条）：`data/AppSettings` 是唯一真值源，
     // 这里只是把它搬进组合。
@@ -1423,8 +1421,7 @@ fun BrowserScreen(
                 MiuixPopupHost()
             },
             topBar = {
-                header.Bar {
-                    BrowserTopBar(
+                BrowserTopBar(
                     state = state,
                     modifier = newEntry.background,
                     pathMode = pathMode,
@@ -1552,8 +1549,7 @@ fun BrowserScreen(
                             BrowserMenuAction.SELECT_ALL -> state.toggleSelectAllOnActive()
                         }
                     },
-                    )
-                }
+                )
             },
             bottomBar = {
                 BrowserBottomBar(
@@ -1616,7 +1612,6 @@ fun BrowserScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(scaffoldPadding)
-                        .then(header.content())
                         .then(newEntry.background)
                         // 内容区自己铺灰底：顶/底栏的白条到此为止，卡片从这里开始浮。
                         .background(colors.background),

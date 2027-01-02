@@ -32,9 +32,8 @@ internal fun CuProgressiveBlurTopBar(
     fallbackColor: Color,
     modifier: Modifier = Modifier,
     height: Dp = 64.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-    fullStrengthUntil: Float = 0f,
-    pinned: Boolean = false,
     reveal: Float = 1f,
+    fixedViewport: Boolean = false,
 ) {
     val area = modifier.fillMaxWidth().height(height).graphicsLayer { alpha = reveal.coerceIn(0f, 1f) }
     if (backdrop == null || !isRenderEffectSupported()) {
@@ -42,12 +41,12 @@ internal fun CuProgressiveBlurTopBar(
         return
     }
 
-    // 固定视口的第一行本身仍在顶栏下方可见，整条采样带都要柔化，避免边缘重复显示文字。
-    val progressive = !pinned && isRuntimeShaderSupported()
-    val gradient = remember(progressive, fullStrengthUntil) {
-        if (progressive) ProgressiveBlur(angle = 90f, startFraction = fullStrengthUntil, endFraction = 1f) else null
+    // 正文可从顶栏下通过时，沿用设置页的渐变。WebView 的原生图层只允许单次采样。
+    val progressive = !fixedViewport && isRuntimeShaderSupported()
+    val gradient = remember(progressive) {
+        if (progressive) ProgressiveBlur(angle = 90f, startFraction = .65f, endFraction = 1f) else null
     }
-    val radius = with(LocalDensity.current) { (if (pinned) 20.dp else 14.dp).toPx() }
+    val radius = with(LocalDensity.current) { (if (fixedViewport) 20.dp else 14.dp).toPx() }
     val effects: BackdropEffectScope.() -> Unit = remember(gradient, radius) {
         {
             if (gradient == null) blur(radiusX = radius, radiusY = radius)

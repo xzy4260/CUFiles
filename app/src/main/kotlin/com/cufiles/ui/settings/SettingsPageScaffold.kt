@@ -14,19 +14,41 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cufiles.ui.Motion
+import com.cufiles.ui.components.CuIcon
+import com.cufiles.ui.components.CuSymbols
 import com.cufiles.ui.glass.CuProgressiveBlurTopBar
 import com.cufiles.ui.glass.isGlassFeatureEnabled
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+
+/** 列表和正文都把顶栏内边距放在滚动内容里，让正文从透明顶栏下经过。 */
+@Composable
+internal fun ReadingScaffold(
+    title: String,
+    onBack: () -> Unit,
+    scrollBehavior: ScrollBehavior = MiuixScrollBehavior(),
+    content: @Composable (PaddingValues, ScrollBehavior) -> Unit,
+) {
+    CuSettingsPageScaffold(title, scrollBehavior, navigationIcon = {
+        IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
+    }) { padding -> content(padding, scrollBehavior) }
+}
+
+@Composable
+internal fun Modifier.settingsPageScroll(behavior: ScrollBehavior): Modifier =
+    cuOverScrollVertical(behavior).nestedScroll(behavior.nestedScrollConnection).scrollEndHaptic()
 
 /**
  * 顶栏背后那层"玻璃带"的 backdrop（Melox `LocalGlassTopBackdrop` 的同位物）。
@@ -186,7 +208,6 @@ fun CuSettingsPageScaffold(
                     CuProgressiveBlurTopBar(
                         backdrop = topBarBackdrop,
                         fallbackColor = containerColor,
-                        fullStrengthUntil = .65f,
                         reveal = blurReveal,
                     )
                     top.yukonga.miuix.kmp.basic.TopAppBar(

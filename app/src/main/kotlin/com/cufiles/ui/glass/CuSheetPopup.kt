@@ -498,9 +498,8 @@ fun BoxScope.CuSheetPopup(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             CuProgressiveBlurTopBar(
                                 backdrop = sheetBackdrop,
-                                height = headerHeight,
+                                height = if (sheetBackdrop == null) headerHeight else headerHeight + 12.dp,
                                 fallbackColor = panelColor,
-                                fullStrengthUntil = .6f,
                             )
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (showHandle) SheetDragHandle()

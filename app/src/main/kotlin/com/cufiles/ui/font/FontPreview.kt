@@ -118,7 +118,7 @@ internal fun FontSample(face: FontFace, type: FontType?, value: String, size: Fl
 @Composable
 internal fun PreviewPage(face: FontFace, type: FontType?, input: TextFieldState,
                          size: Float, resize: (Float) -> Unit, values: List<Float>, change: (List<Float>) -> Unit,
-                         scroll: androidx.compose.foundation.lazy.LazyListState) {
+                         scroll: androidx.compose.foundation.lazy.LazyListState, top: androidx.compose.ui.unit.Dp) {
     val colors = MiuixTheme.colorScheme
     val styles = MiuixTheme.textStyles
     val custom = input.text.toString()
@@ -134,7 +134,8 @@ internal fun PreviewPage(face: FontFace, type: FontType?, input: TextFieldState,
         if (text.length >= 2) text else face.points.asSequence().filter { it > 32 }.take(6).joinToString(" ") { String(Character.toChars(it)) }
     }
     val missing = remember(face, custom) { codePoints(custom).count { !Character.isWhitespace(it) && !face.supports(it) } }
-    LazyColumn(Modifier.fillMaxSize().overScrollVertical(), state = scroll, overscrollEffect = null, contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxSize().overScrollVertical(), state = scroll, overscrollEffect = null,
+        contentPadding = PaddingValues(top = top + 8.dp, bottom = 20.dp)) {
         item("sample") {
             SettingsCard {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {

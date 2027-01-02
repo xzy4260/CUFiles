@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,8 +45,6 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 设置页（1.3.0 用户第 ① 条：**参考 Melox 重做**）。
@@ -236,9 +233,7 @@ fun SettingsScreen(
                 // 过卷联动顶栏：`cuOverScrollVertical` 是 Melox `TopBarScrollContent.kt`
                 // 的同构 wrapper（库的 `overScrollVertical` 不认 `ScrollBehavior`，
                 // 只留了 `onOffsetChanged` 口子，见该函数的注释）。
-                .cuOverScrollVertical(scrollBehavior)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .scrollEndHaptic(),
+                .settingsPageScroll(scrollBehavior),
             // **水平不加内边距**：卡片自己带 12dp（见 SettingsCard），
             // 这里再给 16dp 会让卡片离屏幕边 28dp —— Melox 的卡片是 12dp。
             // `CuSmallTitle` 的 insideMargin 是左右 **28dp**（不是参考项目的 12dp）——

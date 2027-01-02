@@ -965,9 +965,6 @@ private fun PaneList(
     }
     // 0.1.83：右滑多选的手势状态（一次只位移一行；状态挂在本页，换页自然重置）。
     val swipeSelectState = remember(listState) { RowSwipeSelectState() }
-    LaunchedEffect(listState, contentReady, pane) {
-        if (contentReady) snapshotFlow { listState.canScrollBackward }.collect { pane.scrolled = it }
-    }
     val created = state.pendingCreated(slot, location)
     LaunchedEffect(listState, created, pane.listingRevision, pane.loading, contentReady) {
         if (created == null || !contentReady || pane.loading || state.current(slot) != location) return@LaunchedEffect

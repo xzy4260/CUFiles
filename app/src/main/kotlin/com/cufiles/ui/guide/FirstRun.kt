@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import com.cufiles.ui.settings.ReadingScaffold
+import com.cufiles.ui.settings.settingsPageScroll
 
 @Composable
 internal fun FirstRun(resumeAccess: Boolean, onComplete: () -> Unit) {
@@ -290,11 +292,13 @@ private fun Statement(step: GuideStep, onMessage: (String) -> Unit) {
 internal fun NoticesPage(onBack: () -> Unit, onMessage: (String) -> Unit) {
     BackHandler(onBack = onBack)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    com.cufiles.ui.glass.ReadingScaffold("使用声明与隐私", onBack, list.canScrollBackward) { top ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    ReadingScaffold("使用声明与隐私", onBack) { padding, behavior ->
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.TopCenter) {
             SelectionContainer {
-                LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().overScrollVertical(), overscrollEffect = null,
-                    state = list, contentPadding = PaddingValues(top = top, bottom = 22.dp)) {
+                LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().settingsPageScroll(behavior), overscrollEffect = null,
+                    state = list, contentPadding = PaddingValues(top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + 22.dp)) {
                     for (step in GuideStep.entries.filter { it.sections.isNotEmpty() }) item(step.name) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(step.title, style = MiuixTheme.textStyles.title3, modifier = Modifier.fillMaxWidth()

@@ -15,8 +15,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cufiles.ui.Motion
 import com.cufiles.ui.components.CuIcon
@@ -30,14 +30,14 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Pinned editors and panes can't move behind the bar. Sample their leading edge in bar coordinates. */
-private class LeadingEdge(private val layer: LayerBackdrop) : Backdrop by layer {
+/** WebView and editor content starts below its controls. Sample it once, in the bar's coordinates. */
+private class ViewportEdge(private val layer: LayerBackdrop) : Backdrop by layer {
     override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?,
         layerBlock: (GraphicsLayerScope.() -> Unit)?, downscaleFactor: Float) {
         val origin = layer.backdropCoordinates ?: return
         if (coordinates == null || !coordinates.isAttached || !origin.isAttached) return
         val delta = origin.localPositionOf(coordinates).y.coerceAtMost(0f)
-        translate(top = delta / downscaleFactor) {
+        translate(top = delta / downscaleFactor.coerceAtLeast(1f)) {
             with(layer) { drawBackdrop(density, coordinates, layerBlock, downscaleFactor) }
         }
     }
@@ -46,7 +46,7 @@ private class LeadingEdge(private val layer: LayerBackdrop) : Backdrop by layer 
 @Stable
 internal class ScrollHeader(private val source: LayerBackdrop?, private val color: Color, private val reveal: State<Float>,
                             private val pinned: Boolean) {
-    private val sample = if (source != null && pinned) LeadingEdge(source) else source
+    private val sample = if (source != null && pinned) ViewportEdge(source) else source
     // Keep a WebView on the same recording layer when it crosses the top of the page.
     fun content(stableLayer: Boolean = false): Modifier =
         if (source != null && (stableLayer || reveal.value > 0f)) Modifier.layerBackdrop(source) else Modifier
@@ -58,8 +58,15 @@ internal class ScrollHeader(private val source: LayerBackdrop?, private val colo
             awaitPointerEventScope { while (true) awaitPointerEvent() }
         }) {
             if (reveal.value > 0f) {
-                CuProgressiveBlurTopBar(sample, fallbackColor = color, modifier = Modifier.matchParentSize(),
-                    fullStrengthUntil = .72f, pinned = pinned, reveal = reveal.value)
+                // Settings draws a 64dp blur behind its 52dp collapsed toolbar. Extend only the
+                // rendering, so the bottom 12dp remain part of the scrollable hit area.
+                val band = if (sample == null || pinned) Modifier.matchParentSize() else Modifier.matchParentSize().layout { child, size ->
+                    val height = size.maxHeight + 12.dp.roundToPx()
+                    val layer = child.measure(size.copy(minHeight = height, maxHeight = height))
+                    layout(size.maxWidth, size.maxHeight) { layer.place(0, 0) }
+                }
+                CuProgressiveBlurTopBar(sample, fallbackColor = color, modifier = band, reveal = reveal.value,
+                    fixedViewport = pinned)
             }
             // HTML controls its own colors. Contrast the foreground against the actual blurred page
             // without dimming the backdrop or reading WebView pixels back to the CPU.
@@ -88,27 +95,24 @@ internal fun rememberScrollHeader(scrolled: Boolean, color: Color = MiuixTheme.c
     return remember(backdrop, color, reveal, pinned) { ScrollHeader(backdrop, color, reveal, pinned) }
 }
 
-/** Use top padding inside the scroll, and keep navigation and cutout insets outside it. */
+/** WebView owns its viewport and handles scroll events internally. */
 @Composable
-internal fun ReadingScaffold(
+internal fun WebPreviewScaffold(
     title: String, onBack: () -> Unit, scrolled: Boolean,
-    webView: Boolean = false,
-    content: @Composable BoxScope.(top: Dp) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    val header = rememberScrollHeader(scrolled, pinned = webView)
+    val header = rememberScrollHeader(scrolled, pinned = true)
     Scaffold(containerColor = MiuixTheme.colorScheme.background, topBar = {
-        header.Bar(modifier = if (webView) Modifier.statusBarsPadding() else Modifier, html = webView) {
-            SmallTopAppBar(title = title, color = Color.Transparent, defaultWindowInsetsPadding = !webView, navigationIcon = {
+        header.Bar(modifier = Modifier.statusBarsPadding(), html = true) {
+            SmallTopAppBar(title = title, color = Color.Transparent, defaultWindowInsetsPadding = false, navigationIcon = {
                 IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
             })
         }
     }) { padding ->
-        val top = padding.calculateTopPadding()
-        Box(Modifier.fillMaxSize().padding(top = if (webView) top else 0.dp, bottom = padding.calculateBottomPadding())
-            .then(header.content(stableLayer = webView))
+        Box(Modifier.fillMaxSize().padding(padding).then(header.content(stableLayer = true))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).consumeWindowInsets(padding),
             contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
-            content(if (webView) 0.dp else top)
+            content()
         }
     }
 }

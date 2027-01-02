@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -18,19 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cufiles.R
 import com.cufiles.ui.Motion
-import com.cufiles.ui.glass.ReadingScaffold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 internal class LicenseEntry(val name: String, val license: String, vararg val assets: String)
 
@@ -72,39 +70,44 @@ internal val licenseGroups = linkedMapOf(
 @Composable
 internal fun LicensesScreen(onBack: () -> Unit) {
     val list = rememberLazyListState()
+    val listBar = MiuixScrollBehavior()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val entry = remember(selected) { licenseGroups.values.flatten().find { it.name == selected } }
     fun back() { if (selected != null) selected = null else onBack() }
     BackHandler { back() }
-    val reading = rememberScrollState()
-    LaunchedEffect(entry) { if (entry != null) reading.scrollTo(0) }
-    ReadingScaffold(entry?.name ?: stringResource(R.string.about_licenses), ::back,
-        if (entry == null) list.canScrollBackward else reading.canScrollBackward) { top ->
-        AnimatedContent(entry, modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(), transitionSpec = {
-            val sign = if (targetState == null) -1 else 1
-            slideInHorizontally(Motion.standard(Motion.PageEnter)) { it * sign } togetherWith
-                slideOutHorizontally(Motion.standard(Motion.PageEnter)) { -it * sign }
-        }, label = "licenseReader") { item ->
-            if (item == null) {
-                LazyColumn(Modifier.fillMaxSize().overScrollVertical(), state = list, overscrollEffect = null,
-                    contentPadding = PaddingValues(top = top, bottom = 20.dp)) {
-                    for ((title, entries) in licenseGroups) item(key = title) {
-                        Column {
-                            CuSmallTitle(text = title)
-                            SettingsCard {
-                                for (component in entries) ArrowPreference(title = component.name,
-                                    summary = component.license, onClick = { selected = component.name })
+    // Keep the list's collapse and scroll position together across the reader transition.
+    AnimatedContent(entry, modifier = Modifier.fillMaxSize(), transitionSpec = {
+        val sign = if (targetState == null) -1 else 1
+        slideInHorizontally(Motion.standard(Motion.PageEnter)) { it * sign } togetherWith
+            slideOutHorizontally(Motion.standard(Motion.PageEnter)) { -it * sign }
+    }, label = "licenseReader") { item ->
+        if (item == null) {
+            ReadingScaffold(stringResource(R.string.about_licenses), ::back, listBar) { padding, behavior ->
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    contentAlignment = Alignment.TopCenter) {
+                    LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().settingsPageScroll(behavior),
+                        state = list, overscrollEffect = null, contentPadding = PaddingValues(
+                            top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 20.dp)) {
+                        for ((title, entries) in licenseGroups) item(key = title) {
+                            Column {
+                                CuSmallTitle(text = title)
+                                SettingsCard {
+                                    for (component in entries) ArrowPreference(title = component.name,
+                                        summary = component.license, onClick = { selected = component.name })
+                                }
                             }
                         }
                     }
                 }
-            } else LicenseText(item, reading, top)
+            }
+        } else ReadingScaffold(item.name, ::back) { padding, behavior ->
+            LicenseText(item, padding, behavior)
         }
     }
 }
 
 @Composable
-private fun LicenseText(item: LicenseEntry, reading: ScrollState, top: Dp) {
+private fun LicenseText(item: LicenseEntry, padding: PaddingValues, behavior: ScrollBehavior) {
     val assets = LocalContext.current.assets
     val text by produceState<String?>(null, item) {
         value = withContext(Dispatchers.IO) {
@@ -113,11 +116,12 @@ private fun LicenseText(item: LicenseEntry, reading: ScrollState, top: Dp) {
             } catch (_: java.io.IOException) { "无法读取许可文件" }
         }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        contentAlignment = Alignment.Center) {
         val body = text
         if (body == null) InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary)
-        else SelectionContainer(Modifier.fillMaxSize().overScrollVertical().verticalScroll(reading, overscrollEffect = null)
-            .padding(top = top)) {
+        else SelectionContainer(Modifier.widthIn(max = 720.dp).fillMaxSize().settingsPageScroll(behavior)
+            .verticalScroll(rememberScrollState(), overscrollEffect = null).padding(padding)) {
             Text(body, style = MiuixTheme.textStyles.body2, lineHeight = 23.sp,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp))
         }

@@ -121,7 +121,6 @@ class PaneUiState {
      */
     var scrolling: Boolean by mutableStateOf(false)
         private set
-    internal var scrolled by mutableStateOf(false)
 
     fun updateScrolling(value: Boolean) {
         if (scrolling != value) scrolling = value

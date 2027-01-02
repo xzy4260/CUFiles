@@ -39,7 +39,8 @@ import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
+import com.cufiles.ui.settings.ReadingScaffold
+import com.cufiles.ui.settings.settingsPageScroll
 
 @Composable
 internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?, list: LazyListState,
@@ -52,8 +53,9 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
     val modified = remember(info) { info?.entry?.lastModified?.takeIf { it > 0 }?.let {
         DateFormat.format("yyyy-MM-dd HH:mm:ss", Date(it)).toString()
     } }
-    com.cufiles.ui.glass.ReadingScaffold("文件详情", onBack, list.canScrollBackward) { top ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    ReadingScaffold("文件详情", onBack) { padding, behavior ->
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.TopCenter) {
             if (info == null) {
                 Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -79,8 +81,9 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
                     info.file?.let { put("原始路径", it.absolutePath) }
                     if (entry.extension.isNotBlank() && entry.extension != format.extension) put("原扩展名", entry.extension)
                 } }
-                LazyColumn(state = list, modifier = Modifier.widthIn(max = 720.dp).fillMaxSize().overScrollVertical(),
-                    overscrollEffect = null, contentPadding = PaddingValues(top = top + 6.dp, bottom = 24.dp)) {
+                LazyColumn(state = list, modifier = Modifier.widthIn(max = 720.dp).fillMaxSize().settingsPageScroll(behavior),
+                    overscrollEffect = null, contentPadding = PaddingValues(top = padding.calculateTopPadding() + 6.dp,
+                        bottom = padding.calculateBottomPadding() + 24.dp)) {
                     item("summary") {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -165,7 +168,8 @@ internal fun DetailsPage(info: IncomingInfo?, facts: FileFacts?, error: String?,
                 }
             }
             if (busy) {
-                Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).squircleSurface(colors.surfaceContainerHigh, 18.dp)
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding())
+                    .padding(12.dp).squircleSurface(colors.surfaceContainerHigh, 18.dp)
                     .padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MediaLoadingIndicator(size = 18.dp)

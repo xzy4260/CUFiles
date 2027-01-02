@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -108,6 +109,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 fun PickerPane(
     state: PickerState,
+    topInset: Dp,
     onScrolled: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     /**
@@ -197,7 +199,7 @@ fun PickerPane(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
                 pullToRefreshState = pullState,
-                contentPadding = PaddingValues(top = Motion.PullIndicatorTopInset),
+                contentPadding = PaddingValues(top = topInset + Motion.PullIndicatorTopInset),
                 refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新", "刷新完成"),
             ) {
                 DirectoryPushHost(
@@ -214,6 +216,7 @@ fun PickerPane(
                     ) {
                         PickerList(
                             state = state,
+                            topInset = topInset,
                             onScrolled = onScrolled,
                             page = page,
                             contentReady = page == pane.location,
@@ -254,6 +257,7 @@ private fun pickerForwardTransition(
 @Composable
 private fun PickerList(
     state: PickerState,
+    topInset: Dp,
     onScrolled: (Boolean) -> Unit,
     page: com.cufiles.core.FileLocation,
     contentReady: Boolean,
@@ -288,7 +292,7 @@ private fun PickerList(
             .overScrollVertical()
             .scrollEndHaptic()
             .verticalScrollBar(listState),
-        contentPadding = PaddingValues(bottom = Dimens.listBottomInset),
+        contentPadding = PaddingValues(top = topInset, bottom = Dimens.listBottomInset),
         horizontalAlignment = Alignment.CenterHorizontally,
         overscrollEffect = null,
     ) {
