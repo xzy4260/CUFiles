@@ -97,9 +97,10 @@
 -dontwarn org.bouncycastle.pqc.**
 # Please add these rules to your existing keep rules in order to suppress warnings.
 # This is generated automatically by the Android Gradle plugin.
--keepclassmembers class com.hierynomus.** {
-    @net.engio.mbassy.listener.Handler <methods>;
-}
+# MBassador instantiates these handlers using the exact SubscriptionContext constructor at runtime.
+-keep class net.engio.mbassy.dispatch.** { *; }
+-keep class net.engio.mbassy.subscription.** { *; }
+-keep class net.engio.mbassy.listener.** { *; }
 # MBassador's optional Java EE expression filters are unused by SMBJ event subscribers.
 -dontwarn javax.el.BeanELResolver
 -dontwarn javax.el.ELContext
