@@ -139,7 +139,7 @@ fun CuSettingsPageScaffold(
     // `rememberLayerBackdrop()` 本身只分配一个 `GraphicsLayer`（成本≈0），但真正挂在
     // 内容上的 `layerBackdrop` 会**每帧离屏录制**。设置页常驻、且是用户会长时间停留
     // 的页面，所以这里用 [isGlassFeatureEnabled] 先判能力：不支持 RuntimeShader /
-    // 用户关掉 glass 时 `backdrop` 为 `null` ⇒ 顶栏直接走"纯色渐变"兜底，
+    // 用户关掉 glass 时 `backdrop` 为 `null`，顶栏使用页面底色，
     // **一次录制都不发生**（与 `GlassDropdown.kt` 那条"稳态零开销"同一口径）。
     //
     // ## 为什么不用调用点传进来的 [backdrop]
@@ -185,7 +185,8 @@ fun CuSettingsPageScaffold(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     CuProgressiveBlurTopBar(
                         backdrop = topBarBackdrop,
-                        tintColor = containerColor,
+                        fallbackColor = containerColor,
+                        fullStrengthUntil = .65f,
                         reveal = blurReveal,
                     )
                     top.yukonga.miuix.kmp.basic.TopAppBar(
@@ -251,7 +252,7 @@ fun CuSettingsPageScaffold(
                         // 改成渐进模糊之后，顶栏底色不能再由 `TopAppBar` 自己铺：
                         // 它是一块**不透明的实色**，会把刚铺好的糊带整块盖掉。
                         // 透明之后，糊带（静止时 alpha=0 ⇒ 页面底 `background`；
-                        // 滚动时 alpha=1 ⇒ 模糊 + 0.2 表面色）成为顶栏区域**唯一**的背景，
+                        // 滚动时 alpha=1 ⇒ 仅模糊）成为顶栏区域**唯一**的背景，
                         // 与 1.7.2 定下的"顶栏与页面底色同色"**不冲突**：
                         // 静止时露出的正是 `containerColor`，一个像素都没变。
                         color = Color.Transparent,

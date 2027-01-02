@@ -30,7 +30,7 @@ private fun systemTreePicker(context: Context): Intent {
 }
 
 data class TreeOpen(val slot: Slot, val target: FileLocation.SafUri, val names: List<String> = emptyList(),
-                    val history: Int = 0, val launchProvider: Boolean = false)
+                    val history: Int = 0, val launchProvider: Boolean = false, val providerReturned: Boolean = false)
 
 internal sealed interface SidebarDialog {
     data class Actions(val record: TreeRecord) : SidebarDialog
@@ -41,6 +41,10 @@ internal sealed interface SidebarDialog {
 }
 
 internal class TreeActions {
+    private class ProviderVisit(val request: TreeOpen, val origin: FileLocation) {
+        var paused = false
+    }
+    private var visit: ProviderVisit? = null
     var pending by mutableStateOf<TreeOpen?>(null)
     var dialog by mutableStateOf<SidebarDialog?>(null)
         private set
@@ -48,6 +52,31 @@ internal class TreeActions {
     fun remove(records: List<TreeRecord>) { if (records.isNotEmpty()) show(SidebarDialog.Delete(records)) }
     fun clear() { dialog = null }
     fun open(slot: Slot, target: FileLocation.SafUri) { pending = TreeOpen(slot, target) }
+
+    // A launcher intent opens the provider's own task. Its activity result cannot signal our return.
+    fun startProvider(request: TreeOpen, origin: FileLocation) {
+        visit = ProviderVisit(request, origin)
+    }
+
+    fun launchFailed() {
+        visit = null
+        pending = null
+    }
+
+    fun onPause() { visit?.paused = true }
+
+    fun resumeProvider(current: (Slot) -> FileLocation): Boolean {
+        val previous = visit?.takeIf { it.paused } ?: return false
+        visit = null
+        val request = previous.request
+        if (pending !== request) return false
+        if (current(request.slot) != previous.origin) {
+            pending = null
+            return false
+        }
+        pending = request.copy(providerReturned = true)
+        return true
+    }
 }
 
 @Composable
@@ -81,15 +110,17 @@ internal fun TreeStorageHost(trees: TreeStorage, ui: TreeActions, state: Browser
                              message: (String) -> Unit, backdrop: CuGlassMenuBackdropHost?,
                              onPreviewHtml: (String) -> Unit, dismiss: () -> Unit) {
     val pending = ui.pending
-    var launched by remember(pending) { mutableStateOf(false) }
-    var retry by remember(pending) { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { retry = true }
+    val context = LocalContext.current
     fun launch(intent: Intent) {
-        try { launched = true; launcher.launch(intent) }
-        catch (_: Exception) { ui.pending = null; message("无法启动提供方应用，已保留当前目录") }
+        val request = pending ?: return
+        if (ui.pending !== request) return
+        ui.startProvider(request, state.current(request.slot))
+        try { context.startActivity(intent) }
+        catch (_: Exception) { ui.launchFailed(); message("无法启动提供方应用，已保留当前目录") }
     }
-    LaunchedEffect(pending, retry) {
-        if (pending == null || (launched && !retry)) return@LaunchedEffect
+    LaunchedEffect(pending) {
+        if (pending == null) return@LaunchedEffect
+        val retry = pending.providerReturned
         val target = pending.target
         val before = state.current(pending.slot)
         if (pending.launchProvider && retry) {

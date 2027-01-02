@@ -1,12 +1,16 @@
 package com.cufiles.ui.glass
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,20 +52,30 @@ internal class ScrollHeader(private val source: LayerBackdrop?, private val colo
         if (source != null && (stableLayer || reveal.value > 0f)) Modifier.layerBackdrop(source) else Modifier
 
     @Composable
-    fun Bar(modifier: Modifier = Modifier, transparentAtRest: Boolean = false, content: @Composable () -> Unit) {
+    fun Bar(modifier: Modifier = Modifier, html: Boolean = false, content: @Composable () -> Unit) {
         Box(modifier.fillMaxWidth().pointerInput(Unit) {
             // This layer also prevents a tap on empty header space from reaching a row underneath.
             awaitPointerEventScope { while (true) awaitPointerEvent() }
         }) {
-            val amount = reveal.value
-            if (sample != null && amount > 0f) {
-                // A compact bar's title sits near the lower edge. Only fade below its baseline.
-                CuProgressiveBlurTopBar(sample, modifier = Modifier.matchParentSize(),
-                    fullStrengthUntil = if (pinned) .98f else .75f, edgeFadeStart = 1f, tintColor = color, reveal = amount)
+            if (reveal.value > 0f) {
+                CuProgressiveBlurTopBar(sample, fallbackColor = color, modifier = Modifier.matchParentSize(),
+                    fullStrengthUntil = .72f, pinned = pinned, reveal = reveal.value)
             }
-            val opacity = if (transparentAtRest) .28f * amount else 1f - (if (pinned) .46f else .72f) * amount
-            Box(Modifier.matchParentSize().background(color.copy(alpha = opacity)))
-            content()
+            // HTML controls its own colors. Contrast the foreground against the actual blurred page
+            // without dimming the backdrop or reading WebView pixels back to the CPU.
+            val invertInk = if (html && source != null && color.luminance() > .5f) remember {
+                ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+                    -1f, 0f, 0f, 0f, 255f,
+                    0f, -1f, 0f, 0f, 255f,
+                    0f, 0f, -1f, 0f, 255f,
+                    0f, 0f, 0f, 1f, 0f,
+                )))
+            } else null
+            val foreground = if (html && source != null && reveal.value > 0f) Modifier.graphicsLayer {
+                blendMode = BlendMode.Difference
+                colorFilter = invertInk
+            } else Modifier
+            Box(foreground.fillMaxWidth()) { content() }
         }
     }
 }
@@ -70,7 +84,7 @@ internal class ScrollHeader(private val source: LayerBackdrop?, private val colo
 internal fun rememberScrollHeader(scrolled: Boolean, color: Color = MiuixTheme.colorScheme.background,
                                   pinned: Boolean = false): ScrollHeader {
     val backdrop = if (isGlassFeatureEnabled()) rememberLayerBackdrop(backgroundColor = color) else null
-    val reveal = animateFloatAsState(if (scrolled && backdrop != null) 1f else 0f, Motion.stateChange(), label = "headerBlur")
+    val reveal = animateFloatAsState(if (scrolled) 1f else 0f, Motion.stateChange(), label = "headerBlur")
     return remember(backdrop, color, reveal, pinned) { ScrollHeader(backdrop, color, reveal, pinned) }
 }
 
@@ -83,8 +97,8 @@ internal fun ReadingScaffold(
 ) {
     val header = rememberScrollHeader(scrolled, pinned = webView)
     Scaffold(containerColor = MiuixTheme.colorScheme.background, topBar = {
-        header.Bar {
-            SmallTopAppBar(title = title, color = Color.Transparent, navigationIcon = {
+        header.Bar(modifier = if (webView) Modifier.statusBarsPadding() else Modifier, html = webView) {
+            SmallTopAppBar(title = title, color = Color.Transparent, defaultWindowInsetsPadding = !webView, navigationIcon = {
                 IconButton(onClick = onBack) { CuIcon(CuSymbols.back, "返回") }
             })
         }

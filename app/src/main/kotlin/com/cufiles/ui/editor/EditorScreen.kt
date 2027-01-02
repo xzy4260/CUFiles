@@ -71,7 +71,7 @@ internal fun EditorScreen(
     val header = com.cufiles.ui.glass.rememberScrollHeader(scrolled == true, pinned = true)
     val useBlur = Build.VERSION.SDK_INT >= 31 && !com.cufiles.data.AppSettings.lightRendering
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
-        header.Bar {
+        header.Bar(html = previewing && format == PreviewFormat.HTML) {
             AnimatedContent(searching, modifier = Modifier.fillMaxWidth(), label = "editorToolbar",
                 transitionSpec = {
                     val direction = if (targetState) 1 else -1

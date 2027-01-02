@@ -466,15 +466,17 @@ fun BrowserScreen(
     var wasInBackground by remember { mutableStateOf(false) }
     val owner = LocalActivity.current as? androidx.lifecycle.LifecycleOwner
         ?: androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE, lifecycleOwner = owner) {
+        treeUi.onPause()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP, lifecycleOwner = owner) {
         wasInBackground = true
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME, lifecycleOwner = owner) {
         state.recheckNativePermission()
-        if (wasInBackground) {
-            wasInBackground = false
-            state.onForeground()
-        }
+        val returningFromProvider = treeUi.resumeProvider(state::current)
+        if (wasInBackground && !returningFromProvider) state.onForeground()
+        wasInBackground = false
     }
 
     // Shizuku binder 到达 / 断开时**重建仓库并重读两栏**（1.0.0，用户反馈 ②）。

@@ -65,7 +65,7 @@ internal fun SidebarDialogHost(
         is SidebarDialog.Actions -> request.record.location.displayPath
         is SidebarDialog.Rename -> "仅修改侧栏名称，原文件夹和编号保持不变。"
         is SidebarDialog.Delete -> "仅删除记录并移除侧栏入口，不会删除原文件夹及其中的文件。"
-        is SidebarDialog.Start -> "该文件夹的提供方尚未启动或暂时无法访问。启动后返回 CUFiles 可继续打开。"
+        is SidebarDialog.Start -> "将在独立窗口打开文件提供方。切回 CUFiles 后会继续读取文件夹。"
     }
     var visible by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }

@@ -242,8 +242,7 @@ fun BoxScope.CuSheetPopup(
     // |---|---|
     // | 面板体 `background` | 主体 |
     // | `rememberLayerBackdrop(backgroundColor = …)` | 采样层的**兜底色**：面板还没录制到内容时它先铺这一层 |
-    // | `CuProgressiveBlurTopBar(tintColor = …)` | 糊带的**叠色**：它与面板同色才"静止时融进面板" |
-    // ⇒ 只改第一处 ⇒ **顶栏会浮出一条比面板暗的带子**（糊带还在叠旧的 `surface`）。
+    // | `CuProgressiveBlurTopBar(fallbackColor = …)` | 关闭模糊时的面板底色 |
     // 所以这里抽一个 `panelColor` 局部量做**唯一真值源**，三处都读它 ——
     // 与"镜像实现 ⇒ 对称缺口"同族的教训：能用一个值表达的事，不要写三遍。
     val panelColor = colors.surfaceVariant
@@ -295,7 +294,7 @@ fun BoxScope.CuSheetPopup(
     //
     // `rememberLayerBackdrop()` 只分配一个 `GraphicsLayer`（成本≈0）；真正录制靠
     // `Modifier.layerBackdrop`，本文件里挂在**内容那一层**（见下面结构图 ① 的说明）。
-    // 能力不足 / 用户关掉 glass 时给 `null` ⇒ 糊带走纯色渐变兜底，一次录制都不发生。
+    // 关闭玻璃时使用面板底色，无需录制。
     val sheetBackdrop = if (isGlassFeatureEnabled()) {
         // 兜底色 = 面板体色（`panelColor`，0.1.41 t4）：采样层在"还没录到内容"的那几帧
         // 先铺这一层，若与面板体不同色，面板刚升起的头一帧会闪一下另一档底色。
@@ -421,7 +420,7 @@ fun BoxScope.CuSheetPopup(
                     )
                     clip = true
                 }
-                // 面板体色（0.1.41 t4）：与采样层 / 糊带叠色**同一个** `panelColor`。
+                // 面板底色与采样区域一致。
                 .background(panelColor)
                 // 面板吃掉触摸（否则手指按在输入框上会先点到遮罩、把面板关掉）。
                 .pointerInput(Unit) {
@@ -496,27 +495,12 @@ fun BoxScope.CuSheetPopup(
                 // ② 顶栏（在**上**层）：糊带 + 指示条 + 标题行
                 Box(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // 糊带铺在 handle + 标题行**之下**：滚动时内容从这条带子下面
-                        // 糊着穿过去（Nexio 同款 10.8dp 渐进半径）。
                         Box(modifier = Modifier.fillMaxWidth()) {
                             CuProgressiveBlurTopBar(
                                 backdrop = sheetBackdrop,
                                 height = headerHeight,
-                                // 叠色 = 面板体色（0.1.41 t4 的 `panelColor`）—— 与面板自身同色，
-                                // 于是糊带只在"有内容穿过来"时可见，静止时完全融进面板。
-                                // ⚠️ 这一处**必须**跟着面板体一起改：只改 `background` 而漏了它，
-                                // 顶栏会浮出一条比面板暗一档的带子（糊带还在叠旧令牌）。
-                                tintColor = panelColor,
-                                // **不需要**像设置页那样做"滚动才淡入"的门控：
-                                //
-                                // 设置页要门控是因为**静止时它下面是空的**，糊带会叠在
-                                // `background` 上、把顶栏提亮一档（1.7.2 的老 bug）。
-                                // 而本面板的糊带叠的是**面板体色**（`panelColor`，面板自己的底色），
-                                // 静止时下面没有任何内容 ⇒ **模糊一块纯色 = 同一块纯色**，
-                                // 渲染结果与不铺糊带逐像素相同。所以恒为 1f 是对的，
-                                // 而且省掉一个"怎么知道表单滚没滚"的跨文件耦合
-                                // （表单的 `LazyListState` 在 `ui/remote/**`，不是本容器的）。
-                                reveal = 1f,
+                                fallbackColor = panelColor,
+                                fullStrengthUntil = .6f,
                             )
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 if (showHandle) SheetDragHandle()

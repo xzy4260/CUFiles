@@ -46,6 +46,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -184,14 +186,7 @@ import kotlinx.coroutines.withContext
  * 顶栏左上角那枚侧栏按钮是 MIUI 的标准入口、也是本项目 1.0.0 起就有的入口，
  * 因此**只保留按钮入口**。
  *
- * ## 为什么宽度是「屏宽 × 0.78，夹在 280–360dp」
- *
- * - 契约要求"通常屏幕宽度 ~75-80%"：本机 411dp 宽 ⇒ **320dp = 77.9%**；
- * - 下限 280dp：再窄时「设备存储 /storage/emulated/0」这类长路径摘要会被省略号切掉太多；
- * - 上限 360dp：平板 / 横屏（例如 800dp 宽）时 78% 会是 624dp —— 一条几乎全屏的
- *   抽屉读起来像"换了个页面"而不是"拉出一块面板"。360dp 与列表内容上限同档，观感统一；
- * - 最后再夹一次 `屏宽 − 56dp`：任何屏宽下都必须露出至少 56dp 遮罩，
- *   否则用户会以为已经跳到新页面、找不到"还能关掉"这件事。
+ * 手机上约占屏宽的三分之二，窄窗优先保留侧栏外的关闭区域。
  *
  * @param show 是否展开。
  * @param onDismiss 关闭请求（遮罩点击 / 由调用方的返回键处理调用）。**不再有
@@ -527,27 +522,7 @@ fun CuSidebar(
     }
 }
 
-/**
- * 侧栏宽度（纯函数，可被 JVM 单测钉死）。
- *
- * 三档夹取的依据见 [CuSidebar] 的文档；单独拆出来是为了让单测能在
- * **不启 Compose 运行时**的情况下覆盖"手机 / 平板 / 极窄屏"三种宽度，
- * 防止后来的人把它改回一个固定的 `320.dp`。
- *
- * ```
- * sidebarPanelWidth(411) == 320.58dp   // 本机：77.9% 屏宽，落在 280..360 之间
- * sidebarPanelWidth(800) == 360.00dp   // 平板：被上限夹住（78% 会到 624dp）
- * sidebarPanelWidth(300) == 244.00dp   // 极窄：先夹到下限 280，再被"必须留 56dp 遮罩"压回 244
- * ```
- *
- * **夹取顺序是有讲究的**：先把「78% 屏宽」夹进 `[280, 360]`（观感档位），
- * 再与「屏宽 − 56dp」取小（硬约束：必须看得见一条能点掉的遮罩）。
- * 反过来的话，极窄屏上 `coerceIn` 会把已经为遮罩让过的宽度**又推回去**，
- * 遮罩就消失了。
- *
- * @param screenWidthDp 当前配置的屏宽（dp）。
- * @return 面板宽度（dp）。
- */
+/** 保留标题和两个操作按钮所需的空间，横屏时限制最大宽度。 */
 internal fun sidebarPanelWidth(screenWidthDp: Int): Dp {
     val desired = (screenWidthDp * SidebarWidthFraction)
         .coerceIn(SidebarMinPanelWidthDp, SidebarMaxPanelWidthDp)
@@ -727,7 +702,7 @@ private fun SidebarContent(
                     SidebarLocationRow(MiuixIcons.Symbol.HtmlViewer, "单文件 HTML 预览", null, onHtmlPreview)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(10.dp))
 
         }
         header.Bar {
@@ -743,15 +718,15 @@ private fun SidebarContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val config = LocalConfiguration.current
-                if (config.screenWidthDp >= 360 && config.fontScale < 1.2f) {
-                    Image(painterResource(com.cufiles.R.drawable.ic_about_logo), null, modifier = Modifier.size(32.dp))
-                    Spacer(Modifier.width(9.dp))
+                if (sidebarPanelWidth(config.screenWidthDp) >= 260.dp && config.fontScale <= 1.1f) {
+                    Image(painterResource(com.cufiles.R.drawable.ic_about_logo), null, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(6.dp))
                 }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         maxLines = 1,
                         text = SidebarAppName,
-                        style = MiuixTheme.textStyles.title3,
+                        style = MiuixTheme.textStyles.title3.copy(fontSize = 17.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
                     )
@@ -791,17 +766,7 @@ private fun SidebarContent(
     }
 }
 
-/**
- * 分组内的一行：图标 + 标题 + 路径摘要。
- *
- * 直接用 miuix 的 `Card` + `BasicComponent`（与列表行同一套骨架）：
- * - 外层 `Card` 负责按压反馈（`PressFeedbackType.Sink`，Miuix 官方的按压缩放）
- *   与点击；`color = Color.Transparent` 让分组卡片自己的底色透上来 ——
- * - `BasicComponent` 负责 56dp 最小行高、图标与文本的中线对齐、摘要的第二行位置。
- *
- * 摘要（路径）**单行**：`BasicComponent` 的 String 重载本来就不折行，
- * 这里也不需要它折行 —— 用户靠"根目录 / 设备存储"这两个标题识别，路径只是佐证。
- */
+/** 与网络存储共享行高、字号和对齐方式。大字模式允许摘要换行。 */
 @Composable
 private fun SidebarLocationRow(
     symbol: VariableSymbol,
@@ -825,17 +790,31 @@ private fun SidebarLocationRow(
         onLongPress = onLongClick,
     ) {
         BasicComponent(
-            title = title,
-            summary = summary,
-            startAction = {
-                StorageIcon(symbol, SidebarRowIconSize)
-            },
-            insideMargin = PaddingValues(
-                horizontal = SidebarRowHorizontalPadding,
-                vertical = SidebarRowVerticalPadding,
-            ),
-        )
+            modifier = sidebarRowModifier(),
+            startAction = { StorageIcon(symbol, SidebarRowIconSize) },
+            insideMargin = SidebarRowPadding,
+        ) {
+            SidebarRowTitle(title)
+            if (summary != null) SidebarRowSummary(summary, wrap = LocalDensity.current.fontScale > 1.05f)
+        }
     }
+}
+
+/** 标准字号下保持 48dp 触控区，系统大字模式交给 Miuix 按内容增高。 */
+@Composable
+internal fun sidebarRowModifier(): Modifier =
+    if (LocalDensity.current.fontScale <= 1.05f) Modifier.height(SidebarRowHeight) else Modifier
+
+@Composable
+internal fun SidebarRowTitle(text: String) {
+    Text(text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+        color = MiuixTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun SidebarRowSummary(text: String, wrap: Boolean = false) {
+    Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        maxLines = if (wrap) 2 else 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**
@@ -901,94 +880,31 @@ private object SidebarSymbols {
 
 // ------------------------------------------------------------------ 尺寸 / 常量
 
-/** 侧栏宽度占屏宽的比例（用户："通常屏幕宽度 ~75-80%"）。 */
-private const val SidebarWidthFraction = 0.78f
-
-/** 面板宽度下限（dp）。 */
-private const val SidebarMinPanelWidthDp = 280f
-
-/** 面板宽度上限（dp）。 */
-private const val SidebarMaxPanelWidthDp = 360f
-
-/** 必须露出的遮罩宽度（dp）：任何屏宽下都要留下"能点掉"的那条缝。 */
+private const val SidebarWidthFraction = 0.66f
+private const val SidebarMinPanelWidthDp = 244f
+private const val SidebarMaxPanelWidthDp = 300f
 private const val SidebarMinScrimDp = 56f
 
-/*
- * 0.1.21 用户第 ② 条「侧拉栏弹出后不允许拖动」：`SidebarDismissFraction` (0.35)
- * 与 `SidebarDismissVelocity` (900f) 两个常量**已删除**。
- *
- * 它们只被 `onDragStopped` 读过（"松手时位移是否超过 35% 面板宽 / 甩速是否超过
- * 900px/s ⇒ 关闭还是弹回"）。拖拽路径整个删掉之后，这两个常量再没有任何读者 ——
- * 留着会让人以为"面板还能拖，只是阈值调过"，那正是这次要消除的误解。
- *
- * 面板现在**没有**任何拖拽手势：
- * - 关闭方式只有两种：点遮罩 / 返回键（都走调用方的 `onDismiss`）；
- * - 进场 / 退场只有 `AnimatedVisibility` 的 `Motion.sidebarSlide()` 转场。
- */
-
-/*
- * 1.5.0：`SidebarSlide` / `SidebarScrimFade` 两个常量**已删除**。
- *
- * 它们原来是 `Motion.PathBarMorph`(240ms) / `Motion.ContentFade`(260ms) 的别名，
- * 用在三处 tween 上：面板滑入、滑出、松手回弹。用户第 ③ 条要求"除文件区外
- * 其余过渡统一 miuix 风"，而 miuix 的抽屉/导航栏显隐是 `folmeSpring(1f, 0.3f)`
- * （`GlassMotion.navShowHide()`）、遮罩是 `tween(300/250, DecelerateEasing(1.5f))`
- * （`SheetMotion.dimEnterSpec/dimExitSpec`）—— 两者都已在 `Motion` 里有令牌。
- *
- * 保留这两个别名只会让后来的人以为"这里还有一个自己的时长档位"，
- * 所以直接删掉、调用点改成语义令牌。
- */
-
-/** 浮起高度：让面板与背后被压暗的内容之间有明确的层。 */
 private val SidebarPanelElevation = 8.dp
-
-/** 面板右侧两角的圆角。 */
-private val SidebarPanelCornerRadius = 26.dp
-
-/** 表头水平内边距。 */
-private val SidebarHeaderHorizontalPadding = 20.dp
-
-/** 表头右侧图标按钮的内缩量（见 `SidebarContent` 表头处的说明）。 */
+private val SidebarPanelCornerRadius = 22.dp
+private val SidebarHeaderHorizontalPadding = 14.dp
 private val SidebarHeaderIconInset = 8.dp
-
-/** 表头顶部内边距（状态栏安全区之下的第一段留白）。 */
-private val SidebarHeaderTopPadding = 10.dp
-
-/** 表头底部内边距（把"表头"与"分组"分成两块）。 */
-private val SidebarHeaderBottomPadding = 10.dp
-
-/** 分组卡片沿用设置页的水平边距。 */
-internal val SidebarGroupHorizontalPadding = 12.dp
-
-/** 分组卡片圆角。 */
-internal val SidebarGroupCornerRadius = 20.dp
-
-/** 分隔线与行标题对齐。 */
-private val SidebarDividerInset = 58.dp
-
-/** 行内水平内边距。 */
-private val SidebarRowHorizontalPadding = 16.dp
-
-/** 行内垂直内边距。 */
-private val SidebarRowVerticalPadding = 10.dp
-
-/** 行内图标边长。 */
-internal val SidebarRowIconSize = 30.dp
-
-/** 表头动作按钮的触达边长（≥48dp 可访问性下限）。 */
+private val SidebarHeaderTopPadding = 3.dp
+private val SidebarHeaderBottomPadding = 1.dp
 private val SidebarHeaderActionSize = 48.dp
+private val SidebarHeaderIconSize = 21.dp
+private val SidebarNameVersionGap = 5.dp
+private val SidebarVersionFontSize = 11.sp
 
-/** 表头动作按钮的图标边长。 */
-private val SidebarHeaderIconSize = 24.dp
-
-/** 软件名与版本号之间的水平间距。 */
-private val SidebarNameVersionGap = 7.dp
-
-/** 版本号字号（比 `footnote2` 再小半档：它是注脚，不该与组名同权重）。 */
-private val SidebarVersionFontSize = 12.sp
-
-/** 区块之间的竖向间距。 */
-private val SidebarSectionSpacing = 12.dp
+internal val SidebarSectionSpacing = 6.dp
+internal val SidebarGroupHorizontalPadding = 8.dp
+internal val SidebarGroupTitlePadding = PaddingValues(horizontal = 18.dp, vertical = 5.dp)
+internal val SidebarGroupCornerRadius = 15.dp
+internal val SidebarRowHeight = 48.dp
+internal val SidebarRowIconSize = 24.dp
+internal val SidebarRowPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+// Miuix BasicComponent 在图标列和文字之间留 8dp。
+internal val SidebarDividerInset = 10.dp + SidebarRowIconSize + 8.dp
 
 /** 侧栏表头的软件名（与 `res/values/strings.xml` 的 `app_name` 同值）。 */
 private const val SidebarAppName = "CUFiles"
@@ -1021,19 +937,4 @@ internal fun storageUsageSummary(totalBytes: Long, availableBytes: Long): String
     return "${SizeText.formatSize(used)} 已用，${SizeText.formatSize(available)} 可用"
 }
 
-/**
- * 「网络」分组空列表时的一行说明。
- *
- * 不写"暂无网络存储"（那像一条错误 / 加载失败），而是**指出加号在哪** ——
- * 用户第 ⑩ 条把加号放在"设置按钮左侧"，所以直接点名"右上角的加号"。
- */
-private const val SidebarNetworkEmptyHint =
-    "点右上角的加号添加 FTP / FTPS / SFTP / SMB / WebDAV / S3"
-
-/*
- * `SidebarExtensionHint`（"更多分组（收藏夹 / 卷挂载 / 标签）将在后续版本接入"）
- * **0.1.21 已删除**，见 `SidebarContent` 里扩展位那一段的说明（用户第 ⑤ 条）。
- * 注意：`SidebarNetworkEmptyHint` 补上了 **FTPS** —— 六种协议里之前漏的正是它
- * （同一段里 `FTP` 与 `FTPS` 是两个不同的选项，用户在规格表里把它们分开列了）。
- */
-
+private const val SidebarNetworkEmptyHint = "点右上角加号添加连接"

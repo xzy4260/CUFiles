@@ -114,6 +114,39 @@ class BrowserStateTest {
     private fun initialHome(): FileLocation = loc(root)
 
     @Test
+    fun `provider retry requires leaving CUFiles and applies only once to the original pane`() {
+        val target = com.cufiles.data.TreeRecord(7, "content://sample/tree/r", "r", "Demo").location
+        val actions = TreeActions()
+        val request = TreeOpen(Slot.RIGHT, target, history = -1)
+        actions.pending = request
+        actions.startProvider(request, loc(onePath))
+        assertFalse(actions.resumeProvider { loc(onePath) })
+        actions.onPause()
+        assertTrue(actions.resumeProvider { if (it == Slot.RIGHT) loc(onePath) else initialHome() })
+        assertEquals(request.copy(providerReturned = true), actions.pending)
+        actions.onPause()
+        assertFalse(actions.resumeProvider { loc(onePath) })
+    }
+
+    @Test
+    fun `return from provider ignores superseded requests and a pane that has moved`() {
+        val target = com.cufiles.data.TreeRecord(7, "content://sample/tree/r", "r", "Demo").location
+        val actions = TreeActions()
+        val request = TreeOpen(Slot.LEFT, target, launchProvider = true)
+        actions.pending = request
+        actions.startProvider(request, target)
+        actions.onPause()
+        assertFalse(actions.resumeProvider { initialHome() })
+        assertNull(actions.pending)
+        actions.pending = request
+        actions.startProvider(request, target)
+        actions.onPause()
+        actions.open(Slot.RIGHT, target)
+        assertFalse(actions.resumeProvider { target })
+        assertEquals(TreeOpen(Slot.RIGHT, target), actions.pending)
+    }
+
+    @Test
     fun `provider recovery targets the failed nested folder even when the other pane is active`() {
         val folder = com.cufiles.data.TreeRecord(7, "content://sample/tree/r", "r", "Demo").location
             .child("opaque:9", "Notes")

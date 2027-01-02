@@ -126,10 +126,8 @@ internal class TreeStorage private constructor(private val context: Context) {
 
     fun launchIntent(record: TreeRecord): Intent? = provider(record)?.let {
         if (it.packageName == context.packageName) null
-        else context.packageManager.getLaunchIntentForPackage(it.packageName)?.apply {
-            // A new task would immediately deliver RESULT_CANCELED before the provider has started.
-            flags = flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
-        }
+        else context.packageManager.getLaunchIntentForPackage(it.packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     fun writable(loc: FileLocation.SafUri): Boolean = resolver.persistedUriPermissions.any {

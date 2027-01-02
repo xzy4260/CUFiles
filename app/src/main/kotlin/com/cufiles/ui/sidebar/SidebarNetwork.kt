@@ -42,8 +42,6 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cufiles.data.remote.RemoteConfig
 import com.cufiles.data.remote.RemoteConnection
@@ -144,79 +142,15 @@ import top.yukonga.miuix.kmp.utils.pressable
  * 但**位移与回弹全部走 `Motion` 令牌**，观感与抽屉、分组折叠同一套物理。
  */
 
-// ═══════════════════════ 0.1.23：行内核换成 miuix 骨架 ═══════════════════════
-//
-// ## 这一版删掉了什么（不是风格调整，是骨架换掉）
-//
-// | | 0.1.21 / 0.1.22（被审计判 REDO） | **0.1.23（本文件）** |
-// |---|---|---|
-// | 行高 | 硬编码 `NetworkRowHeight = 48dp`（两行时 56dp） | **不写死**，由 `BasicComponent` 的 56dp 下限 + 内容决定 |
-// | 行容器 | 自绘 `Row` + 自接 `combinedClickable` + `pressable(SinkFeedback)` | **`Card(Transparent, Sink)`**（与「本地」组同一个 `Card`） |
-// | 行内容 | 自己 `Column { Row { Text + Text } }` 排两段 | **`BasicComponent`** 的 `startAction` / 内容槽 / `endActions` |
-// | 标题字号 | `body2`(14sp) | **`headline1.fontSize`(17sp)** —— 与「本地」组同一档 |
-// | 摘要 | `onSurfaceVariantSummary` + **额外 `alpha 0.9`** | `onSurfaceVariantSummary`（令牌原值，不再乘 alpha） |
-// | 行内水平内边距 | `14dp` | **`16dp`** —— 与「本地」组的 `SidebarRowHorizontalPadding` 同值 |
-//
-// 依据：`docs/T3-SKELETON-AUDIT.md` §10.0.1 判定这是**结构错**而不是缺属性 ——
-// 只改三个常量（48→56、body2→headline1、去掉 alpha）之后 `BasicComponent` 仍是 0 处，
-// 按压反馈仍是两套实现，下一轮 grep 会再报一次。所以三个常量一起消失，
-// 由 `Card` + `BasicComponent` 接管行高、行内边距、按压反馈与内容色。
-//
-// ## 右滑手势**保留**（用户 0.1.21 第 ④ 条，不能因为换骨架就丢）
-//
-// 结构从「自绘 Row + 自绘动作条」变成：
-//
-// ```
-// Box(裁切)
-// ├── Card(Transparent, 动作条):  [删除][编辑]     ← 在内容之下、左移出可视区（§⑦）
-// └── Card(Transparent, Sink, onClick/onLongPress) ← 内容层，随 dragPx 平移
-//       └── BasicComponent(startAction = 协议徽标, endActions = 临时徽标)
-// ```
-//
-// `BasicComponent` 不提供"行内容可横向平移"的能力（这是审计承认的真实技术约束），
-// 所以位移仍由外层 `Modifier.draggable` + `offset` 承担 —— **手势在行外，行内核是 miuix**。
-// 两者的分工写在这里，避免后来的人以为"draggable 还在 = 骨架没换"。
-
-/**
- * 行内水平内边距 —— **与「本地」组的 `SidebarRowHorizontalPadding` 同值（16dp）**。
- *
- * 0.1.21 这里是 14dp。审计 §4.3 说明这条差异在实机上几乎看不出（网络的徽标略小，
- * 把 2dp 吃掉了），但既然是"两个分组要读起来一样"，就统一成 16dp：
- * 它同时是 `BasicComponentDefaults.InsideMargin` 的水平值，不再是一个自造的例外。
- */
-private val NetworkRowInsidePadding = 16.dp
-
-/**
- * 行内垂直内边距 —— **与「本地」组的 `SidebarRowVerticalPadding` 同值（10dp）**。
- *
- * 行高因此不再写死：`10 + 标题行 + 摘要行 + 10`（两行时实测 61.3dp，与「本地」组同档），
- * 只有标题时由 `BasicComponent` 的 `heightIn(min = 56.dp)` 兜住。
- */
-private val NetworkRowInsideVerticalPadding = 10.dp
-
-/**
- * 行与行之间那条分隔线的左缩进（**16dp**，与「本地」组的分隔线同一条竖线）。
- *
- * 审计 §10.1 的草图写的是「16 + 徽标 22 + 12」，但同一个抽屉里「本地」组的分隔线是
- * `SidebarDividerInset = 16dp`（不越过图标）。两者不一致时，用户看到的是**同一个抽屉里
- * 两种缩进**，那是比"缩进多少"更明显的问题。所以这里取与「本地」组相同的 16dp。
- */
-private val NetworkDividerInset = 58.dp
+// 本地和网络记录共用行尺寸。右滑平移外层 Card，行内的 BasicComponent 仍负责内容布局。
 
 /** 右滑动作的单个动作宽度。 */
-private val NetworkSwipeActionWidth = 64.dp
+private val NetworkSwipeActionWidth = 54.dp
 
 /** 右滑动作总宽度（两个动作）。 */
 private val NetworkSwipeActionsWidth = NetworkSwipeActionWidth * 2
 
-/**
- * 右滑动作条的高度（**不是行高**）。
- *
- * 它只是两个动作按钮的盒子高度，取 miuix 行高下限 56dp，于是与内容层的
- * `BasicComponent` 在视觉上同高。**行高本身不再由它决定**（0.1.21 的
- * `NetworkRowHeight = 48dp` 同时管这两件事，正是"行高硬编码"的来源）。
- */
-private val NetworkSwipeActionHeight = 56.dp
+private val NetworkSwipeActionHeight = SidebarRowHeight
 
 /**
  * 「同一时刻只允许一行展开」的**组内共享状态**（0.1.23 用户第 ③ 条）。
@@ -374,7 +308,7 @@ internal fun SidebarNetworkGroup(
                 stores.forEachIndexed { index, config ->
                     if (index > 0) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(start = NetworkDividerInset),
+                            modifier = Modifier.padding(start = SidebarDividerInset),
                             color = colors.dividerLine,
                         )
                     }
@@ -419,7 +353,7 @@ private fun SidebarNetworkEmptyHint(hint: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.Top,
     ) {
         CuIcon(
@@ -469,13 +403,13 @@ internal fun SidebarConnectionsGroup(
         modifier = modifier,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(SidebarSectionSpacing))
             // 分组头**不做折叠**：这一组的存在本身就是"现在连着什么"，
             // 且条目通常只有 1~2 条，折叠它没有收益（反而藏掉"怎么断开"）。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(SidebarGroupTitlePadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CuSmallTitle(
@@ -504,7 +438,7 @@ internal fun SidebarConnectionsGroup(
                     connections.forEachIndexed { index, connection ->
                         if (index > 0) {
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = NetworkDividerInset),
+                                modifier = Modifier.padding(start = SidebarDividerInset),
                                 color = colors.dividerLine,
                             )
                         }
@@ -549,7 +483,7 @@ internal fun SidebarGroupHeader(
                 onClickLabel = if (expanded) "收起$title" else "展开$title",
                 onClick = onToggle,
             )
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(SidebarGroupTitlePadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CuSmallTitle(text = title, modifier = Modifier.weight(1f), insideMargin = PaddingValues(0.dp))
@@ -995,28 +929,7 @@ private fun NetworkActionButton(
  *       · 摘要：body2.fontSize（14sp）+ onSurfaceVariantSummary（**令牌原值**）
  * ```
  *
- * 三处"自绘"全部消失：`combinedClickable`、`pressable(SinkFeedback)`、
- * `.background(colors.surface)`。按压反馈与点击语义由 `Card` 负责，
- * 行高由 `BasicComponent` 的 `heightIn(min = 56.dp)` + 内边距负责
- * —— **不再有 `NetworkRowHeight = 48dp` 这种硬编码行高**。
- *
- * ## 为什么标题/摘要走内容槽（自绘两行 `Text`）而不是 `title =` / `summary =` 字符串
- *
- * 与 `BrowserPane` 的文件行同一条理由（那一处的注释把事故写全了）：Miuix 的
- * String 重载在内部渲染 `Text` 时**不传 `maxLines` / `overflow`**，于是文字在
- * 宽度不足时**折行**。网络的标题是备注或 `协议://地址`，在 320dp 的抽屉里很容易
- * 超过一行 —— 折行会把行高从 56dp 顶到 76dp 以上，**同一张卡片里每行高矮不一**。
- *
- * 走内容槽后字号取 `MiuixTheme.textStyles.headline1.fontSize` /
- * `body2.fontSize`（与 String 重载**逐字同值**），颜色取
- * `BasicComponentDefaults` 用的同一组令牌 —— 观感与 String 重载一致，
- * 只多了"恒定单行 + 末尾省略号"这条保证。
- *
- * ## 「灰色小字去掉后标题居中」怎么保证
- *
- * `BasicComponent` 的 `Column(verticalArrangement = Arrangement.Center)` 天然居中：
- * 只有标题时它是行内唯一内容，落在行的垂直中线上；有摘要时两行整体居中。
- * 用户第 ④ 条那句要求因此不需要额外代码。
+ * 使用内容槽限制长地址为单行，标题和摘要与本地存储共享样式。
  */
 @Composable
 private fun SidebarNetworkRowContent(
@@ -1055,6 +968,7 @@ private fun SidebarNetworkRowContent(
         onLongPress = onLongClick,
     ) {
         BasicComponent(
+            modifier = sidebarRowModifier(),
             startAction = {
                 // 徽标 = 协议浮层里那一枚（用户第 ⑤ 条"用那个图标"），**同一份代码**。
                 RemoteProtocolBadge(protocol = config.protocol, size = RemoteProtocolRowBadgeSize)
@@ -1077,46 +991,16 @@ private fun SidebarNetworkRowContent(
                     )
                 }
             },
-            insideMargin = PaddingValues(
-                horizontal = NetworkRowInsidePadding,
-                vertical = NetworkRowInsideVerticalPadding,
-            ),
+            insideMargin = SidebarRowPadding,
         ) {
-            Text(
-                text = title,
-                // 与 `BasicComponent(title = …)` 同值：headline1(17sp) + Medium。
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                fontWeight = FontWeight.Medium,
-                color = colors.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // ── 第二行：三选一（**行高、字号、颜色档三者都不变**）────────────
-            //
-            // 0.1.24 t9：加载 / 失败态**替换** `addressLine` 那一行，而不是追加第三行
-            // —— 追加会让行高从两行变三行 ⇒ 整行跳动。
-            // 而用户要求「与既有行高、字号、色板一致」。
-            //
-            // ⚠️ **不用 `AnimatedVisibility`**：它带进入动画 ⇒ 第一帧是空的，
-            // 而用户要求「**下一帧**就在被点击的存储项上显示加载指示」。
+            SidebarRowTitle(title)
             when {
                 failed -> CuRemoteFailureLine(
                     reason = failureReason,
                     addressLine = addressLine,
                 )
                 phase.loading -> CuRemoteLoadingStatus(phase = phase)
-                addressLine != null -> Text(
-                    text = addressLine,
-                    // 与 `BasicComponent(summary = …)` 同值：body2(14sp) + summary 令牌。
-                    //
-                    // ⚠️ **不再乘 `alpha = 0.9`**（0.1.21 的 `.graphicsLayer { alpha = 0.9f }`）。
-                    // 审计实测：那层 alpha 让摘要灰度比「本地」组浅 14/255
-                    // （135.5~136.6 vs 119.2~123.3），是"两组不像同一套行"的第三个来源。
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    color = colors.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                addressLine != null -> SidebarRowSummary(addressLine)
             }
         }
     }
@@ -1176,6 +1060,7 @@ private fun SidebarConnectionRow(
         onClick = onClick,
     ) {
         BasicComponent(
+            modifier = sidebarRowModifier(),
             startAction = {
                 RemoteProtocolBadge(protocol = config.protocol, size = RemoteProtocolRowBadgeSize)
             },
@@ -1194,29 +1079,10 @@ private fun SidebarConnectionRow(
                     )
                 }
             },
-            insideMargin = PaddingValues(
-                horizontal = NetworkRowInsidePadding,
-                vertical = NetworkRowInsideVerticalPadding,
-            ),
+            insideMargin = SidebarRowPadding,
         ) {
-            Text(
-                text = networkRowTitle(config),
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                fontWeight = FontWeight.Medium,
-                color = colors.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // 这里显示**服务器实际返回的根目录**（`connection.root`）而不是配置里的
-            // `rootDir`：vsftpd 的 chroot 会让两者不同，用户第 ⑩ 条要求
-            // "面包屑按实际获取到的远程根目录显示" —— 侧栏与面包屑必须同一口径。
-            Text(
-                text = connection.root,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = colors.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            SidebarRowTitle(networkRowTitle(config))
+            SidebarRowSummary(connection.root)
         }
     }
 }

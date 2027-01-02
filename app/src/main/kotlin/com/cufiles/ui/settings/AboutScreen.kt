@@ -84,7 +84,7 @@ fun AboutScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-            header.Bar(transparentAtRest = true) {
+            header.Bar {
                 TopAppBar(
                     title = stringResource(R.string.settings_about_entry),
                     expandable = false,
@@ -104,11 +104,11 @@ fun AboutScreen(
         },
     ) { padding ->
         AboutEffectBackground(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(header.content()),
             backgroundModifier = backdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier,
             alpha = { 1f - scrollProgress },
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize().then(header.content())
+            BoxWithConstraints(Modifier.fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)) {
                 val compact = maxHeight < 520.dp
                 LazyColumn(

@@ -1,5 +1,7 @@
 package com.cufiles.ui.sidebar
 
+import androidx.compose.ui.unit.dp
+
 import com.cufiles.core.FileLocation
 import com.cufiles.core.GrantMethod
 import com.cufiles.core.PathBreadcrumb
@@ -133,12 +135,11 @@ class SidebarNetworkTest {
         assertTrue(NoNetworkStores.isEmpty())
     }
 
-    /** 侧栏宽度函数的**回归守卫**：这一轮加了网络分组，宽度算法一个字没动。 */
     @Test
-    fun `panel width is unchanged after adding the network group`() {
-        // 与 SidebarMetricsTest 的同名断言同源，这里再钉一次是为了让"加分组"
-        // 与"改宽度"两件事在测试里**分开**（前者不该影响后者）。
-        assertEquals(320.58f, sidebarPanelWidth(411).value, 0.02f)
+    fun `compact two line rows keep a touch target and room for the address`() {
+        assertTrue(SidebarRowHeight.value in 48f..50f)
+        val addressWidth = sidebarPanelWidth(360) - SidebarGroupHorizontalPadding * 2 - SidebarDividerInset - 10.dp
+        assertTrue(addressWidth >= 170.dp)
     }
 
     private fun fakeConnection(): com.cufiles.data.remote.RemoteConnection {

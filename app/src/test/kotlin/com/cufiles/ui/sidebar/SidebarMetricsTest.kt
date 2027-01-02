@@ -4,63 +4,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 侧栏宽度（`sidebarPanelWidth`）与顶栏紧凑令牌的**纯函数约束测试**。
- *
- * 这些数不是"看起来差不多"，每一条都对应实机 `uiautomator dump` 量出来的像素
- * （1080×2400 @420dpi，1dp = 2.625px）。把它们钉住，是为了防止后来的人
- * 一次"随手调一下"就把用户 1.2.0 的第 ①② 条改回去：
- *
- * - **①** 顶栏输入框态右侧三枚更紧凑、输入框更长；
- * - **②** 侧栏是"侧栏"（从左滑入、占屏幕约 78%、**永远留一条能点掉的遮罩**）。
- */
 class SidebarMetricsTest {
-
-    // ---------------------------------------------------------------- 侧栏宽度
-
-    /**
-     * 本机（屏宽 411dp）必须落在用户的"~75-80%"区间里。
-     *
-     * 实机 dump：面板右边界 x=842px ⇒ 842 / 1080 = **77.96%** 屏宽。
-     */
     @Test
-    fun `panel occupies roughly three quarters of a phone screen`() {
-        val width = sidebarPanelWidth(411).value
-        val fraction = width / 411f
-        // 实测算出来是 320.58dp / 411dp = 78.0%，这里留 ±3% 给"屏宽不是整数 dp"。
-        assertTrue(
-            "侧栏宽度 ${width}dp / 411dp = ${fraction * 100}% 不在用户要求的 75-80% 区间",
-            fraction in 0.75f..0.80f,
-        )
+    fun `phone drawer leaves about one third of the screen visible`() {
+        for (screen in listOf(360, 393, 411, 432)) {
+            val fraction = sidebarPanelWidth(screen).value / screen
+            assertTrue("$screen dp drawer fills $fraction of the screen", fraction in 0.64f..0.69f)
+        }
     }
 
-    /**
-     * 平板 / 横屏时被上限夹住 —— 不能让抽屉变成"整页换页"。
-     *
-     * 800dp 宽时 78% 会是 624dp；上限 360dp 把它收成"一块面板"，
-     * 与 `BrowserPane.ListContentMaxWidth` 同档。
-     */
     @Test
-    fun `panel is capped on wide screens`() {
-        assertEquals(360f, sidebarPanelWidth(800).value, 0.01f)
-        assertEquals(360f, sidebarPanelWidth(2400).value, 0.01f)
-    }
-
-    /**
-     * 极窄屏时必须**优先保住遮罩**，而不是保住 280dp 的下限。
-     *
-     * 这条是本类里最容易被"优化掉"的一条：`coerceIn(min, max)` 看起来很自然，
-     * 但如果把它放在"与 屏宽−56dp 取小"**之后**，300dp 的屏会得到 280dp 面板
-     * ⇒ 遮罩只剩 20dp，用户几乎点不到它、只能靠返回键。
-     *
-     * 正确行为：300 − 56 = **244dp**（下限让位于硬约束）。
-     */
-    @Test
-    fun `panel always leaves a tappable scrim even on a narrow screen`() {
-        val width = sidebarPanelWidth(300).value
-        assertEquals("极窄屏必须让位于遮罩宽度", 244f, width, 0.01f)
-        val scrim = 300 - width
-        assertTrue("遮罩只剩 ${scrim}dp，点不到", scrim >= 56f)
+    fun `wide screens cap the drawer and narrow screens keep both header actions accessible`() {
+        assertEquals(300f, sidebarPanelWidth(800).value, 0.01f)
+        assertEquals(300f, sidebarPanelWidth(2400).value, 0.01f)
+        assertEquals(244f, sidebarPanelWidth(320).value, 0.01f)
+        assertEquals(224f, sidebarPanelWidth(280).value, 0.01f)
     }
 
     /** 任何屏宽下都必须留下 ≥56dp 遮罩（这是"能点掉"的唯一保证）。 */
