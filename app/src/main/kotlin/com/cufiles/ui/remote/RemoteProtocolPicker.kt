@@ -59,7 +59,7 @@ import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.CloudCloudDrive
+import top.yukonga.miuix.kmp.icon.symbol.Cloud
 import top.yukonga.miuix.kmp.icon.symbol.CloudService
 import top.yukonga.miuix.kmp.icon.symbol.Computer
 import top.yukonga.miuix.kmp.icon.symbol.Lock
@@ -391,7 +391,7 @@ internal fun protocolSymbol(protocol: RemoteProtocol): VariableSymbol = when (pr
         RemoteProtocol.SFTP -> MiuixIcons.Symbol.PrivacySecurity
         RemoteProtocol.SMB -> MiuixIcons.Symbol.Computer
         RemoteProtocol.WEBDAV -> MiuixIcons.Symbol.CloudService
-        RemoteProtocol.S3 -> MiuixIcons.Symbol.CloudCloudDrive
+        RemoteProtocol.S3 -> MiuixIcons.Symbol.Cloud
     }
 
 @Composable

@@ -13,7 +13,7 @@ import com.cufiles.theme.MiuixCapabilities
 import com.cufiles.theme.MiuixCapability
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.AccountsSync
+import top.yukonga.miuix.kmp.icon.symbol.ContactsFill
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Add
@@ -21,14 +21,14 @@ import top.yukonga.miuix.kmp.icon.symbol.AddFolder
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.Close
+import top.yukonga.miuix.kmp.icon.symbol.ErrorBold
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.MoveFile
 import top.yukonga.miuix.kmp.icon.symbol.Undo
 import top.yukonga.miuix.kmp.icon.symbol.Redo
 import top.yukonga.miuix.kmp.icon.symbol.Replace
-import top.yukonga.miuix.kmp.icon.symbol.JumpNext
+import top.yukonga.miuix.kmp.icon.symbol.JumpPrevious
 import top.yukonga.miuix.kmp.icon.symbol.Save
 import top.yukonga.miuix.kmp.icon.symbol.Cycle
 import top.yukonga.miuix.kmp.icon.symbol.Document
@@ -51,15 +51,15 @@ import top.yukonga.miuix.kmp.icon.symbol.Lock
 import top.yukonga.miuix.kmp.icon.symbol.Menu
 import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.PageUp
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import top.yukonga.miuix.kmp.icon.symbol.Sidebar
-import top.yukonga.miuix.kmp.icon.symbol.Sort1
-import top.yukonga.miuix.kmp.icon.symbol.Sort2
+import top.yukonga.miuix.kmp.icon.symbol.Sort
+import top.yukonga.miuix.kmp.icon.symbol.SwapVertical
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.icon.symbol.Contacts
@@ -69,7 +69,6 @@ import top.yukonga.miuix.kmp.icon.symbol.ShortVideo
 import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.icon.symbol.GeneratePdf
 import top.yukonga.miuix.kmp.icon.symbol.Compress
-import top.yukonga.miuix.kmp.icon.symbol.Album1
 import top.yukonga.miuix.kmp.icon.symbol.Movie
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Email
@@ -215,7 +214,7 @@ fun fileTypeSymbol(entry: FileEntry): VariableSymbol = when (fileKind(entry)) {
     FileKind.DIRECTORY -> MiuixIcons.Symbol.FolderFill
     FileKind.IMAGE -> MiuixIcons.Symbol.Image
     FileKind.VIDEO -> MiuixIcons.Symbol.Video
-    FileKind.AUDIO -> MiuixIcons.Symbol.Music1
+    FileKind.AUDIO -> MiuixIcons.Symbol.Music
     FileKind.DOCUMENT -> MiuixIcons.Symbol.Document
     FileKind.PRESENTATION -> MiuixIcons.Symbol.Ppt
     FileKind.WEB -> MiuixIcons.Symbol.HtmlViewer
@@ -316,7 +315,7 @@ object CuSymbols {
      *
      * 所以：**用户主动取消 / 关闭 / 断开 ⇒ 用本枚**；**失败了 ⇒ 用 [statusError]**。
      */
-    val cancel: VariableSymbol = MiuixIcons.Symbol.Close1
+    val cancel: VariableSymbol = MiuixIcons.Symbol.Close
 
     /**
      * 「出错了」：**专用于「失败态」**（0.1.42 t1 新增；转发 Miuix 的 `Error1`，**不新建图形**）。
@@ -359,7 +358,7 @@ object CuSymbols {
      * ```
      * 本文件对它的作用只是**转发**（与 [copy] / [moveFile] / [undo] 等同一口径）。
      */
-    val statusError: VariableSymbol = MiuixIcons.Symbol.Error1
+    val statusError: VariableSymbol = MiuixIcons.Symbol.ErrorBold
 
     // ---------------- 拖放 / 长按悬窗动作（0.1.26 t15）----------------
     //
@@ -387,8 +386,7 @@ object CuSymbols {
     /** 「替换」：Miuix 的 `Replace`。 */
     val replace: VariableSymbol = MiuixIcons.Symbol.Replace
 
-    /** 「跳转」：Miuix 的 `JumpNext`。 */
-    val jump: VariableSymbol = MiuixIcons.Symbol.JumpNext
+    val jump: VariableSymbol = MiuixIcons.Symbol.JumpPrevious
 
     /** 「保存」：Miuix 的 `Save`。 */
     val save: VariableSymbol = MiuixIcons.Symbol.Save
@@ -401,15 +399,15 @@ object CuSymbols {
     val search: VariableSymbol = MiuixIcons.Symbol.Search
     val selectAll: VariableSymbol = MiuixIcons.Symbol.SelectAll
     val filter: VariableSymbol = MiuixIcons.Symbol.Filter
-    val sort: VariableSymbol = MiuixIcons.Symbol.Sort1
-    val sortAsc: VariableSymbol = MiuixIcons.Symbol.Sort1
-    val sortDesc: VariableSymbol = MiuixIcons.Symbol.Sort2
+    val sort: VariableSymbol = MiuixIcons.Symbol.Sort
+    val sortAsc: VariableSymbol = MiuixIcons.Symbol.Sort
+    val sortDesc: VariableSymbol = MiuixIcons.Symbol.SwapVertical
     val newFolder: VariableSymbol = MiuixIcons.Symbol.AddFolder
     val newFile: VariableSymbol = MiuixIcons.Symbol.Add
 
     /** 「同步」：Miuix 没有 Sync，用 Cycle（备选 syncAlt = AccountsSync）。 */
     val sync: VariableSymbol = MiuixIcons.Symbol.Cycle
-    val syncAlt: VariableSymbol = MiuixIcons.Symbol.AccountsSync
+    val syncAlt: VariableSymbol = MiuixIcons.Symbol.ContactsFill
 
     // ---------------- 网络存储（1.5.0 第 10 条）----------------
     /** 「显示密码」：Miuix 的 Show（眼睛）。 */
@@ -448,7 +446,7 @@ object CuSymbols {
     val document: VariableSymbol = MiuixIcons.Symbol.Document
     val image: VariableSymbol = MiuixIcons.Symbol.Image
     val video: VariableSymbol = MiuixIcons.Symbol.Video
-    val audio: VariableSymbol = MiuixIcons.Symbol.Music1
+    val audio: VariableSymbol = MiuixIcons.Symbol.Music
     val play: VariableSymbol = MiuixIcons.Symbol.Play
     val pause: VariableSymbol = MiuixIcons.Symbol.Pause
     val archive: VariableSymbol = MiuixIcons.Symbol.FileDownloads

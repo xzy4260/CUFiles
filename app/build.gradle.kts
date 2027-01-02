@@ -55,11 +55,11 @@ android {
 
     defaultConfig {
         applicationId = "com.cufiles"
-        minSdk = 24 // Miuix UI / Glass 0.9.5-rc07 支持 Android 7.0，模糊效果单独按能力启用。
+        minSdk = 24 // Miuix UI / Glass 支持 Android 7.0，模糊效果单独按能力启用。
         targetSdk = 37
         // 0.2.x 从 1 重新计数，versionCode 接续 0.1.111，每次迭代两者各加 1。
-        versionCode = 129
-        versionName = "0.2.18"
+        versionCode = 130
+        versionName = "0.2.19"
         buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
         buildConfigField("String", "SOURCE_REPOSITORY", "\"$sourceRepo\"")
         buildConfigField("String", "SOURCE_SHA", "\"$sourceSha\"")
@@ -219,6 +219,7 @@ dependencies {
     // Java 8 字节码，前者正是为此编译的，且体积小 2.3M。
     implementation(libs.commons.net)
     implementation(fileTree("libs/network") { include("ok*.jar", "mbassador-*.jar") })
+    implementation(files("libs/network/browser-1.9.0.aar"))
     testImplementation(files("libs/network/json-20250517.jar"))
     // 0.1.81：压缩包只读浏览（归档解析与解压流）；xz 供 7z(LZMA2) / XZ 解码。
     implementation(libs.commons.compress)

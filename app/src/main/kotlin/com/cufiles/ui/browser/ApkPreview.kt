@@ -605,8 +605,10 @@ private fun ApkIcon(bitmap: Bitmap, size: Dp, enabled: Boolean, save: () -> Unit
     var anchor by remember { mutableStateOf(Rect.Zero) }
     val host = LocalCuGlassMenuBackdropHost.current
     val density = LocalDensity.current
+    val guard = com.cufiles.ui.glass.LocalPopupTapGuard.current
     fun show(offset: Offset) {
         if (!enabled) return
+        guard?.opened()
         anchor = Rect(origin + offset, with(density) { 2.dp.toPx() })
         visible.value = true
     }

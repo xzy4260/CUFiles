@@ -23,7 +23,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Book
-import top.yukonga.miuix.kmp.icon.symbol.Feedback1
+import top.yukonga.miuix.kmp.icon.symbol.FeedbackFill
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -74,7 +74,7 @@ internal fun ProjectActions(onMessage: (String) -> Unit, onOpenLicenses: () -> U
     )
     ArrowPreference(
         title = stringResource(R.string.about_submit_issue),
-        startAction = { CuIcon(MiuixIcons.Symbol.Feedback1, null, size = 22.dp) },
+        startAction = { CuIcon(MiuixIcons.Symbol.FeedbackFill, null, size = 22.dp) },
         enabled = origin.issuesUrl != null,
         onClick = { origin.issuesUrl?.let { context.openProjectUrl(it, onMessage) } },
     )

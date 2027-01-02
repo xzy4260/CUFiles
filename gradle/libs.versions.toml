@@ -2,7 +2,7 @@
 agp = "9.5.3"
 kotlin = "2.4.21"
 compose-bom = "2026.11.01"
-miuix = "0.9.5-rc07"
+miuix = "0.9.5-rc08"
 shizuku = "13.1.5"
 dhizuku = "2.8.0"
 activity-compose = "1.12.2"

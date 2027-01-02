@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalTextToolbar
 import com.cufiles.ui.components.CuSelectionRequests
 import com.cufiles.ui.components.CuSelectionToolbarHost
 import com.cufiles.ui.components.CuTextToolbar
+import com.cufiles.ui.glass.LocalPopupTapGuard
+import com.cufiles.ui.glass.PopupTapGuard
+import com.cufiles.ui.glass.guardPopupTaps
 
 /** 所有可安装的系统均使用 Miuix。模糊能力由具体组件判断。 */
 @Composable
@@ -55,10 +58,12 @@ private fun CuSelectionToolbarScope(content: @Composable () -> Unit) {
     var windowBounds by remember {
         androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     }
-    CompositionLocalProvider(LocalTextToolbar provides toolbar) {
+    val popupGuard = remember { PopupTapGuard() }
+    CompositionLocalProvider(LocalTextToolbar provides toolbar, LocalPopupTapGuard provides popupGuard) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .guardPopupTaps(popupGuard)
                 .onGloballyPositioned { windowBounds = it.boundsInWindow() },
         ) {
             content()

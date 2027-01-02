@@ -4,7 +4,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,16 +29,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,7 +64,6 @@ import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
-import top.yukonga.miuix.kmp.utils.pressable
 
 /**
  * 右上角「更多操作」三点按钮 —— **Miuix `GlassIconDropdownMenu` 版**（Melox 同款）。
@@ -99,11 +101,7 @@ import top.yukonga.miuix.kmp.utils.pressable
  * ) { down -> if (down) GlassTopAppBarDefaults.PressedContentAlpha else 1f }
  * ```
  *
- * 我们不能 fork 库，所以在这里**补上同一条**：外层用 [observePress] 旁听按压
- * （`PointerEventPass.Initial` + **不消费**，因此不影响按钮自己的点击/无障碍），
- * 用**同两个公开符号**（`GlassMotion.pressDown()/pressUp()` 与
- * `GlassTopAppBarDefaults.PressedContentAlpha`）驱动内容 alpha。
- * 数值与弹簧都和 Melox fork 同源，不是"看起来差不多"。
+ * `clickable` 的同一份交互源负责缩放和透明度。按压取消时两个效果一起复位。
  *
  * ## 0.8.0：触发按钮改为**自绘**，只留图标、无圆形遮罩
  *
@@ -113,7 +111,7 @@ import top.yukonga.miuix.kmp.utils.pressable
  * `fill` / `stroke` / `shadow` 三个参数只能擦掉**静态**的圆底与边缘光，而按压时那枚
  * `MiuixIndication(buttonPressedOverlay())` 外面还套着 `.clip(shape)`，它由组件内部
  * 自建的 `MutableInteractionSource` 驱动、**不接受外部替换** —— 按下就会闪出一枚
- * 圆形遮罩。因此本轮改成自绘触发按钮（`pressable(SinkFeedback)` + `clickable`），
+ * 圆形遮罩。因此触发按钮直接在 `clickable` 上使用 `SinkFeedback`，
  * 面板仍由**同一个** `GlassIconDropdownMenu` 提供。
  *
  * **不能退化的两条能力**（这是方案 B 成立的前提，已在 [CuGlassMenuButton] 里逐条标注）：
@@ -161,6 +159,44 @@ class CuGlassMenuEntry internal constructor(
  * 直接崩溃是不可接受的退化。
  */
 val LocalCuGlassMenus = compositionLocalOf<SnapshotStateMap<Any, CuGlassMenuEntry>?> { null }
+
+/** A moving popup can put a different action under a finger still tapping the trigger.
+ * Keep the original contact in window space even when the next tap hits the overlay. */
+internal class PopupTapGuard {
+    private var point = Offset.Unspecified
+    private var lastUp = 0L
+    private var armed = false
+
+    fun opened() { armed = true }
+
+    fun down(position: Offset, time: Long, slop: Float): Boolean {
+        if (armed && point != Offset.Unspecified && time - lastUp in 0..160L &&
+            (position - point).getDistanceSquared() <= slop * slop) return true
+        armed = false
+        point = position
+        return false
+    }
+
+    fun up(time: Long) { lastUp = time }
+}
+
+internal val LocalPopupTapGuard = compositionLocalOf<PopupTapGuard?> { null }
+
+internal fun Modifier.guardPopupTaps(guard: PopupTapGuard) = pointerInput(guard) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val repeat = guard.down(down.position, down.uptimeMillis, viewConfiguration.touchSlop)
+        if (repeat) down.consume()
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+            if (repeat) change.consume()
+            if (!change.pressed) {
+                guard.up(change.uptimeMillis)
+                break
+            }
+        }
+    }
+}
 
 /**
  * root 层面板宿主：把登记进来的面板逐个渲染在整屏 `BoxScope` 里。
@@ -345,11 +381,15 @@ fun CuGlassTopBarMenu(
     val nested = nonEmptyEntries.any { group -> group.items.any { !it.children.isNullOrEmpty() } }
     val hostMenus = menus?.takeIf { nested || morphWithoutBlur || isGlassFeatureEnabled() }
     if (hostMenus == null) {
+        val guard = LocalPopupTapGuard.current
         OverlayIconDropdownMenu(
             entries = nonEmptyEntries,
             modifier = modifier,
             enabled = actualEnabled,
-            onExpandedChange = onExpandedChange,
+            onExpandedChange = { open ->
+                if (open) guard?.opened()
+                onExpandedChange?.invoke(open)
+            },
             content = content,
         )
         return
@@ -379,7 +419,7 @@ fun CuGlassTopBarMenu(
  *
  * | | 三点按钮（正确） | 侧栏加号（错误） |
  * * |---|---|---|
- * | 触发按钮 | [CuGlassMenuTrigger]（`pressable` + `clickable` + 内容 alpha 0.6） | `CuIconAction`（另一套按压反馈） |
+ * | 触发按钮 | [CuGlassMenuTrigger]（`clickable` + `SinkFeedback` + 内容 alpha 0.6） | `CuIconAction`（另一套按压反馈） |
  * | 形变起点 | `rememberGlassPopupAnchor()` + `glassPopupAnchor(...)` 挂在**按钮自己**身上 | 一个 `Box{trackWindowBounds}` 量出的 `Rect`，只当"摆放锚点" |
  * | 面板实现 | 库 `GlassIconDropdownMenu` → **`GlassTransformPopup`** | 库 **`GlassPopup`**（`GlassPopupSurfaceKt`，**没有形变**） |
  * | 绘制位置 | 登记到 root 层（`Scaffold.popupHost`，整屏坐标） | 侧栏面板**内部**的 Box（被 `clip(shape)` 裁、被 `translationX` 平移） |
@@ -403,16 +443,6 @@ class CuGlassMenuTriggerState internal constructor(
     /** 锚点（按钮矩形 + 图标内容矩形）。 */
     val anchor: GlassPopupAnchor,
 ) {
-    /** 面板是否展开（真值源在触发按钮这一侧，面板只读）。 */
-    var expanded: Boolean by mutableStateOf(false)
-        internal set
-
-    /** 手指是否按在按钮上（驱动内容 alpha → 0.6，与 Melox fork 同源）。 */
-    internal var pressed: Boolean by mutableStateOf(false)
-
-    /** 按压与点击共享的交互源（与 0.8.0 自绘按钮逐字一致）。 */
-    internal val interactionSource = MutableInteractionSource()
-
     /** Miuix 官方按压缩放（`SinkFeedback`）。 */
     internal val sinkFeedback = SinkFeedback()
 
@@ -478,7 +508,11 @@ fun CuGlassMenuTrigger(
     val latestOnExpandedChange by rememberUpdatedState(onExpandedChange)
 
     // ── 按压变淡：补上游缺失的那半条，数值与弹簧取自 Melox fork 的同一组公开符号 ──
-    val pressTransition = updateTransition(targetState = state.pressed, label = "cuGlassMenuPress")
+    // SinkFeedback and the icon must see the same press, release and cancellation events.
+    val guard = LocalPopupTapGuard.current
+    val interaction = remember(state) { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressTransition = updateTransition(targetState = enabled && !expanded && pressed, label = "cuGlassMenuPress")
     val contentAlpha by pressTransition.animateFloat(
         transitionSpec = {
             if (targetState) GlassMotion.pressDown() else GlassMotion.pressUp()
@@ -535,35 +569,17 @@ fun CuGlassMenuTrigger(
                 floating = true,
             )
             .size(size)
-            // 按压缩放用 Miuix 官方的 SinkFeedback（与底栏五枚按钮同一套物理反馈）。
-            .pressable(
-                interactionSource = state.interactionSource,
+            .clickable(
+                interactionSource = interaction,
                 indication = state.sinkFeedback,
                 enabled = enabled,
                 role = Role.Button,
-                delay = 0L,
-            )
-            // 点击单独接管（`indication = null`）：既不叠加第二层水波纹，
-            // 也**不会**像 `GlassIconButton` 那样画一枚圆形按压遮罩。
-            .clickable(
-                interactionSource = state.interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
                 onClick = {
-                    if (!enabled) return@clickable
+                    if (!expanded) guard?.opened()
                     latestOnExpandedChange(!expanded)
-                    // **只在「展开」时**触发触觉，收起不触发 —— 与下面两条既有实现逐字一致：
-                    // - Miuix 原生 `OverlayIconDropdownMenu.handleClick`（回退路径）：
-                    //     `if (isDropdownExpanded.value) haptic.performHapticFeedback(ContextClick)`
-                    // - Melox `GlassMenuHost`：`if (topBarIcon) haptics.performHapticFeedback(ContextClick)`
-                    // 这也是 0.5.0 就有、而 0.7.0 我第一版**漏掉**的行为。
                     if (!expanded) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 },
-            )
-            // 按下的那半条"变淡"：`PointerEventPass.Initial` 只读不消费，
-            // 不影响上面的 clickable / 无障碍点击。
-            .observePress { state.pressed = it },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         // 0.1.66：图标矩形上报点 —— 面板打开时由 `anchor.contentHidden` 隐藏外层节点，
@@ -727,6 +743,7 @@ private fun CuGlassMenuButton(
     content: @Composable () -> Unit,
 ) {
     val state = rememberCuGlassMenuTriggerState()
+    val guard = LocalPopupTapGuard.current
     val host = LocalCuGlassMenuBackdropHost.current
     val iconColor = LocalContentColor.current
     val latestOnExpandedChange by rememberUpdatedState(onExpandedChange)
@@ -741,18 +758,16 @@ private fun CuGlassMenuButton(
         if (expanded == value) return
         expanded = value
         if (!value) childOpen = false
-        state.expanded = value
-        // **同步**申请录制：点击回调跑在重组之前，因此"开始录制"与"面板出现"
-        // 落在同一帧，展开的第一帧就能采到真实画面（不会闪一下平铺底色）。
-        if (value) host?.request(backdropToken)
         latestOnExpandedChange?.invoke(value)
     }
 
     // 收起后不要立刻摘录制层：面板的退场动画还要用它采样。等动画走完再摘。
     LaunchedEffect(expanded, host, backdropToken) {
-        if (expanded || host == null) return@LaunchedEffect
-        delay(BackdropReleaseDelayMillis)
-        host.release(backdropToken)
+        if (host == null) return@LaunchedEffect
+        if (expanded) host.request(backdropToken) else {
+            delay(BackdropReleaseDelayMillis)
+            host.release(backdropToken)
+        }
     }
     DisposableEffect(host, backdropToken) {
         onDispose { host?.release(backdropToken) }
@@ -804,6 +819,7 @@ private fun CuGlassMenuButton(
                 keepOpen = keepOpen,
                 onSubmenu = { group, row, bounds ->
                     if (expanded && !bounds.isEmpty) {
+                        guard?.opened()
                         childBounds = bounds
                         childPath = group to row
                         childOpen = true
@@ -932,6 +948,7 @@ fun CuGlassMenuRegistrar(
     }
 
     val latestPanel by rememberUpdatedState(panel)
+    val latestShow by rememberUpdatedState(show)
     // ⚠️ **`onDismissRequest` 绝不能进 `DisposableEffect` 的 key**。
     //
     // 它在我们所有调用点都是一个**字面 lambda**（`{ protocolMenuVisible = false }`），
@@ -950,7 +967,7 @@ fun CuGlassMenuRegistrar(
     DisposableEffect(menus, state) {
         menus[state] = CuGlassMenuEntry(
             anchor = state.anchor,
-            isPresent = { show },
+            isPresent = { latestShow },
             dismiss = { latestDismiss() },
             render = { latestPanel() },
         )
@@ -977,31 +994,6 @@ fun CuGlassMenuRegistrar(
  * @param capability 设备 + 用户偏好是否允许 glass（[isGlassFeatureEnabled] 的结果）。
  */
 fun glassMenuAvailable(hasHost: Boolean, capability: Boolean): Boolean = hasHost && capability
-
-/**
- * 观察按压但**不消费**事件。
- *
- * 为什么不能用 `interactionSource`：上游 `GlassIconButton` 在内部自建
- * `MutableInteractionSource` 且不接受外部传入（这正是它少掉按压变淡的原因）。
- * 因此在**祖先节点**上用 `PointerEventPass.Initial` 旁听：Initial 阶段由外向内，
- * 我们只读不 `consume()`，按钮自己的 `clickable`（Main 阶段、由内向外）照常拿到
- * 完整事件流 —— 点击、无障碍点击、长按都没受影响。
- *
- * 回调经 `rememberUpdatedState` 取值：lambda 变了不重启 `pointerInput` 协程，
- * 否则每帧重启会丢掉"当前正按着"的状态。
- */
-private fun Modifier.observePress(onPressedChange: (Boolean) -> Unit): Modifier =
-    composed {
-        val latest by rememberUpdatedState(onPressedChange)
-        pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    latest(event.changes.any { it.pressed })
-                }
-            }
-        }
-    }
 
 /**
  * 把"按需录制"的 backdrop 挂到某个内容节点上（`Modifier.layerBackdrop`）。

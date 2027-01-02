@@ -81,12 +81,14 @@ CUFiles 是一款开源的 Android 双栏文件管理器。左右两栏各自记
 
 ### OneDrive 登录
 
-CUFiles 已预置 Microsoft 应用程序 ID。点「OneDrive」并确认，在应用内的 Microsoft 页面登录并授权。授权完成后页面会自动关闭，侧栏会加载网盘，并使用 Microsoft 帐户显示名称。同一网盘再次登录会更新凭证，保留自定义名称。刷新令牌通过 Android Keystore 加密保存。撤销 Microsoft 授权后需重新登录。
+CUFiles 已预置 Microsoft 应用程序 ID。点「OneDrive」并确认，应用会通过浏览器提供的授权标签页打开微软登录页面。切换到 Microsoft Authenticator 确认后，回到原登录页即可继续。授权成功后窗口自动关闭，侧栏加载网盘并显示 Microsoft 帐户名称。同一网盘再次登录会更新凭证，保留自定义名称。刷新令牌通过 Android Keystore 加密保存。撤销 Microsoft 授权后需重新登录。
+
+浏览器不支持授权标签页时会使用兼容的自定义标签页。没有兼容浏览器时会打开内置登录页。若浏览器中的登录中断，关闭标签页后可在 CUFiles 选择重新登录或改用内置登录页。
 
 独立构建可在 [Microsoft Entra 应用注册](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) 中建立自己的公共客户端。
 
 1. 选择支持所需帐户的类型。若需同时支持工作、学校和个人帐户，选择任何组织目录及个人 Microsoft 帐户。
-2. 在「身份验证」中添加「移动和桌面应用程序」平台，设置自定义重定向 URI `cufiles://oauth`。应用内登录窗口直接接收回调并验证本次登录状态。
+2. 在「身份验证」中添加「移动和桌面应用程序」平台，设置自定义重定向 URI `cufiles://oauth`。CUFiles 会校验回调地址和本次登录的 `state`，过期或无关的回调无法完成登录。
 3. 使用 Microsoft Graph 委托权限 `User.Read`、`Files.ReadWrite` 和 `offline_access`。复制概述中的「应用程序（客户端）ID」。无需创建或填写客户端密码。
 4. 构建时可设置环境变量 `CUFILES_ONEDRIVE_CLIENT_ID` 或 Gradle 属性 `-Pcufiles.oneDriveClientId=应用程序ID`。登录采用[授权码与 PKCE](https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow)。部分组织的条件访问策略可能限制嵌入式登录。
 

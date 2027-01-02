@@ -201,7 +201,7 @@ class TaskStatusBarTest {
         // 无任务时仍可点：否则是"假沉默"（本工程已踩过四次的形态）。
         assertTrue(
             "⚠️ 状态栏的点击回调不见了 —— 点击区域必须能弹面板（判据③）。",
-            Regex("""onClick\s*=\s*\{\s*onOpenChange\(true\)\s*\}""").containsMatchIn(src),
+            Regex("""onClick\s*=\s*\{\s*popupGuard\?\.opened\(\)\s*onOpenChange\(true\)\s*\}""").containsMatchIn(src),
         )
         assertFalse(
             buildString {

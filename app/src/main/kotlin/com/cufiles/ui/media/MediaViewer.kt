@@ -346,7 +346,7 @@ private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touc
         })
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically) {
-            if (count > 1) Tool(MiuixIcons.Symbol.PreviousFill, "上一项", index > 0) { change(-1) }
+            if (count > 1) Tool(MiuixIcons.Symbol.SkipPreviousFill, "上一项", index > 0) { change(-1) }
             Tool(CuSymbols.undo, "后退 10 秒", session.seekable) { touch(); session.seek(session.player.currentPosition - 10_000) }
             IconButton(onClick = { touch(); session.toggle() }, minWidth = 54.dp, minHeight = 54.dp,
                 cornerRadius = 27.dp, backgroundColor = Color.White) {
@@ -359,7 +359,7 @@ private fun VideoControls(session: VideoSession, popup: PlaybackPopupState, touc
                 }
             }
             Tool(CuSymbols.redo, "前进 10 秒", session.seekable) { touch(); session.seek(session.player.currentPosition + 10_000) }
-            if (count > 1) Tool(MiuixIcons.Symbol.NextFill, "下一项", index + 1 < count) { change(1) }
+            if (count > 1) Tool(MiuixIcons.Symbol.SkipNextFill, "下一项", index + 1 < count) { change(1) }
         }
     }
 }

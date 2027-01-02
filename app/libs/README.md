@@ -17,8 +17,9 @@
 
 ## Network storage
 
-Unmodified Maven Central libraries for offline builds. OkHttp and Okio are licensed under Apache 2.0. JSON-java is used only in JVM tests. See [checksums](network/SHA256SUMS).
+Unmodified libraries for offline builds. AndroidX Browser, OkHttp and Okio are licensed under Apache 2.0. JSON-java is used only in JVM tests. See [checksums](network/SHA256SUMS).
 
+- [AndroidX Browser 1.9.0](https://dl.google.com/dl/android/maven2/androidx/browser/browser/1.9.0/browser-1.9.0.aar) provides Auth Tab and Custom Tabs for Microsoft sign-in.
 - [OkHttp 4.12.0](https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp/4.12.0/)
 - [Okio JVM 3.16.4](https://repo.maven.apache.org/maven2/com/squareup/okio/okio-jvm/3.16.4/)
 - [JSON-java 20250517](https://repo.maven.apache.org/maven2/org/json/json/20250517/)

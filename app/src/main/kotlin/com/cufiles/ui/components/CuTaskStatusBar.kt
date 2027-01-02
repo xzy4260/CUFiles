@@ -307,6 +307,7 @@ fun CuTaskStatusBar(
         label = "taskStatusIconTint",
     )
 
+    val popupGuard = com.cufiles.ui.glass.LocalPopupTapGuard.current
     // 锚点由调用方持有（与 root 层面板共享同一个对象）。
     // ── 栏本身：图标 + 文案，**整块可点**（判据③）───────────────
     //
@@ -340,7 +341,10 @@ fun CuTaskStatusBar(
                 role = Role.Button,
                 // ⚠️ 无任务时**仍然可点**：面板里要能展示"没有任务"的空态，
                 //    否则用户点了没反应（"假沉默"，本工程已踩过多次）。
-                onClick = { onOpenChange(true) },
+                onClick = {
+                    popupGuard?.opened()
+                    onOpenChange(true)
+                },
             )
             .padding(
                 horizontal = TaskStatusMetrics.HorizontalPadding,

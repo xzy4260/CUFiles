@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -277,11 +276,16 @@ fun CuGlassDropdownPreference(
         else BasicComponentDefaults.summaryColor()
     // 走哪条路径由**同一个纯函数**判据决定（见 [glassDropdownAvailable]）：
     // 测试钉住的那条判据就是这里真正在用的那一条，不存在"测试测 A、生产走 B"。
+    val guard = LocalPopupTapGuard.current
+    val notify: (Boolean) -> Unit = { open ->
+        if (open) guard?.opened()
+        onExpandedChange?.invoke(open)
+    }
     if (!glassDropdownAvailable(hasHost = backdropHost != null, capability = isGlassFeatureEnabled())) {
         // 能力/偏好/宿主任一不成立 → 退回上一版那个普通弹层（功能不变，只是没有玻璃）。
         if (inWindow) {
             WindowDropdownPreference(items = items, selectedIndex = selectedIndex, title = title,
-                modifier = modifier, summary = summary, enabled = enabled, onExpandedChange = onExpandedChange,
+                modifier = modifier, summary = summary, enabled = enabled, onExpandedChange = notify,
                 onSelectedIndexChange = onSelectedIndexChange)
             return
         }
@@ -294,7 +298,7 @@ fun CuGlassDropdownPreference(
             modifier = modifier,
             summary = summary,
             enabled = enabled,
-            onExpandedChange = onExpandedChange,
+            onExpandedChange = notify,
             onSelectedIndexChange = onSelectedIndexChange,
         )
         return
@@ -307,17 +311,14 @@ fun CuGlassDropdownPreference(
     // 每个下拉一份自己的登记键：同一页共享一个录制层，但各自登记（见类注释的计数理由）。
     val key = remember { Any() }
     var expanded by remember { mutableStateOf(false) }
-    val latestHost by rememberUpdatedState(host)
-
-    // 收起后**不要立刻摘录制层**：浮层的退场动画还要采样。等它走完再摘。
-    LaunchedEffect(expanded, key) {
-        if (expanded) return@LaunchedEffect
-        delay(DropdownBackdropReleaseDelayMillis)
-        latestHost.release(key)
+    // A press burst can open and close within one frame. Only committed opens own a recording.
+    LaunchedEffect(expanded, key, host) {
+        if (expanded) host.acquire(key) else {
+            delay(DropdownBackdropReleaseDelayMillis)
+            host.release(key)
+        }
     }
-    DisposableEffect(key) {
-        onDispose { latestHost.release(key) }
-    }
+    DisposableEffect(key, host) { onDispose { host.release(key) } }
 
     GlassDropdownPreference(
         items = items,
@@ -329,12 +330,9 @@ fun CuGlassDropdownPreference(
         summary = summary,
         enabled = enabled,
         backdrop = host.backdrop,
-        // 一展开就登记录制：`onExpandedChange` 跑在重组之前，因此"开始录制"与
-        // "浮层出现"落在同一帧，展开的第一帧就能采到真实画面（不会闪一下平铺底色）。
         onExpandedChange = { next ->
             expanded = next
-            if (next) latestHost.acquire(key)
-            onExpandedChange?.invoke(next)
+            notify(next)
         },
         // 浮层画在 Scaffold 的 Popup 槽（`MiuixPopupHost` / root popup states）里：
         // 那一层在全屏坐标上、绘制顺序最上，浮层才不会被 LazyColumn 裁掉。

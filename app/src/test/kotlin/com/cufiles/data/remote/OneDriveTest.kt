@@ -91,6 +91,27 @@ class OneDriveTest {
         assertEquals("我的云盘", networkRowTitle(restored.withName("我的云盘")))
     }
 
+    @Test fun `browser callback is bound to a single pending sign in across activity recreation`() {
+        val start = OneDriveLogin(spec.clientId)
+        val restored = OneDriveLogin(spec.clientId, start.verifier, start.state)
+        val callback = "cufiles://oauth/?state=${start.state}&code=a%2Bb%2Fc%3D&session_state=opaque#_"
+        assertTrue(OneDriveLogin.matchesPending(callback, restored.state))
+        assertEquals("a+b/c=", restored.codeFrom(callback))
+        assertEquals(start.authorizationUrl, restored.authorizationUrl)
+        assertFalse(OneDriveLogin.matchesPending(callback, null))
+        val retry = OneDriveLogin(spec.clientId)
+        assertFalse(OneDriveLogin.matchesPending(callback, retry.state))
+        assertThrows(RemoteError.Auth::class.java) { retry.codeFrom(callback) }
+        for (bad in listOf("cufiles://oauth?state=${start.state}&state=${start.state}",
+            "cufiles://oauth?state=%", "cufiles://oauth/?code=x", "cufiles://oauth#?state=${start.state}",
+            "cufiles://oauth/other?state=${start.state}", "cufiles://oauth@host?state=${start.state}")) {
+            assertFalse(OneDriveLogin.matchesPending(bad, restored.state))
+        }
+        val cancelled = "cufiles://oauth?error=access_denied&state=${start.state}"
+        assertTrue(OneDriveLogin.matchesPending(cancelled, restored.state))
+        assertThrows(RemoteError.Auth::class.java) { restored.codeFrom(cancelled) }
+    }
+
     @Test fun `paging download and upload use the correct credentials and fragment lengths`() = runBlocking {
         var refreshCount = 0
         val ranges = mutableListOf<String>()

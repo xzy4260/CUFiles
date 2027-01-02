@@ -1,5 +1,6 @@
 package com.cufiles.ui.glass
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +25,31 @@ import java.io.File
  * 判据做成纯函数就是为了这三条能在 JVM 上逐条断言，而不是靠实机截图"看起来没事"。
  */
 class GlassMenuTest {
+    @Test fun `a repeated trigger tap cannot select a row moving over it`() {
+        val guard = PopupTapGuard()
+        val point = Offset(500f, 200f)
+        assertFalse(guard.down(point, 100, 18f))
+        guard.up(122)
+        guard.opened()
+        for (i in 1..20) {
+            assertTrue(guard.down(point + Offset(7f, -4f), 123L + i * 42, 18f))
+            guard.up(136L + i * 42)
+        }
+        assertFalse(guard.down(point, 1300, 18f))
+    }
+
+    @Test fun `ordinary taps and a deliberate choice away from the anchor remain immediate`() {
+        val guard = PopupTapGuard()
+        val point = Offset(60f, 80f)
+        assertFalse(guard.down(point, 100, 8f))
+        guard.up(115)
+        assertFalse(guard.down(point, 130, 8f))
+        guard.up(145)
+        guard.opened()
+        assertFalse(guard.down(Offset(62f, 124f), 163, 8f))
+        guard.up(179)
+        assertFalse(guard.down(point, 203, 8f))
+    }
 
     @Test
     fun `unavailable without a host`() {

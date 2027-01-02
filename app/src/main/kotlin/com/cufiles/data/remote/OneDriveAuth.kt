@@ -30,15 +30,7 @@ internal class OneDriveLogin(val clientId: String, val verifier: String = nonce(
         .build().toString()
 
     fun codeFrom(url: String): String? {
-        if (url.substringBefore('?') != REDIRECT) return null
-        // HttpUrl only accepts HTTP(S). Split the raw query before decoding so escaped delimiters stay in the code.
-        val params = try {
-            URI(url).rawQuery.orEmpty().split('&').groupBy(
-                { URLDecoder.decode(it.substringBefore('='), "UTF-8") },
-                { URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") },
-            )
-        } catch (_: IllegalArgumentException) { throw RemoteError.Auth("Microsoft 登录回调无效") }
-        catch (_: java.net.URISyntaxException) { throw RemoteError.Auth("Microsoft 登录回调无效") }
+        val params = responseParams(url) ?: return null
         if (params["state"]?.singleOrNull() != state) throw RemoteError.Auth("登录状态不匹配，请重试")
         if ("error" in params) throw RemoteError.Auth(if (params["error"]?.singleOrNull() == "access_denied")
             "已取消 OneDrive 授权" else "Microsoft 授权未完成，请重试")
@@ -69,6 +61,24 @@ internal class OneDriveLogin(val clientId: String, val verifier: String = nonce(
     companion object {
         const val GRAPH = "https://graph.microsoft.com/v1.0"
         const val REDIRECT = "cufiles://oauth"
+        // Custom Tabs can normalize a bare authority to a path of '/'. Accept only this exact endpoint.
+        private fun responseParams(url: String): Map<String, List<String>>? {
+            val target = url.substringBefore('?').substringBefore('#')
+            if (target != REDIRECT && target != "$REDIRECT/") return null
+            return try {
+                URI(url).rawQuery.orEmpty().split('&').groupBy(
+                    { URLDecoder.decode(it.substringBefore('='), "UTF-8") },
+                    { URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") },
+                )
+            } catch (_: IllegalArgumentException) { throw RemoteError.Auth("Microsoft 登录回调无效") }
+            catch (_: java.net.URISyntaxException) { throw RemoteError.Auth("Microsoft 登录回调无效") }
+        }
+
+        fun matchesPending(url: String, expected: String?): Boolean {
+            if (expected.isNullOrBlank()) return false
+            return try { responseParams(url)?.get("state")?.singleOrNull() == expected }
+            catch (_: RemoteError.Auth) { false }
+        }
         private const val AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
         private const val SCOPE = "offline_access User.Read Files.ReadWrite"
         private fun encode(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)

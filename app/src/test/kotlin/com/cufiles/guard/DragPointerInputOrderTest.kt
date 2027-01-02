@@ -41,10 +41,8 @@ class DragPointerInputOrderTest {
     fun `the activation pointer input still exists`() {
         val src = sanitize(source("com/cufiles/ui/browser/BrowserPane.kt"))
         assertTrue(
-            "⚠️ `BrowserPane` 里找不到 `pointerInput(slot)` —— 那是 **0.1.24 t3 的 P0**" +
-                "（按下即激活栏，与 `setSidebarOpen` 同批修的）。\n" +
-                "  t20 只应删掉**拖放**那条，绝不能把这条也删了。",
-            Regex("""\.pointerInput\(slot\)""").containsMatchIn(src),
+            "BrowserPane 必须在触摸按下时激活对应栏",
+            Regex("""\.pointerInput\(slot,\s*state\)\s*\{[\s\S]{0,300}changedToDownIgnoreConsumed\(\)[\s\S]{0,90}state\.activate\(slot\)""").containsMatchIn(src),
         )
         // 拖放那条必须**不在** BrowserPane 里了（t20 迁到 host）
         assertTrue(

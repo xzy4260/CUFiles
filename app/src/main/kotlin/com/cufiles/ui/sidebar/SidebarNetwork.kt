@@ -72,7 +72,7 @@ import com.cufiles.ui.settings.CuSmallTitle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -1155,7 +1155,7 @@ internal object SidebarNetworkSymbols {
     val chevron: VariableSymbol = MiuixIcons.Symbol.ChevronForward
 
     /** 取消连接：`Close1`（与顶栏"取消编辑"同一枚，语义都是"停止当前这件事"）。 */
-    val disconnect: VariableSymbol = MiuixIcons.Symbol.Close1
+    val disconnect: VariableSymbol = MiuixIcons.Symbol.Close
 
     /** 右滑动作「编辑」：`Edit`（铅笔，与顶栏笔图标同一枚）。 */
     val edit: VariableSymbol = MiuixIcons.Symbol.Edit
